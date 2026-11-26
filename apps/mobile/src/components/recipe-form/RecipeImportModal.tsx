@@ -25,6 +25,11 @@ import {
   type ExtractedRecipeData,
   type RecipeImportMode,
 } from '@/services/recipes/recipe-import-service';
+import {
+  launchCameraSafely,
+  launchImageLibrarySafely,
+  waitForModalDismiss,
+} from '@/utils/image-picker-helper';
 
 const MAX_IMPORT_IMAGES = 5;
 const MAX_IMAGE_EDGE_PX = 1024;
@@ -108,11 +113,13 @@ export function RecipeImportModal({
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [limitNotice, setLimitNotice] = useState<string | null>(null);
+  const [pickerActive, setPickerActive] = useState(false);
 
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const deliveredRef = useRef(false);
   const prevVisibleRef = useRef(false);
+  const pickingRef = useRef(false);
 
   const cancelInFlight = useCallback(() => {
     requestIdRef.current += 1;
@@ -128,6 +135,8 @@ export function RecipeImportModal({
     if (justOpened) {
       cancelInFlight();
       deliveredRef.current = false;
+      setPickerActive(false);
+      pickingRef.current = false;
       setPhase('input');
       setExtractedData(null);
       setSourceUrl(null);
@@ -154,6 +163,8 @@ export function RecipeImportModal({
         );
       }
     } else if (!visible) {
+      setPickerActive(false);
+      pickingRef.current = false;
       cancelInFlight();
     }
   }, [visible, initialMode, initialUrl, initialImageUris, cancelInFlight]);
@@ -190,6 +201,7 @@ export function RecipeImportModal({
   }, []);
 
   const pickImagesFromLibrary = useCallback(async () => {
+    if (pickingRef.current) return;
     setLimitNotice(null);
     const remaining = MAX_IMPORT_IMAGES - images.length;
     if (remaining <= 0) {
@@ -197,67 +209,100 @@ export function RecipeImportModal({
       return;
     }
 
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setErrorMessage('נדרשת הרשאת גישה לגלריה כדי לבחור תמונות.');
-      return;
+    pickingRef.current = true;
+    setPickerActive(true);
+    try {
+      await waitForModalDismiss();
+      const result = await launchImageLibrarySafely({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        quality: 0.9,
+      });
+
+      if (result.status === 'denied') {
+        setErrorMessage('נדרשת הרשאת גישה לגלריה כדי לבחור תמונות.');
+        return;
+      }
+      if (result.status === 'error') {
+        setErrorMessage('לא הצלחנו לפתוח את הגלריה. נסו שוב.');
+        return;
+      }
+      if (result.status !== 'picked') return;
+
+      const toAdd = result.assets.slice(0, remaining);
+      if (result.assets.length > remaining) {
+        setLimitNotice('ניתן להעלות עד 5 תמונות בלבד');
+      }
+
+      setImages((prev) => [
+        ...prev,
+        ...toAdd.map((asset) => ({
+          id: makeTempId(),
+          uri: asset.uri,
+          width: asset.width,
+          height: asset.height,
+        })),
+      ]);
+      setErrorMessage(null);
+    } finally {
+      pickingRef.current = false;
+      setPickerActive(false);
     }
-
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      selectionLimit: remaining,
-      quality: 0.9,
-    });
-    if (res.canceled || !res.assets?.length) return;
-
-    const toAdd = res.assets.slice(0, remaining);
-    if (res.assets.length > remaining) {
-      setLimitNotice('ניתן להעלות עד 5 תמונות בלבד');
-    }
-
-    setImages((prev) => [
-      ...prev,
-      ...toAdd.map((asset) => ({
-        id: makeTempId(),
-        uri: asset.uri,
-        width: asset.width,
-        height: asset.height,
-      })),
-    ]);
-    setErrorMessage(null);
   }, [images.length]);
 
   const capturePhotoWithCamera = useCallback(async () => {
+    if (pickingRef.current) return;
     setLimitNotice(null);
     if (images.length >= MAX_IMPORT_IMAGES) {
       setLimitNotice('ניתן להעלות עד 5 תמונות בלבד');
       return;
     }
 
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      setErrorMessage('נדרשת הרשאת גישה למצלמה כדי לצלם מתכון.');
+    const existingPerm = await ImagePicker.getCameraPermissionsAsync();
+    if (!existingPerm.granted && !existingPerm.canAskAgain) {
+      setErrorMessage('הגישה למצלמה חסומה. אפשר להפעיל אותה בהגדרות האפליקציה במכשיר.');
       return;
     }
 
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: 0.9,
-    });
-    if (res.canceled || !res.assets?.[0]) return;
+    pickingRef.current = true;
+    setPickerActive(true);
+    try {
+      await waitForModalDismiss();
+      const result = await launchCameraSafely({
+        mediaTypes: ['images'],
+        quality: 0.9,
+      });
 
-    const asset = res.assets[0];
-    setImages((prev) => [
-      ...prev,
-      {
-        id: makeTempId(),
-        uri: asset.uri,
-        width: asset.width,
-        height: asset.height,
-      },
-    ]);
-    setErrorMessage(null);
+      if (result.status === 'denied') {
+        setErrorMessage(
+          result.canAskAgain
+            ? 'נדרשת הרשאת גישה למצלמה כדי לצלם מתכון.'
+            : 'הגישה למצלמה חסומה. אפשר להפעיל אותה בהגדרות האפליקציה במכשיר.',
+        );
+        return;
+      }
+      if (result.status === 'error') {
+        setErrorMessage('לא הצלחנו לפתוח את המצלמה. נסו שוב.');
+        return;
+      }
+      if (result.status !== 'picked' || !result.assets[0]) return;
+
+      const asset = result.assets[0];
+      setImages((prev) => [
+        ...prev,
+        {
+          id: makeTempId(),
+          uri: asset.uri,
+          width: asset.width,
+          height: asset.height,
+        },
+      ]);
+      setErrorMessage(null);
+    } finally {
+      pickingRef.current = false;
+      setPickerActive(false);
+    }
   }, [images.length]);
 
   const rotateImage = useCallback(
@@ -392,7 +437,7 @@ export function RecipeImportModal({
     setPhase('input');
   }, []);
 
-  const showInputModal = visible && phase !== 'extracting';
+  const showInputModal = visible && phase !== 'extracting' && !pickerActive;
   const showFillerModal = visible && phase === 'extracting';
 
   return (
@@ -755,7 +800,9 @@ const styles = StyleSheet.create({
     maxHeight: '90%',
     paddingBottom: spacing.xl,
     borderWidth: 1,
+    borderBottomWidth: 0,
     borderColor: colors.hairline,
+    overflow: 'hidden',
     ...shadows.level3,
   },
   handle: {

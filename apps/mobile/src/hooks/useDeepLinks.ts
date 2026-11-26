@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import { router, usePathname, useRootNavigationState, type Href } from 'expo-router';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
+import { parseShareDeepLink } from './useShareIntent';
 
 const APP_SCHEMES = new Set(['cookbook-e2e', 'cookbook-staging', 'cookbook']);
 const WEB_SCHEMES = new Set(['http', 'https']);
@@ -101,7 +102,24 @@ function extractPathAndQuery(
 export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
 
-  const extracted = extractPathAndQuery(rawUrl);
+  const trimmed = rawUrl.trim();
+  if (/^(file:\/\/|content:\/\/|ph:\/\/|assets-library:\/\/|data:image\/)/i.test(trimmed)) {
+    const sharePayload = parseShareDeepLink(trimmed);
+    if (sharePayload?.imageUris?.[0]) {
+      return {
+        href: {
+          pathname: '/propose-recipe',
+          params: { importImage: sharePayload.imageUris[0] },
+        } as Href,
+        canonicalPathname: '/propose-recipe',
+        hasParams: true,
+        requiresAuthHydration: true,
+      };
+    }
+    return null;
+  }
+
+  const extracted = extractPathAndQuery(trimmed);
   if (!extracted) return null;
 
   const { query } = extracted;
@@ -198,11 +216,16 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
     };
   }
 
-  // /propose-recipe?importUrl=...
+  // /propose-recipe?importUrl=...&sharedText=...&importImage=...
   if (cleanPath === '/propose-recipe') {
     const params: Record<string, string> = {};
-    const importUrl = query.importUrl || query.importurl || '';
+    const importUrl = query.importUrl || query.importurl || query.url || query.sharedUrl || '';
+    const sharedText = query.sharedText || query.text || query['android.intent.extra.TEXT'] || '';
+    const importImage =
+      query.importImage || query.imageUri || query['android.intent.extra.STREAM'] || '';
     if (importUrl) params.importUrl = importUrl;
+    if (sharedText) params.sharedText = sharedText;
+    if (importImage) params.importImage = importImage;
     const hasParams = Object.keys(params).length > 0;
     return {
       href: hasParams
@@ -339,7 +362,7 @@ export function useDeepLinks(): void {
     if (pathname === '/' || pathname === '') return;
     if (pendingLink.route.requiresAuthHydration && sessionLoading) return;
 
-    const { route, source } = pendingLink;
+    const { id: linkId, route, source } = pendingLink;
     setPendingLink(null);
 
     const routeKey = `${route.canonicalPathname}|${JSON.stringify(route.href)}`;
@@ -351,18 +374,37 @@ export function useDeepLinks(): void {
     ) {
       return;
     }
-    if (
-      !route.hasParams &&
-      pathnameRef.current === route.canonicalPathname &&
-      lastDispatchedRef.current.key === routeKey &&
-      now - lastDispatchedRef.current.at < 1500
-    ) {
+    if (lastDispatchedRef.current.key === routeKey && now - lastDispatchedRef.current.at < 1500) {
       return;
     }
 
     lastDispatchedRef.current = { key: routeKey, at: now };
+    let targetHref: Href = route.href;
+    if (
+      route.canonicalPathname === '/propose-recipe' &&
+      route.hasParams &&
+      typeof route.href === 'object' &&
+      route.href !== null &&
+      'params' in route.href
+    ) {
+      targetHref = {
+        pathname: '/propose-recipe',
+        params: {
+          ...(route.href.params as Record<string, string>),
+          shareSeq: String(linkId),
+        },
+      } as Href;
+    }
+
     try {
-      router.push(route.href);
+      if (
+        pathnameRef.current === '/propose-recipe' &&
+        route.canonicalPathname === '/propose-recipe'
+      ) {
+        router.replace(targetHref);
+      } else {
+        router.push(targetHref);
+      }
     } catch (err) {
       captureError(err, { service: 'deep-links', op: 'navigate' });
     }

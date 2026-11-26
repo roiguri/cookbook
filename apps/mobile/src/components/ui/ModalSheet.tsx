@@ -85,7 +85,9 @@ const styles = StyleSheet.create({
     maxHeight: '90%',
     paddingBottom: spacing.xl,
     borderWidth: 1,
+    borderBottomWidth: 0,
     borderColor: colors.hairline,
+    overflow: 'hidden',
   },
   handle: {
     alignSelf: 'center',

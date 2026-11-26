@@ -287,54 +287,58 @@ export function ShoppingListSheet({
           testID="shopping-list-sheet"
           style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
         >
-          <View style={styles.handle} />
+          <View style={styles.topChrome}>
+            <View style={styles.handle} />
 
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.titleBlock}>
-              <Text style={styles.title}>רשימת מצרכים</Text>
-              {totalCount > 0 ? (
-                <Text style={styles.countMeta}>{`${selectedCount} מתוך ${totalCount} נבחרו`}</Text>
-              ) : null}
-            </View>
+            {/* Header */}
+            <View style={styles.header}>
+              <View style={styles.titleBlock}>
+                <Text style={styles.title}>רשימת מצרכים</Text>
+                {totalCount > 0 ? (
+                  <Text
+                    style={styles.countMeta}
+                  >{`${selectedCount} מתוך ${totalCount} נבחרו`}</Text>
+                ) : null}
+              </View>
 
-            <View style={styles.headerActions}>
-              <PressableScale
-                variant="icon"
-                testID="shopping-copy-btn"
-                onPress={handleCopy}
-                accessibilityRole="button"
-                accessibilityLabel="העתק ללוח"
-                style={styles.iconBtn}
-              >
-                <Ionicons
-                  name={copiedFeedback ? 'checkmark' : 'copy-outline'}
-                  size={18}
-                  color={copiedFeedback ? colors.primaryDark : colors.ink2}
-                />
-              </PressableScale>
+              <View style={styles.headerActions}>
+                <PressableScale
+                  variant="icon"
+                  testID="shopping-copy-btn"
+                  onPress={handleCopy}
+                  accessibilityRole="button"
+                  accessibilityLabel="העתק ללוח"
+                  style={styles.iconBtn}
+                >
+                  <Ionicons
+                    name={copiedFeedback ? 'checkmark' : 'copy-outline'}
+                    size={18}
+                    color={copiedFeedback ? colors.primaryDark : colors.ink2}
+                  />
+                </PressableScale>
 
-              <PressableScale
-                variant="icon"
-                testID="shopping-share-btn"
-                onPress={handleShare}
-                accessibilityRole="button"
-                accessibilityLabel="שתף"
-                style={styles.iconBtn}
-              >
-                <Ionicons name="share-social-outline" size={18} color={colors.ink2} />
-              </PressableScale>
+                <PressableScale
+                  variant="icon"
+                  testID="shopping-share-btn"
+                  onPress={handleShare}
+                  accessibilityRole="button"
+                  accessibilityLabel="שתף"
+                  style={styles.iconBtn}
+                >
+                  <Ionicons name="share-social-outline" size={18} color={colors.ink2} />
+                </PressableScale>
 
-              <PressableScale
-                variant="icon"
-                testID="shopping-list-close-btn"
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="סגור"
-                style={styles.iconBtn}
-              >
-                <Ionicons name="close" size={20} color={colors.ink2} />
-              </PressableScale>
+                <PressableScale
+                  variant="icon"
+                  testID="shopping-list-close-btn"
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="סגור"
+                  style={styles.iconBtn}
+                >
+                  <Ionicons name="close" size={20} color={colors.ink2} />
+                </PressableScale>
+              </View>
             </View>
           </View>
 
@@ -586,8 +590,15 @@ const styles = StyleSheet.create({
     maxHeight: '88%',
     minHeight: '55%',
     borderWidth: 1,
+    borderBottomWidth: 0,
     borderColor: colors.hairline,
+    overflow: 'hidden',
     ...shadows.level3,
+  },
+  topChrome: {
+    backgroundColor: colors.surface2,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairlineStrong,
   },
   handle: {
     alignSelf: 'center',
@@ -603,10 +614,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairlineStrong,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md,
     gap: spacing.sm,
   },
   titleBlock: {

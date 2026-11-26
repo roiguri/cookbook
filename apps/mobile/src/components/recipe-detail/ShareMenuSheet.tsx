@@ -1,5 +1,6 @@
 import React from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { VISIBILITY } from '@cookbook/core/recipe-model';
@@ -31,11 +32,13 @@ const formatShareText = recipeShareText as unknown as (
  * NEVER used for private recipes (P0 isolation invariant).
  */
 export function buildCanonicalRecipeUrl(recipeId: string): string {
-  const configuredBase = process.env.EXPO_PUBLIC_CANONICAL_URL || process.env.EXPO_PUBLIC_WEB_URL;
+  const extraUrl = Constants.expoConfig?.extra?.canonicalUrl as string | undefined;
+  const configuredBase =
+    extraUrl || process.env.EXPO_PUBLIC_CANONICAL_URL || process.env.EXPO_PUBLIC_WEB_URL;
   if (configuredBase && /^https?:\/\//i.test(configuredBase.trim())) {
     return `${configuredBase.trim().replace(/\/+$/, '')}/recipe/${encodeURIComponent(recipeId)}`;
   }
-  return `https://cookbook.example.com/recipe/${encodeURIComponent(recipeId)}`;
+  return `https://our-kitchen-chronicles.netlify.app/recipe/${encodeURIComponent(recipeId)}`;
 }
 
 /**

@@ -50,6 +50,11 @@ import { MediaInstructionService } from '@/services/recipes/media-instruction-se
 import { RecipeImageService } from '@/services/recipes/recipe-image-service';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
 import type { MappedRecipeFormData } from '@/services/recipes/recipe-import-service';
+import {
+  launchCameraSafely,
+  launchImageLibrarySafely,
+  waitForModalDismiss,
+} from '@/utils/image-picker-helper';
 
 export interface RecipeFormImageItem {
   id: string;
@@ -1194,20 +1199,24 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     const remaining = MAX_PHOTOS - state.images.length;
     if (remaining <= 0) return;
 
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setAssetError('נדרשת הרשאת גישה לגלריה להוספת תמונות.');
-      return;
-    }
-
-    const res = await ImagePicker.launchImageLibraryAsync({
+    await waitForModalDismiss();
+    const result = await launchImageLibrarySafely({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
       selectionLimit: remaining,
       quality: 0.85,
     });
-    if (!res.canceled && res.assets?.length) {
-      addPickedPhotos(res.assets);
+    if (result.status === 'denied') {
+      setAssetError('נדרשת הרשאת גישה לגלריה להוספת תמונות.');
+      return;
+    }
+    if (result.status === 'error') {
+      setAssetError('לא הצלחנו לפתוח את הגלריה. נסו שוב.');
+      return;
+    }
+    if (result.status === 'picked') {
+      setAssetError(null);
+      addPickedPhotos(result.assets);
     }
   }, [state.images.length, addPickedPhotos]);
 
@@ -1215,18 +1224,26 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     setPhotoSourceSheetOpen(false);
     if (state.images.length >= MAX_PHOTOS) return;
 
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      setAssetError('נדרשת הרשאת מצלמה לצילום תמונה.');
-      return;
-    }
-
-    const res = await ImagePicker.launchCameraAsync({
+    await waitForModalDismiss();
+    const result = await launchCameraSafely({
       mediaTypes: ['images'],
       quality: 0.85,
     });
-    if (!res.canceled && res.assets?.length) {
-      addPickedPhotos(res.assets);
+    if (result.status === 'denied') {
+      setAssetError(
+        result.canAskAgain
+          ? 'נדרשת הרשאת מצלמה לצילום תמונה.'
+          : 'הגישה למצלמה חסומה. אפשר להפעיל אותה בהגדרות האפליקציה במכשיר.',
+      );
+      return;
+    }
+    if (result.status === 'error') {
+      setAssetError('לא הצלחנו לפתוח את המצלמה. נסו שוב.');
+      return;
+    }
+    if (result.status === 'picked') {
+      setAssetError(null);
+      addPickedPhotos(result.assets);
     }
   }, [state.images.length, addPickedPhotos]);
 

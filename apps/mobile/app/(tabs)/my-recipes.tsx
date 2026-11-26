@@ -29,7 +29,13 @@ import {
   Skeleton,
   useToast,
 } from '@/components/ui';
-import { RecipePhoto } from '@/components/browse';
+import {
+  EMPTY_FILTERS,
+  FilterSheet,
+  RecipePhoto,
+  countActiveFilters,
+  type RecipeFilters,
+} from '@/components/browse';
 import { StatusBadge } from '@/components/library';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
@@ -48,6 +54,7 @@ interface LibraryRecipe {
   prepTime?: number;
   waitTime?: number;
   difficulty?: string;
+  mainIngredient?: string;
   tags?: string[];
   images?: any[];
   authorId?: string | null;
@@ -146,6 +153,8 @@ export default function MyRecipesScreen() {
   const [searchQuery, setSearchQuery] = useState<string>(
     typeof params.q === 'string' ? params.q : '',
   );
+  const [filters, setFilters] = useState<RecipeFilters>({ ...EMPTY_FILTERS, tags: [] });
+  const [filterSheetVisible, setFilterSheetVisible] = useState(false);
 
   const [views, setViews] = useState<Record<LibraryViewId, LibraryRecipe[]>>({
     all: [],
@@ -319,7 +328,7 @@ export default function MyRecipesScreen() {
     }
   }, [selectedCategory, availableCategories]);
 
-  const filteredRecipes = useMemo(() => {
+  const baseInView = useMemo(() => {
     let list = recipesInView;
     if (selectedCategory !== 'all') {
       list = list.filter((r) => r.category === selectedCategory);
@@ -330,9 +339,17 @@ export default function MyRecipesScreen() {
     return list;
   }, [recipesInView, selectedCategory, searchQuery]);
 
+  const filteredRecipes = useMemo(
+    () => (FilterUtils as any).applyFilters(baseInView, filters, []) as LibraryRecipe[],
+    [baseInView, filters],
+  );
+
+  const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
+
   const handleSelectView = useCallback((view: LibraryViewId) => {
     setActiveView(view);
     setSelectedCategory('all');
+    setFilters({ ...EMPTY_FILTERS, tags: [] });
   }, []);
 
   const handleMarkTested = useCallback(
@@ -555,27 +572,57 @@ export default function MyRecipesScreen() {
 
       {!initialLoading && recipesInView.length > 0 ? (
         <View style={styles.filterBlock}>
-          <View style={styles.searchWrap}>
-            <Ionicons name="search-outline" size={17} color={colors.ink3} />
-            <TextInput
-              testID="library-search-input"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="חיפוש בספרייה..."
-              placeholderTextColor={colors.ink4}
-              autoCorrect={false}
-              returnKeyType="search"
-              style={styles.searchInput}
-            />
-            {searchQuery.length > 0 ? (
-              <Pressable
-                onPress={() => setSearchQuery('')}
-                accessibilityLabel="נקה חיפוש"
-                hitSlop={8}
+          <View style={styles.searchRow}>
+            <View style={styles.searchWrap}>
+              <Ionicons name="search-outline" size={17} color={colors.ink3} />
+              <TextInput
+                testID="library-search-input"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="חיפוש בספרייה..."
+                placeholderTextColor={colors.ink4}
+                autoCorrect={false}
+                returnKeyType="search"
+                style={styles.searchInput}
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  onPress={() => setSearchQuery('')}
+                  accessibilityLabel="נקה חיפוש"
+                  hitSlop={8}
+                >
+                  <Ionicons name="close-circle" size={17} color={colors.ink3} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <PressableScale
+              variant="button"
+              testID="library-filter-open-btn"
+              accessibilityRole="button"
+              accessibilityLabel="עוד מסננים"
+              onPress={() => setFilterSheetVisible(true)}
+              style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
+            >
+              <Ionicons
+                name="options-outline"
+                size={17}
+                color={activeFilterCount > 0 ? colors.buttonColor : colors.primaryDark}
+              />
+              <Text
+                style={[styles.filterBtnText, activeFilterCount > 0 && styles.filterBtnTextActive]}
+                allowFontScaling={false}
               >
-                <Ionicons name="close-circle" size={17} color={colors.ink3} />
-              </Pressable>
-            ) : null}
+                סינון
+              </Text>
+              {activeFilterCount > 0 ? (
+                <View style={styles.filterCountPill}>
+                  <Text style={styles.filterCountText} allowFontScaling={false}>
+                    {activeFilterCount}
+                  </Text>
+                </View>
+              ) : null}
+            </PressableScale>
           </View>
 
           {availableCategories.length > 1 ? (
@@ -628,6 +675,96 @@ export default function MyRecipesScreen() {
               })}
             </ScrollView>
           ) : null}
+
+          {activeFilterCount > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.activeFiltersRow}
+            >
+              {filters.cookingTime ? (
+                <PressableScale
+                  variant="button"
+                  onPress={() => setFilters((prev) => ({ ...prev, cookingTime: '' }))}
+                  accessibilityRole="button"
+                  accessibilityLabel="הסר סינון זמן הכנה"
+                  style={styles.activeFilterPill}
+                >
+                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
+                    {filters.cookingTime === '0-30'
+                      ? '0-30 דקות'
+                      : filters.cookingTime === '31-60'
+                        ? '31-60 דקות'
+                        : 'מעל שעה'}
+                  </Text>
+                  <Ionicons name="close" size={14} color={colors.primaryDark} />
+                </PressableScale>
+              ) : null}
+
+              {filters.difficulty ? (
+                <PressableScale
+                  variant="button"
+                  onPress={() => setFilters((prev) => ({ ...prev, difficulty: '' }))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`הסר סינון ${filters.difficulty}`}
+                  style={styles.activeFilterPill}
+                >
+                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
+                    {filters.difficulty}
+                  </Text>
+                  <Ionicons name="close" size={14} color={colors.primaryDark} />
+                </PressableScale>
+              ) : null}
+
+              {filters.mainIngredient ? (
+                <PressableScale
+                  variant="button"
+                  onPress={() => setFilters((prev) => ({ ...prev, mainIngredient: '' }))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`הסר סינון ${filters.mainIngredient}`}
+                  style={styles.activeFilterPill}
+                >
+                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
+                    {filters.mainIngredient}
+                  </Text>
+                  <Ionicons name="close" size={14} color={colors.primaryDark} />
+                </PressableScale>
+              ) : null}
+
+              {filters.tags.map((tag) => (
+                <PressableScale
+                  key={tag}
+                  variant="button"
+                  onPress={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      tags: prev.tags.filter((t) => t !== tag),
+                    }))
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`הסר תגית ${tag}`}
+                  style={styles.activeFilterPill}
+                >
+                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
+                    #{tag}
+                  </Text>
+                  <Ionicons name="close" size={14} color={colors.primaryDark} />
+                </PressableScale>
+              ))}
+
+              <PressableScale
+                variant="button"
+                onPress={() => setFilters({ ...EMPTY_FILTERS, tags: [] })}
+                accessibilityRole="button"
+                accessibilityLabel="נקה הכל"
+                style={styles.clearFiltersChip}
+              >
+                <Text allowFontScaling={false} style={styles.clearFiltersChipText}>
+                  נקה הכל
+                </Text>
+              </PressableScale>
+            </ScrollView>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -663,6 +800,7 @@ export default function MyRecipesScreen() {
       onAction={() => {
         setSearchQuery('');
         setSelectedCategory('all');
+        setFilters({ ...EMPTY_FILTERS, tags: [] });
       }}
     />
   );
@@ -688,6 +826,18 @@ export default function MyRecipesScreen() {
             colors={[colors.primary]}
           />
         }
+      />
+
+      <FilterSheet
+        visible={filterSheetVisible}
+        recipes={baseInView as any}
+        currentFilters={filters}
+        favoriteIds={[]}
+        isAuthenticated={isAuthenticated}
+        showFavoritesToggle={false}
+        onApply={(next) => setFilters(next)}
+        onClear={() => setFilters({ ...EMPTY_FILTERS, tags: [] })}
+        onClose={() => setFilterSheetVisible(false)}
       />
     </View>
   );
@@ -766,17 +916,62 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.xs,
   },
-  searchWrap: {
+  searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginHorizontal: spacing.lg,
+    paddingHorizontal: spacing.lg,
+  },
+  searchWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    minHeight: 44,
+    minHeight: 42,
     borderRadius: radii.md,
     backgroundColor: colors.surface1,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
+  },
+  filterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surface1,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    minHeight: 42,
+  },
+  filterBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterBtnText: {
+    fontSize: typeScale.stepMinus1,
+    fontFamily: fontFamilies.bodyBold,
+    color: colors.primaryDark,
+    includeFontPadding: false,
+  },
+  filterBtnTextActive: {
+    color: colors.buttonColor,
+  },
+  filterCountPill: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+  },
+  filterCountText: {
+    fontSize: 11,
+    fontFamily: fontFamilies.bodyBold,
+    color: colors.buttonColor,
+    includeFontPadding: false,
   },
   searchInput: {
     flex: 1,
@@ -785,6 +980,41 @@ const styles = StyleSheet.create({
     color: colors.ink,
     paddingVertical: 8,
     textAlign: 'right',
+  },
+  activeFiltersRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    gap: spacing.xs,
+  },
+  activeFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    backgroundColor: statusColors.approvedBg,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  activeFilterPillText: {
+    fontSize: 12,
+    fontFamily: fontFamilies.bodyMedium,
+    color: colors.primaryDark,
+    includeFontPadding: false,
+  },
+  clearFiltersChip: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface2,
+  },
+  clearFiltersChipText: {
+    fontSize: 12,
+    fontFamily: fontFamilies.bodyMedium,
+    color: colors.ink2,
+    includeFontPadding: false,
   },
   categoryChipsRow: {
     paddingHorizontal: spacing.lg,

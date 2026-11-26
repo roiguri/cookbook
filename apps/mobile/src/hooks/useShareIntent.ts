@@ -18,6 +18,7 @@ export interface ShareRouteParams {
   text?: string | string[];
   importImage?: string | string[];
   imageUri?: string | string[];
+  shareSeq?: string | string[];
 }
 
 const HTTP_URL_RE = /(https?:\/\/[^\s"'<>]+)/i;
@@ -157,6 +158,8 @@ export function parseShareDeepLink(rawUrl: string | null | undefined): IncomingS
   }
 }
 
+let consumedInitialShareUrl: string | null = null;
+
 /**
  * Hook that unifies:
  *   1. Expo Router search params (`?importUrl=...`, `?importImage=...`, `?sharedText=...`)
@@ -171,17 +174,24 @@ export function parseShareDeepLink(rawUrl: string | null | undefined): IncomingS
 export function useShareIntent(routeParams?: ShareRouteParams) {
   const [pendingShare, setPendingShare] = useState<IncomingSharePayload | null>(null);
   const lastConsumedSignatureRef = useRef<string | null>(null);
+  const lastBaseSignatureRef = useRef<string | null>(null);
 
-  const acceptPayload = useCallback((payload: IncomingSharePayload | null) => {
-    if (!payload) return;
-    if (lastConsumedSignatureRef.current === payload.signature) return;
-    lastConsumedSignatureRef.current = payload.signature;
-    setPendingShare(payload);
-  }, []);
+  const acceptPayload = useCallback(
+    (payload: IncomingSharePayload | null, overrideKey?: string) => {
+      if (!payload) return;
+      const key = overrideKey || payload.signature;
+      if (lastConsumedSignatureRef.current === key) return;
+      lastConsumedSignatureRef.current = key;
+      lastBaseSignatureRef.current = payload.signature;
+      setPendingShare(payload);
+    },
+    [],
+  );
 
   const routeUrl = firstParam(routeParams?.importUrl) || firstParam(routeParams?.url);
   const routeText = firstParam(routeParams?.sharedText) || firstParam(routeParams?.text);
   const routeImage = firstParam(routeParams?.importImage) || firstParam(routeParams?.imageUri);
+  const routeSeq = firstParam(routeParams?.shareSeq);
 
   // 1. Watch Expo Router route search params
   useEffect(() => {
@@ -191,9 +201,10 @@ export function useShareIntent(routeParams?: ShareRouteParams) {
       imageUri: routeImage,
     });
     if (payload) {
-      acceptPayload(payload);
+      const dedupKey = routeSeq ? `${payload.signature}|seq:${routeSeq}` : payload.signature;
+      acceptPayload(payload, dedupKey);
     }
-  }, [routeUrl, routeText, routeImage, acceptPayload]);
+  }, [routeUrl, routeText, routeImage, routeSeq, acceptPayload]);
 
   // 2. Watch native Linking initial URL & live URL events (Android ACTION_SEND + iOS/Android deep links)
   useEffect(() => {
@@ -201,15 +212,24 @@ export function useShareIntent(routeParams?: ShareRouteParams) {
     Linking.getInitialURL()
       .then((initialUrl) => {
         if (!active || !initialUrl) return;
+        if (consumedInitialShareUrl === initialUrl) return;
+        consumedInitialShareUrl = initialUrl;
         const payload = parseShareDeepLink(initialUrl);
-        if (payload) acceptPayload(payload);
+        if (!payload) return;
+        if (lastBaseSignatureRef.current === payload.signature) return;
+        acceptPayload(payload);
       })
       .catch(() => {});
 
     const sub = Linking.addEventListener('url', (event) => {
       if (!active || !event?.url) return;
+      if (/^cookbook[^:]*:\/\/\/?propose-recipe/i.test(event.url.trim())) {
+        return;
+      }
       const payload = parseShareDeepLink(event.url);
-      if (payload) acceptPayload(payload);
+      if (payload) {
+        acceptPayload(payload, `${payload.signature}|evt:${Date.now()}`);
+      }
     });
 
     return () => {

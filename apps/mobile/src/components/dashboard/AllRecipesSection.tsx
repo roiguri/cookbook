@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -67,6 +66,8 @@ export function AllRecipesSection({
   const [editingRecipe, setEditingRecipe] = useState<RecipeDoc | null>(null);
   const [isPreview, setIsPreview] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editDirty, setEditDirty] = useState(false);
+  const [discardEditConfirmOpen, setDiscardEditConfirmOpen] = useState(false);
 
   // Delete confirmation state
   const [deleteTarget, setDeleteTarget] = useState<RecipeDoc | null>(null);
@@ -138,6 +139,8 @@ export function AllRecipesSection({
 
         setEditingRecipe(null);
         setIsPreview(false);
+        setEditDirty(false);
+        setDiscardEditConfirmOpen(false);
         showToast('המתכון עודכן ופורסם בהצלחה', 'success');
         await onMutated();
       } catch (err) {
@@ -153,6 +156,27 @@ export function AllRecipesSection({
     },
     [editingRecipe, managerUid, savingEdit, showToast, onMutated],
   );
+
+  const handleForceCloseEdit = useCallback(() => {
+    if (savingEdit) return;
+    setEditingRecipe(null);
+    setIsPreview(false);
+    setEditDirty(false);
+    setDiscardEditConfirmOpen(false);
+  }, [savingEdit]);
+
+  const handleRequestCloseEdit = useCallback(() => {
+    if (savingEdit) return;
+    if (discardEditConfirmOpen) {
+      setDiscardEditConfirmOpen(false);
+      return;
+    }
+    if (editDirty) {
+      setDiscardEditConfirmOpen(true);
+      return;
+    }
+    handleForceCloseEdit();
+  }, [savingEdit, discardEditConfirmOpen, editDirty, handleForceCloseEdit]);
 
   const handleConfirmDelete = useCallback(async () => {
     if (!deleteTarget || deleting) return;
@@ -310,6 +334,8 @@ export function AllRecipesSection({
                           size="sm"
                           onPress={() => {
                             setIsPreview(false);
+                            setEditDirty(false);
+                            setDiscardEditConfirmOpen(false);
                             setEditingRecipe(recipe);
                           }}
                         />
@@ -344,15 +370,10 @@ export function AllRecipesSection({
         visible={Boolean(editingRecipe)}
         animationType="slide"
         presentationStyle="fullScreen"
-        onRequestClose={() => {
-          if (!savingEdit) {
-            setEditingRecipe(null);
-            setIsPreview(false);
-          }
-        }}
+        onRequestClose={handleRequestCloseEdit}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={[
             styles.modalRoot,
             { paddingTop: Math.max(insets.top, 8), paddingBottom: Math.max(insets.bottom, 8) },
@@ -372,10 +393,7 @@ export function AllRecipesSection({
             <PressableScale
               variant="icon"
               disabled={savingEdit}
-              onPress={() => {
-                setEditingRecipe(null);
-                setIsPreview(false);
-              }}
+              onPress={handleRequestCloseEdit}
               accessibilityLabel="סגור"
               style={styles.closeBtn}
             >
@@ -394,12 +412,25 @@ export function AllRecipesSection({
                 showPreviewToggle
                 submitLabel="שמור ופרסם"
                 submitting={savingEdit}
+                onDirtyChange={setEditDirty}
                 onPreviewChange={setIsPreview}
                 onSubmit={handleEditSubmit}
               />
             ) : null}
           </View>
         </KeyboardAvoidingView>
+
+        <ConfirmDialog
+          inline
+          visible={discardEditConfirmOpen}
+          title="שינויים לא נשמרו"
+          message="יש לך שינויים שלא נשמרו שיאבדו. האם לסגור בלי לשמור?"
+          confirmLabel="סגור בלי לשמור"
+          cancelLabel="המשך עריכה"
+          destructive
+          onConfirm={handleForceCloseEdit}
+          onCancel={() => setDiscardEditConfirmOpen(false)}
+        />
       </Modal>
 
       {/* Delete Recipe Confirmation Dialog */}

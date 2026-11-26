@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
+import { useSegments } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fontFamilies, radii, shadows, spacing, typeScale, zIndex } from '@/theme';
 
@@ -23,6 +24,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
   const insets = useSafeAreaInsets();
+  const segments = useSegments();
+  const isTabRoute = segments[0] === '(tabs)';
+  const bottomOffset = isTabRoute
+    ? Math.max(insets.bottom, 8) + 58 + 12
+    : Math.max(insets.bottom, 16) + 12;
 
   const showToast = useCallback(
     (message: string, tone: ToastTone = 'info', durationMs: number = 3200) => {
@@ -48,10 +54,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {toast ? (
-        <View
-          pointerEvents="none"
-          style={[styles.container, { bottom: Math.max(insets.bottom, 16) + 64 }]}
-        >
+        <View pointerEvents="none" style={[styles.container, { bottom: bottomOffset }]}>
           <Animated.View
             testID="toast-banner"
             style={[

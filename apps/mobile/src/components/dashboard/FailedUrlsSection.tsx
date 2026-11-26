@@ -220,9 +220,7 @@ export function FailedUrlsSection({
                           variant="danger"
                           size="sm"
                           disabled={deleting}
-                          onPress={() => {
-                            void handleDeleteDirect(item);
-                          }}
+                          onPress={() => setDeleteTarget(item)}
                         />
                       </View>
                     </View>

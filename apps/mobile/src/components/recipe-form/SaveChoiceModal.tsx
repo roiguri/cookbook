@@ -106,23 +106,25 @@ export function SaveChoiceModal({
             </View>
           </View>
 
-          {/* Question 2: מי יראה אותו? (1-tap confirm actions) */}
+          {/* Question 2: מי יראה אותו? */}
           <View style={styles.questionBlock}>
             <Text style={styles.legend}>מי יראה אותו?</Text>
             <View style={styles.optionsGrid}>
               <PressableScale
                 testID="save-choice-private-btn"
-                accessibilityRole="button"
+                accessibilityRole="radio"
+                accessibilityState={{ selected: !submit }}
                 accessibilityLabel="שמירה פרטית — רק אני"
                 disabled={submitting}
-                onPress={() => {
-                  setSubmit(false);
-                  onConfirm({ stage, submit: false });
-                }}
-                style={[styles.optionCard, styles.optionCardPrimary]}
+                onPress={() => setSubmit(false)}
+                style={[styles.optionCard, !submit && styles.optionCardSelected]}
               >
                 <View style={styles.optionHeader}>
-                  <Ionicons name="lock-closed-outline" size={18} color={colors.primaryDark} />
+                  <Ionicons
+                    name={!submit ? 'radio-button-on' : 'radio-button-off'}
+                    size={18}
+                    color={!submit ? colors.primaryDark : colors.ink4}
+                  />
                   <Text style={styles.optionTitle}>רק אני</Text>
                 </View>
                 <Text style={styles.optionSubtitle}>שמירה פרטית</Text>
@@ -130,17 +132,19 @@ export function SaveChoiceModal({
 
               <PressableScale
                 testID="save-choice-submit-btn"
-                accessibilityRole="button"
+                accessibilityRole="radio"
+                accessibilityState={{ selected: submit }}
                 accessibilityLabel="שמירה ושליחה למשפחה"
                 disabled={submitting}
-                onPress={() => {
-                  setSubmit(true);
-                  onConfirm({ stage, submit: true });
-                }}
+                onPress={() => setSubmit(true)}
                 style={[styles.optionCard, submit && styles.optionCardSelected]}
               >
                 <View style={styles.optionHeader}>
-                  <Ionicons name="people-outline" size={18} color={colors.primaryDark} />
+                  <Ionicons
+                    name={submit ? 'radio-button-on' : 'radio-button-off'}
+                    size={18}
+                    color={submit ? colors.primaryDark : colors.ink4}
+                  />
                   <Text style={styles.optionTitle}>כל המשפחה</Text>
                 </View>
                 <Text style={styles.optionSubtitle}>שמירה ושליחה</Text>
@@ -153,9 +157,14 @@ export function SaveChoiceModal({
             testID="save-choice-summary"
             style={[styles.summaryBox, showToTrySubmitWarning && styles.summaryBoxWarn]}
           >
-            {stage === STAGE.TO_TRY ? (
+            {showToTrySubmitWarning ? (
               <Text style={styles.summaryText}>
-                {whereText}. {PRIVATE_NOTE} (אם תשלחו לאישור – כדאי לנסות קודם).
+                {whereText} ויישלח לאישור מנהל. עוד לא ניסיתם את המתכון — כדאי לנסות קודם, אבל אפשר
+                לשלוח בכל זאת.
+              </Text>
+            ) : submit ? (
+              <Text style={styles.summaryText}>
+                {whereText} ויישלח לאישור מנהל להוספה לספר המשפחתי.
               </Text>
             ) : (
               <Text style={styles.summaryText}>
@@ -164,7 +173,7 @@ export function SaveChoiceModal({
             )}
           </View>
 
-          {/* Footer cancel action */}
+          {/* Footer actions */}
           <View style={styles.actions}>
             <Button
               testID="save-choice-cancel-btn"
@@ -172,6 +181,15 @@ export function SaveChoiceModal({
               variant="secondary"
               disabled={submitting}
               onPress={onCancel}
+              style={styles.actionBtn}
+            />
+            <Button
+              testID="save-choice-confirm-btn"
+              label={submit ? 'שמירה ושליחה' : 'שמירה'}
+              variant="primary"
+              loading={submitting}
+              disabled={submitting}
+              onPress={() => onConfirm({ stage, submit })}
               style={styles.actionBtn}
             />
           </View>
@@ -235,10 +253,6 @@ const styles = StyleSheet.create({
   },
   optionCardSelected: {
     borderColor: colors.primaryDark,
-    backgroundColor: statusColors.approvedBg,
-  },
-  optionCardPrimary: {
-    borderColor: colors.primary,
     backgroundColor: statusColors.approvedBg,
   },
   optionHeader: {

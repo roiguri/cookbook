@@ -13,6 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, PressableScale } from '@/components/ui';
+import { IS_DTU_MODE } from '@/services/dtu-health-service';
 import {
   type GameKey,
   type PreferredOrientation,
@@ -304,7 +305,7 @@ export function GameHostModal({
           ) : null}
 
           <View style={styles.controlsCluster}>
-            {isCompactLandscape ? (
+            {IS_DTU_MODE && isCompactLandscape ? (
               <>
                 <Text
                   testID="game-orientation-badge"
@@ -348,7 +349,7 @@ export function GameHostModal({
           </View>
         </View>
 
-        {!isCompactLandscape ? (
+        {IS_DTU_MODE && !isCompactLandscape ? (
           <View style={styles.metaStrip}>
             <Text
               testID="game-orientation-badge"

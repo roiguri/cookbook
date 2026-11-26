@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
-import { withAndroidManifest } from 'expo/config-plugins';
+import { withAndroidManifest, withMainActivity } from 'expo/config-plugins';
 
 type AppVariant = 'e2e' | 'staging' | 'production';
 
@@ -180,7 +180,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // stay cleanly disabled by default in $0 v1 and flip on in Phase 6.
   const iosPaidEntitlements = ENABLE_APPLE_PAID
     ? {
-        associatedDomains: ['applinks:cookbook.example.com'],
+        associatedDomains: ['applinks:our-kitchen-chronicles.netlify.app'],
         entitlements: {
           'aps-environment': VARIANT === 'production' ? 'production' : 'development',
         },
@@ -211,6 +211,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       applePaidEntitlementsEnabled: ENABLE_APPLE_PAID,
       supportsRTL: true,
       forcesRTL: true,
+      canonicalUrl:
+        process.env.EXPO_PUBLIC_CANONICAL_URL ||
+        process.env.EXPO_PUBLIC_WEB_URL ||
+        'https://our-kitchen-chronicles.netlify.app',
       firebaseConfig,
       googleAuth: {
         webClientId: googleAuth.webClientId,
@@ -241,7 +245,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins,
   };
 
-  return withAndroidManifest(baseConfig, (mod) => {
+  const withShareManifest = withAndroidManifest(baseConfig, (mod) => {
     const app = mod.modResults.manifest.application?.[0];
     if (app) {
       app.$['android:supportsRtl'] = 'true';
@@ -267,6 +271,189 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         }
       }
     }
+    return mod;
+  });
+
+  // Normalize Android ACTION_SEND intents (shared URLs/images) into app-scheme deep links
+  // AND fix RN 0.79 ReactActivityDelegate permission callback stalling when permissions
+  // (such as CAMERA) are already granted without an Activity pause/resume cycle.
+  return withMainActivity(withShareManifest, (mod) => {
+    let contents = mod.modResults.contents;
+
+    const requiredImports = [
+      'import android.content.Intent',
+      'import android.content.pm.PackageManager',
+      'import android.net.Uri',
+      'import android.os.Build',
+      'import android.os.Handler',
+      'import android.os.Looper',
+      'import androidx.core.content.ContextCompat',
+      'import com.facebook.react.modules.core.PermissionListener',
+      'import java.io.File',
+      'import java.io.FileOutputStream',
+    ];
+    const missingImports = requiredImports.filter((imp) => !contents.includes(imp));
+    if (missingImports.length > 0 && contents.includes('import com.facebook.react.ReactActivity')) {
+      contents = contents.replace(
+        'import com.facebook.react.ReactActivity',
+        `${missingImports.join('\n')}\nimport com.facebook.react.ReactActivity`,
+      );
+    }
+
+    if (!contents.includes('normalizeShareIntent(')) {
+      if (contents.includes('super.onCreate(null)')) {
+        contents = contents.replace(
+          'super.onCreate(null)',
+          'normalizeShareIntent(intent)?.let { setIntent(it) }\n    super.onCreate(null)',
+        );
+      }
+
+      const onNewIntentBlock = `override fun onNewIntent(intent: Intent) {
+    val normalized = normalizeShareIntent(intent) ?: intent
+    setIntent(normalized)
+    super.onNewIntent(normalized)
+  }`;
+
+      if (contents.includes('override fun onNewIntent(')) {
+        contents = contents.replace(
+          /override fun onNewIntent\(intent:\s*Intent\)\s*\{[\s\S]*?\n  \}/,
+          onNewIntentBlock,
+        );
+      } else if (/override fun onCreate\(savedInstanceState: Bundle\?\)/.test(contents)) {
+        contents = contents.replace(
+          /(override fun onCreate\(savedInstanceState: Bundle\?\) \{[\s\S]*?\n  \})/,
+          `$1\n\n  ${onNewIntentBlock}`,
+        );
+      }
+
+      const shareHelpers = `
+  private fun normalizeShareIntent(incoming: Intent?): Intent? {
+    if (incoming?.action != Intent.ACTION_SEND) return null
+    val mimeType = incoming.type ?: ""
+    val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+    if (!sharedText.isNullOrEmpty() && !mimeType.startsWith("image/", ignoreCase = true)) {
+      val deepLink =
+        Uri.Builder()
+          .scheme("${meta.scheme}")
+          .authority("propose-recipe")
+          .appendQueryParameter("sharedText", sharedText)
+          .build()
+      return Intent(Intent.ACTION_VIEW, deepLink)
+    }
+    if (mimeType.startsWith("image/", ignoreCase = true)) {
+      val streamUri: Uri? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          @Suppress("DEPRECATION")
+          incoming.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+        }
+      if (streamUri != null) {
+        val localUri = copySharedImageToCache(streamUri, mimeType) ?: streamUri.toString()
+        val deepLink =
+          Uri.Builder()
+            .scheme("${meta.scheme}")
+            .authority("propose-recipe")
+            .appendQueryParameter("importImage", localUri)
+            .build()
+        return Intent(Intent.ACTION_VIEW, deepLink)
+      }
+      if (!sharedText.isNullOrEmpty()) {
+        val deepLink =
+          Uri.Builder()
+            .scheme("${meta.scheme}")
+            .authority("propose-recipe")
+            .appendQueryParameter("sharedText", sharedText)
+            .build()
+        return Intent(Intent.ACTION_VIEW, deepLink)
+      }
+    }
+    return null
+  }
+
+  private fun copySharedImageToCache(sourceUri: Uri, mimeType: String): String? {
+    return try {
+      val ext =
+        when {
+          mimeType.contains("png", ignoreCase = true) -> "png"
+          mimeType.contains("webp", ignoreCase = true) -> "webp"
+          mimeType.contains("gif", ignoreCase = true) -> "gif"
+          else -> "jpg"
+        }
+      val input = contentResolver.openInputStream(sourceUri) ?: return null
+      val targetFile = File(cacheDir, "shared-import-\${System.currentTimeMillis()}.\$ext")
+      input.use { src ->
+        FileOutputStream(targetFile).use { dst ->
+          src.copyTo(dst)
+        }
+      }
+      Uri.fromFile(targetFile).toString()
+    } catch (_: Exception) {
+      null
+    }
+  }
+`;
+
+      const lastBraceIdx = contents.lastIndexOf('}');
+      if (lastBraceIdx !== -1) {
+        contents = `${contents.slice(0, lastBraceIdx)}${shareHelpers}}\n`;
+      }
+    }
+
+    if (!contents.includes('activePermissionListener')) {
+      const permissionHelpers = `
+  private var activePermissionListener: PermissionListener? = null
+  private var activePermissionRequestCode: Int = -1
+
+  override fun requestPermissions(
+    permissions: Array<String>,
+    requestCode: Int,
+    listener: PermissionListener?
+  ) {
+    if (
+      listener != null &&
+        permissions.isNotEmpty() &&
+        permissions.all {
+          ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+    ) {
+      val granted = IntArray(permissions.size) { PackageManager.PERMISSION_GRANTED }
+      Handler(Looper.getMainLooper()).post {
+        listener.onRequestPermissionsResult(requestCode, permissions, granted)
+      }
+      return
+    }
+    activePermissionRequestCode = requestCode
+    activePermissionListener = listener
+    super.requestPermissions(permissions, requestCode, null)
+  }
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<String>,
+    grantResults: IntArray
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    val listener = activePermissionListener
+    if (listener != null && activePermissionRequestCode == requestCode) {
+      Handler(Looper.getMainLooper()).post {
+        val consumed = listener.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (consumed && activePermissionListener === listener) {
+          activePermissionListener = null
+          activePermissionRequestCode = -1
+        }
+      }
+    }
+  }
+`;
+
+      const lastBraceIdx = contents.lastIndexOf('}');
+      if (lastBraceIdx !== -1) {
+        contents = `${contents.slice(0, lastBraceIdx)}${permissionHelpers}}\n`;
+      }
+    }
+
+    mod.modResults.contents = contents;
     return mod;
   });
 };

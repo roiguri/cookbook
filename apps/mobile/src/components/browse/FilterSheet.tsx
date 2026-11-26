@@ -58,6 +58,7 @@ export interface FilterSheetProps {
   currentFilters: RecipeFilters;
   favoriteIds: string[];
   isAuthenticated: boolean;
+  showFavoritesToggle?: boolean;
   onApply: (filters: RecipeFilters) => void;
   onClear: () => void;
   onClose: () => void;
@@ -76,10 +77,12 @@ export function FilterSheet({
   currentFilters,
   favoriteIds,
   isAuthenticated,
+  showFavoritesToggle = true,
   onApply,
   onClear,
   onClose,
 }: FilterSheetProps) {
+  const allowFavorites = isAuthenticated && showFavoritesToggle;
   const scrollRef = useRef<ScrollView | null>(null);
   const [draft, setDraft] = useState<RecipeFilters>(currentFilters);
   const [ingredientDropdownOpen, setIngredientDropdownOpen] = useState(false);
@@ -96,7 +99,7 @@ export function FilterSheet({
         difficulty: currentFilters.difficulty,
         mainIngredient: currentFilters.mainIngredient,
         tags: [...currentFilters.tags],
-        favoritesOnly: isAuthenticated ? currentFilters.favoritesOnly : false,
+        favoritesOnly: allowFavorites ? currentFilters.favoritesOnly : false,
       };
       setDraft(nextDraft);
       setIngredientDropdownOpen(false);
@@ -165,6 +168,12 @@ export function FilterSheet({
     }, 140);
     return () => clearTimeout(timer);
   }, [visible, recipes, draft, favoriteIds]);
+
+  useEffect(() => {
+    if (visible && !allowFavorites && draft.favoritesOnly) {
+      setDraft((prev) => ({ ...prev, favoritesOnly: false }));
+    }
+  }, [visible, allowFavorites, draft.favoritesOnly]);
 
   const filteredMainIngredients = useMemo(() => {
     const q = ingredientSearch.trim().toLowerCase();
@@ -244,7 +253,7 @@ export function FilterSheet({
     onApply({
       ...draft,
       tags: [...draft.tags],
-      favoritesOnly: isAuthenticated ? draft.favoritesOnly : false,
+      favoritesOnly: allowFavorites ? draft.favoritesOnly : false,
     });
     onClose();
   };
@@ -599,7 +608,7 @@ export function FilterSheet({
         ) : null}
 
         {/* Favorites Only (signed-in only) */}
-        {isAuthenticated ? (
+        {allowFavorites ? (
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>מועדפים</Text>
             <PressableScale

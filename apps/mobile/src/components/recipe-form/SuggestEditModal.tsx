@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -12,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
-import { Button, EmptyState, PressableScale, useToast } from '@/components/ui';
+import { Button, ConfirmDialog, EmptyState, PressableScale, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
 import { RecipeEditSuggestionService } from '@/services/recipes/recipe-edit-suggestion-service';
@@ -42,8 +41,12 @@ export function SuggestEditModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [note, setNote] = useState('');
+  const [formDirty, setFormDirty] = useState(false);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
 
   useEffect(() => {
+    setFormDirty(false);
+    setDiscardConfirmOpen(false);
     if (!visible || !recipeId) {
       setRecipe(null);
       setLoadError(null);
@@ -78,11 +81,26 @@ export function SuggestEditModal({
     };
   }, [visible, recipeId]);
 
-  const handleClose = useCallback(() => {
+  const handleForceClose = useCallback(() => {
     if (submitting) return;
     setNote('');
+    setFormDirty(false);
+    setDiscardConfirmOpen(false);
     onClose();
   }, [submitting, onClose]);
+
+  const handleClose = useCallback(() => {
+    if (submitting) return;
+    if (discardConfirmOpen) {
+      setDiscardConfirmOpen(false);
+      return;
+    }
+    if (formDirty || note.trim().length > 0) {
+      setDiscardConfirmOpen(true);
+      return;
+    }
+    handleForceClose();
+  }, [submitting, discardConfirmOpen, formDirty, note, handleForceClose]);
 
   const handleSubmit = useCallback(
     async (collected: RecipeFormCollectedData) => {
@@ -119,6 +137,8 @@ export function SuggestEditModal({
 
         showToast('הצעת העריכה נשלחה לאישור המנהל!', 'success');
         setNote('');
+        setFormDirty(false);
+        setDiscardConfirmOpen(false);
         onSubmitted?.(suggestionId);
         onClose();
       } catch (err) {
@@ -139,7 +159,7 @@ export function SuggestEditModal({
       onRequestClose={handleClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         style={[
           styles.container,
           { paddingTop: Math.max(insets.top, 8), paddingBottom: Math.max(insets.bottom, 8) },
@@ -189,6 +209,7 @@ export function SuggestEditModal({
               showPreviewToggle={false}
               hideActions
               submitting={submitting}
+              onDirtyChange={setFormDirty}
               onSubmit={handleSubmit}
               onClear={() => setNote('')}
             />
@@ -230,6 +251,18 @@ export function SuggestEditModal({
           </View>
         ) : null}
       </KeyboardAvoidingView>
+
+      <ConfirmDialog
+        inline
+        visible={discardConfirmOpen}
+        title="שינויים לא נשמרו"
+        message="יש לך שינויים שלא נשמרו שיאבדו. האם לסגור בלי לשמור?"
+        confirmLabel="סגור בלי לשמור"
+        cancelLabel="המשך עריכה"
+        destructive
+        onConfirm={handleForceClose}
+        onCancel={() => setDiscardConfirmOpen(false)}
+      />
     </Modal>
   );
 }

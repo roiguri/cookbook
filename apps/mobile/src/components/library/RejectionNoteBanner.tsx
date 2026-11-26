@@ -128,7 +128,9 @@ export function SubmissionActionsBar({
   if (submission.status === 'rejected') {
     return (
       <RejectionNoteBanner
-        rejectionReason={submission.rejectionReason || ''}
+        rejectionReason={
+          submission.rejectionReason?.trim() || 'המתכון נדחה — ניתן לערוך ולשלוח מחדש.'
+        }
         onResubmit={onResubmit}
         resubmitting={busy}
         style={style}

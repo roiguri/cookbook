@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,6 +47,7 @@ export default function ProposeRecipeScreen() {
     url?: string | string[];
     importImage?: string | string[];
     sharedText?: string | string[];
+    shareSeq?: string | string[];
   }>();
 
   const editId = firstParam(params.editId);
@@ -87,6 +88,7 @@ export default function ProposeRecipeScreen() {
     url: params.url,
     importImage: params.importImage,
     sharedText: params.sharedText,
+    shareSeq: params.shareSeq,
   });
 
   // Load existing recipe in Edit Mode (?editId=<id>&resubmit=true)
@@ -125,15 +127,35 @@ export default function ProposeRecipeScreen() {
     };
   }, [editId, isEditMode, isAuthenticated]);
 
-  // Consume incoming share intent / deep-link handoff when approved user is on create mode
+  // Consume incoming share intent / deep-link handoff
   useEffect(() => {
-    if (!pendingShare || !isAuthenticated || !isApproved || isEditMode) return;
+    if (!pendingShare || sessionLoading) return;
+    if (!isAuthenticated) {
+      return;
+    }
+    if (isEditMode) {
+      clearPendingShare();
+      return;
+    }
+    if (!isApproved) {
+      showToast('ייבוא מתכון אוטומטי זמין למשתמשים מאושרים בלבד', 'info', 4000);
+      clearPendingShare();
+      return;
+    }
     setImportInitialMode(pendingShare.mode);
     setImportInitialUrl(pendingShare.url || '');
     setImportInitialImages(pendingShare.imageUris);
     setImportModalOpen(true);
     clearPendingShare();
-  }, [pendingShare, isAuthenticated, isApproved, isEditMode, clearPendingShare]);
+  }, [
+    pendingShare,
+    sessionLoading,
+    isAuthenticated,
+    isApproved,
+    isEditMode,
+    clearPendingShare,
+    showToast,
+  ]);
 
   // Leave-page dirty guard (שינויים לא נשמרו)
   useEffect(() => {
@@ -392,79 +414,81 @@ export default function ProposeRecipeScreen() {
     >
       <StackHeader title={headerTitle} onBack={handleBack} />
 
-      {sessionLoading ? (
-        <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : !isAuthenticated ? (
-        <View style={styles.guestGateWrap}>
-          <View
-            testID="propose-login-prompt"
-            collapsable={false}
-            style={[styles.guestGateCard, shadows.level1]}
-          >
-            <View style={styles.guestGateIconWrap}>
-              <Ionicons name="log-in-outline" size={32} color={colors.primaryDark} />
-            </View>
-            <Text style={styles.guestGateTitle}>נדרשת התחברות</Text>
-            <Text style={styles.guestGateBody}>
-              רק משתמשים מחוברים יכולים להציע מתכונים. אנא התחבר או הירשם כדי להמשיך.
-            </Text>
-            <View style={styles.guestGateActions}>
-              <Button
-                testID="propose-login-btn"
-                label="התחברות / הרשמה"
-                variant="primary"
-                fullWidth
-                onPress={handleGoToAuth}
-              />
-              <Button
-                testID="propose-login-dismiss-btn"
-                label="חזרה לדף הבית"
-                variant="secondary"
-                fullWidth
-                onPress={handleDismissGuestPrompt}
-              />
+      <KeyboardAvoidingView behavior="padding" style={styles.body}>
+        {sessionLoading ? (
+          <View style={styles.centerState}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : !isAuthenticated ? (
+          <View style={styles.guestGateWrap}>
+            <View
+              testID="propose-login-prompt"
+              collapsable={false}
+              style={[styles.guestGateCard, shadows.level1]}
+            >
+              <View style={styles.guestGateIconWrap}>
+                <Ionicons name="log-in-outline" size={32} color={colors.primaryDark} />
+              </View>
+              <Text style={styles.guestGateTitle}>נדרשת התחברות</Text>
+              <Text style={styles.guestGateBody}>
+                רק משתמשים מחוברים יכולים להציע מתכונים. אנא התחבר או הירשם כדי להמשיך.
+              </Text>
+              <View style={styles.guestGateActions}>
+                <Button
+                  testID="propose-login-btn"
+                  label="התחברות / הרשמה"
+                  variant="primary"
+                  fullWidth
+                  onPress={handleGoToAuth}
+                />
+                <Button
+                  testID="propose-login-dismiss-btn"
+                  label="חזרה לדף הבית"
+                  variant="secondary"
+                  fullWidth
+                  onPress={handleDismissGuestPrompt}
+                />
+              </View>
             </View>
           </View>
-        </View>
-      ) : isEditMode && loadingEditRecipe ? (
-        <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>טוען את המתכון לעריכה...</Text>
-        </View>
-      ) : isEditMode && editLoadError ? (
-        <EmptyState
-          icon="alert-circle-outline"
-          title="שגיאה בטעינת המתכון"
-          subtitle={editLoadError}
-          actionLabel="חזרה לספרייה"
-          onAction={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/(tabs)/my-recipes');
-            }
-          }}
-        />
-      ) : (
-        <RecipeForm
-          ref={formRef}
-          initialRecipe={isEditMode ? editingRecipe : null}
-          excludeRecipeId={isEditMode ? editId : null}
-          submitLabel={submitLabel}
-          clearLabel={isEditMode ? 'איפוס' : 'נקה טופס'}
-          showAiImport={!isEditMode && isApproved}
-          showPreviewToggle
-          submitting={submitting}
-          isImported={!isEditMode && isApproved && isImported}
-          onOpenAiImport={handleOpenManualImport}
-          onSubmit={handleFormSubmit}
-          onClear={() => setIsImported(false)}
-          onDirtyChange={setIsDirty}
-          onPreviewChange={setIsPreview}
-        />
-      )}
+        ) : isEditMode && loadingEditRecipe ? (
+          <View style={styles.centerState}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.loadingText}>טוען את המתכון לעריכה...</Text>
+          </View>
+        ) : isEditMode && editLoadError ? (
+          <EmptyState
+            icon="alert-circle-outline"
+            title="שגיאה בטעינת המתכון"
+            subtitle={editLoadError}
+            actionLabel="חזרה לספרייה"
+            onAction={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/(tabs)/my-recipes');
+              }
+            }}
+          />
+        ) : (
+          <RecipeForm
+            ref={formRef}
+            initialRecipe={isEditMode ? editingRecipe : null}
+            excludeRecipeId={isEditMode ? editId : null}
+            submitLabel={submitLabel}
+            clearLabel={isEditMode ? 'איפוס' : 'נקה טופס'}
+            showAiImport={!isEditMode && isApproved}
+            showPreviewToggle
+            submitting={submitting}
+            isImported={!isEditMode && isApproved && isImported}
+            onOpenAiImport={handleOpenManualImport}
+            onSubmit={handleFormSubmit}
+            onClear={() => setIsImported(false)}
+            onDirtyChange={setIsDirty}
+            onPreviewChange={setIsPreview}
+          />
+        )}
+      </KeyboardAvoidingView>
 
       {/* 2×2 Save Choice Modal (approved & manager) */}
       <SaveChoiceModal
@@ -523,6 +547,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.surface0,
+  },
+  body: {
+    flex: 1,
   },
   centerState: {
     flex: 1,

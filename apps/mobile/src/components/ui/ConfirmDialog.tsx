@@ -11,6 +11,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  inline?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   confirmTestID?: string;
@@ -26,44 +27,59 @@ export function ConfirmDialog({
   cancelLabel = 'ביטול',
   destructive = false,
   loading = false,
+  inline = false,
   onConfirm,
   onCancel,
   confirmTestID,
   cancelTestID,
   children,
 }: ConfirmDialogProps) {
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onCancel} />
-        <View style={styles.dialog}>
-          <Text style={styles.title}>{title}</Text>
-          {message ? <Text style={styles.message}>{message}</Text> : null}
-          {children}
-          <View style={styles.actions}>
-            <Button
-              label={cancelLabel}
-              variant="secondary"
-              onPress={onCancel}
-              testID={cancelTestID}
-              style={styles.actionBtn}
-            />
-            <Button
-              label={confirmLabel}
-              variant={destructive ? 'danger' : 'primary'}
-              onPress={onConfirm}
-              loading={loading}
-              testID={confirmTestID}
-              style={styles.actionBtn}
-            />
-          </View>
+  const overlay = (
+    <View style={styles.overlay}>
+      <Pressable style={styles.backdrop} onPress={onCancel} />
+      <View style={styles.dialog}>
+        <Text style={styles.title}>{title}</Text>
+        {message ? <Text style={styles.message}>{message}</Text> : null}
+        {children}
+        <View style={styles.actions}>
+          <Button
+            label={cancelLabel}
+            variant="secondary"
+            onPress={onCancel}
+            testID={cancelTestID}
+            style={styles.actionBtn}
+          />
+          <Button
+            label={confirmLabel}
+            variant={destructive ? 'danger' : 'primary'}
+            onPress={onConfirm}
+            loading={loading}
+            testID={confirmTestID}
+            style={styles.actionBtn}
+          />
         </View>
       </View>
+    </View>
+  );
+
+  if (inline) {
+    if (!visible) return null;
+    return <View style={styles.inlineHost}>{overlay}</View>;
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      {overlay}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  inlineHost: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 999,
+    elevation: 24,
+  },
   overlay: {
     flex: 1,
     justifyContent: 'center',

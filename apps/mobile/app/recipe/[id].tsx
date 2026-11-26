@@ -1114,9 +1114,7 @@ export default function RecipeDetailScreen() {
                 submission={submission}
                 onSubmitForApproval={() => setConfirmSubmitOpen(true)}
                 onCancelSubmission={() => setConfirmCancelSubOpen(true)}
-                onResubmit={() => {
-                  void handleDirectResubmit();
-                }}
+                onResubmit={() => setConfirmResubmitOpen(true)}
                 busy={
                   busyAction === 'submit' ||
                   busyAction === 'cancel-submit' ||
@@ -1647,7 +1645,6 @@ export default function RecipeDetailScreen() {
             onClose: () => setSuggestEditOpen(false),
             onSubmitted: () => {
               setSuggestEditOpen(false);
-              showToast('העריכה נשלחה לאישור מנהל', 'success');
             },
           })
         : null}
