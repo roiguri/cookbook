@@ -5,12 +5,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies } from '@/theme';
 import { AppHeader } from '@/components/ui/AppHeader';
+import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
 
 export default function TabsLayout() {
-  const { isAuthenticated, isApproved } = useSession();
+  const { isAuthenticated, isManager } = useSession();
+  const { activeMealCount, pendingReviewCount } = useNavBadges();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
+
+  const moreBadgeCount =
+    isManager && pendingReviewCount > 0
+      ? pendingReviewCount
+      : isAuthenticated && activeMealCount > 0
+        ? activeMealCount
+        : undefined;
 
   return (
     <View style={styles.container}>
@@ -46,8 +55,8 @@ export default function TabsLayout() {
           options={{
             title: 'דף הבית',
             tabBarButtonTestID: 'tab-home',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="home-outline" size={size - 2} color={color} />
+            tabBarIcon: ({ focused, color, size }) => (
+              <Ionicons name={focused ? 'home' : 'home-outline'} size={size - 2} color={color} />
             ),
           }}
         />
@@ -56,8 +65,8 @@ export default function TabsLayout() {
           options={{
             title: 'מתכונים',
             tabBarButtonTestID: 'tab-categories',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="grid-outline" size={size - 2} color={color} />
+            tabBarIcon: ({ focused, color, size }) => (
+              <Ionicons name={focused ? 'grid' : 'grid-outline'} size={size - 2} color={color} />
             ),
           }}
         />
@@ -67,45 +76,31 @@ export default function TabsLayout() {
             title: 'הספרייה שלי',
             href: isAuthenticated ? '/(tabs)/my-recipes' : null,
             tabBarButtonTestID: 'tab-my-recipes',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="bookmarks-outline" size={size - 2} color={color} />
+            tabBarIcon: ({ focused, color, size }) => (
+              <Ionicons
+                name={focused ? 'bookmarks' : 'bookmarks-outline'}
+                size={size - 2}
+                color={color}
+              />
             ),
           }}
         />
         <Tabs.Screen
-          name="my-meal"
+          name="more"
           options={{
-            title: 'הארוחה שלי',
-            href: isAuthenticated ? '/(tabs)/my-meal' : null,
-            tabBarButtonTestID: 'tab-my-meal',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="restaurant-outline" size={size - 2} color={color} />
+            title: 'עוד',
+            tabBarButtonTestID: 'tab-more',
+            tabBarBadge: moreBadgeCount,
+            tabBarBadgeStyle: {
+              backgroundColor:
+                isManager && pendingReviewCount > 0 ? colors.secondary : colors.primary,
+              color: colors.buttonColor,
+              fontSize: 10,
+              fontFamily: fontFamilies.bodyBold,
+            },
+            tabBarIcon: ({ focused, color, size }) => (
+              <Ionicons name={focused ? 'menu' : 'menu-outline'} size={size - 2} color={color} />
             ),
-          }}
-        />
-        <Tabs.Screen
-          name="propose-recipe"
-          options={{
-            title: isApproved ? 'מתכון חדש' : 'הצעת מתכון',
-            tabBarButtonTestID: 'tab-propose',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="add-circle-outline" size={size - 2} color={color} />
-            ),
-          }}
-        />
-        {/* Role-gated routes accessed via AppHeader shortcuts (tab-grandma / tab-dashboard) */}
-        <Tabs.Screen
-          name="grandmas-cooking"
-          options={{
-            title: 'המטעמים של סבתא',
-            href: null,
-          }}
-        />
-        <Tabs.Screen
-          name="dashboard"
-          options={{
-            title: 'ממשק ניהול',
-            href: null,
           }}
         />
       </Tabs>

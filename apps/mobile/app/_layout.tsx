@@ -9,6 +9,7 @@ import { colors, FONT_ASSETS } from '@/theme';
 import { initTelemetry } from '@/services/logger';
 import { ToastProvider } from '@/components/ui';
 import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
+import { NavBadgesProvider } from '@/context/NavBadgesContext';
 import { SessionProvider } from '@/context/SessionContext';
 import { EasterEggProvider } from '@/context/EasterEggContext';
 import { useDeepLinks } from '@/hooks/useDeepLinks';
@@ -71,32 +72,38 @@ export default function RootLayout() {
           <StatusBar style="dark" />
           <ToastProvider>
             <SessionProvider>
-              <EasterEggProvider>
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: colors.surface0 },
-                  }}
-                >
-                  <Stack.Screen name="index" />
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen
-                    name="auth"
-                    options={{
-                      presentation: 'modal',
-                      animation: 'slide_from_bottom',
+              <NavBadgesProvider>
+                <EasterEggProvider>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: colors.surface0 },
                     }}
-                  />
-                  <Stack.Screen name="recipe/[id]" />
-                  <Stack.Screen
-                    name="games"
-                    options={{
-                      presentation: 'fullScreenModal',
-                    }}
-                  />
-                </Stack>
-              </EasterEggProvider>
-              <AppLifecycleBridge />
+                  >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="my-meal" />
+                    <Stack.Screen name="grandmas-cooking" />
+                    <Stack.Screen name="dashboard" />
+                    <Stack.Screen name="propose-recipe" />
+                    <Stack.Screen
+                      name="auth"
+                      options={{
+                        presentation: 'modal',
+                        animation: 'slide_from_bottom',
+                      }}
+                    />
+                    <Stack.Screen name="recipe/[id]" />
+                    <Stack.Screen
+                      name="games"
+                      options={{
+                        presentation: 'fullScreenModal',
+                      }}
+                    />
+                  </Stack>
+                </EasterEggProvider>
+                <AppLifecycleBridge />
+              </NavBadgesProvider>
             </SessionProvider>
           </ToastProvider>
         </View>

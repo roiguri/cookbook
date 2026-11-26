@@ -28,16 +28,7 @@ import {
 } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
 import { getRecipeStatus } from '@cookbook/core/recipe-utils/recipe-status';
 import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import {
-  AppHeader,
-  BottomTabBar,
-  Button,
-  Card,
-  ConfirmDialog,
-  PressableScale,
-  Skeleton,
-  useToast,
-} from '@/components/ui';
+import { Button, Card, ConfirmDialog, PressableScale, Skeleton, useToast } from '@/components/ui';
 import { RecipeStrip } from '@/components/browse';
 import {
   ShareFamilyModal,
@@ -789,7 +780,7 @@ export default function RecipeDetailScreen() {
       setActionsSheetOpen(false);
       setConfirmResubmitOpen(false);
       router.push({
-        pathname: '/(tabs)/propose-recipe',
+        pathname: '/propose-recipe',
         params: withResubmit ? { editId: recipe.id, resubmit: 'true' } : { editId: recipe.id },
       });
     },
@@ -927,17 +918,9 @@ export default function RecipeDetailScreen() {
 
   return (
     <View testID="recipe-detail-screen" collapsable={false} style={styles.screen}>
-      {/* Shared App Header (keeps brand-logo, auth-open-btn, header-search-btn, shortcuts accessible) */}
-      <View
-        accessibilityElementsHidden={anyOverlayOpen}
-        importantForAccessibility={anyOverlayOpen ? 'no-hide-descendants' : 'auto'}
-      >
-        <AppHeader />
-      </View>
-
       {/* Top Action Header */}
       <View
-        style={styles.topBar}
+        style={[styles.topBar, { paddingTop: Math.max(insets.top, 8) }]}
         accessibilityElementsHidden={anyOverlayOpen}
         importantForAccessibility={anyOverlayOpen ? 'no-hide-descendants' : 'auto'}
       >
@@ -946,6 +929,7 @@ export default function RecipeDetailScreen() {
           testID="recipe-back-btn"
           accessibilityRole="button"
           accessibilityLabel="חזרה"
+          hitSlop={4}
           onPress={handleBack}
           style={styles.headerIconBtn}
         >
@@ -961,6 +945,7 @@ export default function RecipeDetailScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={isFavorite ? 'הסר מהמועדפים' : 'הוסף למועדפים'}
                 accessibilityState={{ selected: isFavorite }}
+                hitSlop={4}
                 onPress={() => {
                   void handleToggleFavorite();
                 }}
@@ -978,6 +963,7 @@ export default function RecipeDetailScreen() {
                 testID="recipe-add-to-meal-btn"
                 accessibilityRole="button"
                 accessibilityLabel="הוסף לארוחה שלי"
+                hitSlop={4}
                 disabled={busyAction === 'meal'}
                 onPress={() => {
                   void handleAddToMeal();
@@ -995,6 +981,7 @@ export default function RecipeDetailScreen() {
               testID="recipe-share-btn"
               accessibilityRole="button"
               accessibilityLabel="שיתוף המתכון"
+              hitSlop={4}
               onPress={handleSharePress}
               style={styles.headerIconBtn}
             >
@@ -1008,6 +995,7 @@ export default function RecipeDetailScreen() {
               testID="recipe-actions-menu-btn"
               accessibilityRole="button"
               accessibilityLabel="פעולות על המתכון"
+              hitSlop={4}
               onPress={() => setActionsSheetOpen(true)}
               style={styles.headerIconBtn}
             >
@@ -1233,13 +1221,13 @@ export default function RecipeDetailScreen() {
               ) : null}
             </View>
 
-            {/* Hero Photo Carousel (compact height so ingredients start above fold; hidden in Cook Mode) */}
+            {/* Hero Photo Carousel (hidden in Cook Mode to maximize step viewport) */}
             {!cookMode && accessibleImages.length > 0 ? (
               <ImageCarousel
                 recipeId={recipe.id}
                 images={accessibleImages}
                 onPressImage={handleOpenFullscreen}
-                height={128}
+                height={240}
               />
             ) : null}
 
@@ -1575,14 +1563,6 @@ export default function RecipeDetailScreen() {
         )}
       </View>
 
-      {/* Persistent Role-Reactive Bottom Tab Bar */}
-      <View
-        accessibilityElementsHidden={anyOverlayOpen}
-        importantForAccessibility={anyOverlayOpen ? 'no-hide-descendants' : 'auto'}
-      >
-        <BottomTabBar />
-      </View>
-
       {/* Fullscreen Image & Step Video Viewer */}
       <FullscreenMediaModal
         visible={fullscreenVisible}
@@ -1779,7 +1759,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
-    paddingVertical: 5,
+    paddingBottom: 6,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
     backgroundColor: colors.surface0,
@@ -1790,8 +1770,8 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   headerIconBtn: {
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
     borderRadius: radii.pill,
     backgroundColor: colors.surface1,
     borderWidth: 1,

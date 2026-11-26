@@ -16,7 +16,7 @@ export interface IncomingPushPayload {
 }
 
 const DEFAULT_NOTIFICATION_TITLE = 'התראה חדשה';
-const DEFAULT_NOTIFICATION_URL = '/(tabs)/dashboard';
+const DEFAULT_NOTIFICATION_URL = '/dashboard';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({

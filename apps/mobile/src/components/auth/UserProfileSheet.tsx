@@ -362,22 +362,6 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
         </View>
       ) : null}
 
-      {/* Footer shortcut to My Meal */}
-      <View style={styles.footerRow}>
-        <Button
-          label="הארוחה שלי"
-          variant="outline"
-          fullWidth
-          onPress={() =>
-            guardAvatarDirty(() => {
-              onRequestClose();
-              router.navigate('/(tabs)/my-meal');
-            })
-          }
-          testID="profile-my-meal-btn"
-        />
-      </View>
-
       <ConfirmDialog
         visible={deleteDialogOpen}
         title="מחיקת חשבון"
@@ -544,11 +528,5 @@ const styles = StyleSheet.create({
     fontSize: typeScale.stepMinus1,
     fontFamily: fontFamilies.bodyMedium,
     textAlign: 'left',
-  },
-  footerRow: {
-    marginTop: spacing.sm,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
   },
 });

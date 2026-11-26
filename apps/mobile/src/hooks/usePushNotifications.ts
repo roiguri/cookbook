@@ -9,7 +9,7 @@ import {
 import { resolveAppRoute } from './useDeepLinks';
 
 const FOREGROUND_BANNER_AUTO_DISMISS_MS = 6500;
-const FALLBACK_DASHBOARD_HREF = '/(tabs)/dashboard' as Href;
+const FALLBACK_DASHBOARD_HREF = '/dashboard' as Href;
 
 export interface UsePushNotificationsResult {
   foregroundNotification: IncomingPushPayload | null;
@@ -54,13 +54,12 @@ export function usePushNotifications(): UsePushNotificationsResult {
   }, [clearDismissTimer]);
 
   const queueTapNavigation = useCallback((rawUrl?: string | null) => {
-    const target =
-      typeof rawUrl === 'string' && rawUrl.trim() ? rawUrl.trim() : '/(tabs)/dashboard';
+    const target = typeof rawUrl === 'string' && rawUrl.trim() ? rawUrl.trim() : '/dashboard';
     setPendingTapUrl(target);
   }, []);
 
   const pressForegroundNotification = useCallback(() => {
-    const targetUrl = foregroundNotification?.url || '/(tabs)/dashboard';
+    const targetUrl = foregroundNotification?.url || '/dashboard';
     dismissForegroundNotification();
     queueTapNavigation(targetUrl);
   }, [dismissForegroundNotification, foregroundNotification?.url, queueTapNavigation]);
@@ -101,7 +100,7 @@ export function usePushNotifications(): UsePushNotificationsResult {
         handledTapIdsRef.current.add(payload.id);
       }
       dismissForegroundNotification();
-      queueTapNavigation(url || '/(tabs)/dashboard');
+      queueTapNavigation(url || '/dashboard');
     });
 
     if (!initialCheckedRef.current) {
@@ -113,7 +112,7 @@ export function usePushNotifications(): UsePushNotificationsResult {
             if (handledTapIdsRef.current.has(initialPayload.id)) return;
             handledTapIdsRef.current.add(initialPayload.id);
           }
-          queueTapNavigation(initialPayload.url || '/(tabs)/dashboard');
+          queueTapNavigation(initialPayload.url || '/dashboard');
         })
         .catch((err) => {
           captureError(err, { service: 'push', op: 'getInitialNotificationTap' });

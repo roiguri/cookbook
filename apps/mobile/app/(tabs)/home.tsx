@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_IDS, CATEGORY_MAP, STAGE } from '@cookbook/core/recipe-model';
-import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
+import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Card, ConfirmDialog, PressableScale, useToast } from '@/components/ui';
 import { RecipeStrip } from '@/components/browse';
 import { getCategoryImage } from '@/utils/category-images';
@@ -13,13 +13,15 @@ import { getE2eTelemetrySummary, subscribeTelemetry } from '@/services/logger';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
 import { FavoritesService } from '@/services/users/favorites-service';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
+import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
 
 const FEATURED_LIMIT = 4;
 const NEXT_STRIP_LIMIT = 4;
 
 export default function HomeScreen() {
-  const { user, profile, role, isAuthenticated, isApproved } = useSession();
+  const { user, profile, role, isAuthenticated, isApproved, isManager } = useSession();
+  const { activeMealCount, pendingReviewCount, refreshManagerCounts } = useNavBadges();
   const { showToast } = useToast();
 
   const [dtuText, setDtuText] = useState('DTU: בודק חיבור...');
@@ -107,7 +109,7 @@ export default function HomeScreen() {
     void loadFavorites();
   }, [loadNext, loadFavorites]);
 
-  // Refresh personal strips & favorites when returning to Home
+  // Refresh personal strips, favorites, & manager queue badges when returning to Home
   useFocusEffect(
     useCallback(() => {
       void loadFeatured();
@@ -116,8 +118,20 @@ export default function HomeScreen() {
         if (isApproved) {
           void loadNext();
         }
+        if (isManager) {
+          void refreshManagerCounts();
+        }
       }
-    }, [isAuthenticated, isApproved, user?.uid, loadFeatured, loadFavorites, loadNext]),
+    }, [
+      isAuthenticated,
+      isApproved,
+      isManager,
+      user?.uid,
+      loadFeatured,
+      loadFavorites,
+      loadNext,
+      refreshManagerCounts,
+    ]),
   );
 
   // Stay synchronized immediately with favorites toggled on Categories or My Recipes
@@ -136,11 +150,16 @@ export default function HomeScreen() {
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([loadFeatured(), loadNext(), loadFavorites()]);
+      await Promise.all([
+        loadFeatured(),
+        loadNext(),
+        loadFavorites(),
+        isManager ? refreshManagerCounts() : Promise.resolve(),
+      ]);
     } finally {
       setRefreshing(false);
     }
-  }, [loadFeatured, loadNext, loadFavorites]);
+  }, [loadFeatured, loadNext, loadFavorites, isManager, refreshManagerCounts]);
 
   const handleToggleFavorite = useCallback(
     async (recipe: RecipeDoc) => {
@@ -182,6 +201,7 @@ export default function HomeScreen() {
   const rtlLabel = I18nManager.isRTL ? 'RTL: פעיל' : 'RTL: כבוי';
   const showNextAllLink = nextRecipes.length > 2;
   const showNextAddTile = !loadingNext && nextRecipes.length < NEXT_STRIP_LIMIT;
+  const firstName = (profile?.fullName || '').trim().split(/\s+/)[0] || '';
 
   return (
     <>
@@ -211,14 +231,10 @@ export default function HomeScreen() {
           </View>
 
           <Text testID="home-hero-title" style={styles.heroTitle}>
-            ספר המתכונים המשפחתי
+            {firstName ? `שלום ${firstName}, מה נבשל היום?` : 'מה נבשל היום?'}
           </Text>
 
-          <Text style={styles.heroSubtitle}>
-            {profile?.fullName
-              ? `שלום ${profile.fullName}, מה נבשל היום?`
-              : 'המתכונים האהובים של המשפחה, תמיד בהישג יד במטבח.'}
-          </Text>
+          <Text style={styles.heroSubtitle}>המתכונים האהובים של המשפחה, תמיד בהישג יד במטבח.</Text>
 
           <PressableScale
             variant="button"
@@ -239,6 +255,57 @@ export default function HomeScreen() {
             </Text>
           </PressableScale>
         </Card>
+
+        {/* Contextual Manager Pending Queue Banner */}
+        {isManager && pendingReviewCount > 0 ? (
+          <PressableScale
+            variant="card"
+            testID="home-manager-pending-banner"
+            accessibilityRole="button"
+            accessibilityLabel="ממתינים לטיפול בממשק הניהול"
+            onPress={() => router.push('/dashboard')}
+            style={[styles.cueBanner, styles.managerBanner, shadows.level1]}
+          >
+            <View style={[styles.cueIconCircle, styles.managerIconCircle]}>
+              <Ionicons name="shield-checkmark-outline" size={20} color={colors.secondary} />
+            </View>
+            <View style={styles.cueTextCol}>
+              <Text style={styles.cueTitle} numberOfLines={1}>
+                ממתינים לטיפול בממשק הניהול
+              </Text>
+              <Text style={styles.cueSubtitle} numberOfLines={1}>
+                מתכונים או הצעות עריכה לאישור
+              </Text>
+            </View>
+            <Badge label={String(pendingReviewCount)} tone="danger" />
+            <Ionicons name="chevron-back" size={18} color={colors.ink3} />
+          </PressableScale>
+        ) : null}
+
+        {/* Contextual Active Meal Banner */}
+        {isAuthenticated && activeMealCount > 0 ? (
+          <PressableScale
+            variant="card"
+            testID="home-active-meal-banner"
+            accessibilityRole="button"
+            accessibilityLabel="הארוחה שלך פעילה"
+            onPress={() => router.push('/my-meal')}
+            style={[styles.cueBanner, styles.mealBanner, shadows.level1]}
+          >
+            <View style={[styles.cueIconCircle, styles.mealIconCircle]}>
+              <Ionicons name="restaurant-outline" size={20} color={colors.primaryDark} />
+            </View>
+            <View style={styles.cueTextCol}>
+              <Text style={styles.cueTitle} numberOfLines={1}>
+                הארוחה שלך פעילה
+              </Text>
+              <Text style={styles.cueSubtitle} numberOfLines={1}>
+                {`${activeMealCount} מתכונים · לצפייה ורשימת מצרכים`}
+              </Text>
+            </View>
+            <Ionicons name="chevron-back" size={18} color={colors.primaryDark} />
+          </PressableScale>
+        ) : null}
 
         {/* Horizontal RTL Category Strip (all 10 CATEGORY_IDS) */}
         <View style={styles.section}>
@@ -347,7 +414,7 @@ export default function HomeScreen() {
                     testID="home-next-add-tile"
                     accessibilityRole="button"
                     accessibilityLabel="מתכון חדש"
-                    onPress={() => router.navigate('/(tabs)/propose-recipe')}
+                    onPress={() => router.push('/propose-recipe')}
                     style={[styles.addTile, nextRecipes.length === 0 && styles.addTileAlone]}
                   >
                     <View style={styles.addTileIcon}>
@@ -397,6 +464,31 @@ export default function HomeScreen() {
             }}
           />
         </View>
+
+        {/* Grandma's Cookbook Heirloom Card (approved & manager) */}
+        {isAuthenticated && isApproved ? (
+          <PressableScale
+            variant="card"
+            testID="home-grandma-card"
+            accessibilityRole="button"
+            accessibilityLabel="המטעמים של סבתא"
+            onPress={() => router.push('/grandmas-cooking')}
+            style={[styles.cueBanner, styles.grandmaCard, shadows.level1]}
+          >
+            <View style={[styles.cueIconCircle, styles.grandmaIconCircle]}>
+              <Ionicons name="book-outline" size={20} color={colors.primaryDark} />
+            </View>
+            <View style={styles.cueTextCol}>
+              <Text style={styles.cueTitle} numberOfLines={1}>
+                המטעמים של סבתא
+              </Text>
+              <Text style={styles.cueSubtitle} numberOfLines={2}>
+                דפדוף בספר המתכונים המשפחתי הסרוק
+              </Text>
+            </View>
+            <Ionicons name="chevron-back" size={18} color={colors.ink3} />
+          </PressableScale>
+        ) : null}
 
         {/* DTU & Zero-PII Telemetry Diagnostic Bar (APP_VARIANT=e2e only) */}
         {IS_DTU_MODE ? (
@@ -457,10 +549,67 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   heroTitle: {
-    fontSize: typeScale.step4,
+    fontSize: typeScale.step3,
     fontFamily: fontFamilies.heading,
     color: colors.ink,
     textAlign: 'left',
+  },
+  cueBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  managerBanner: {
+    backgroundColor: statusColors.rejectedBg,
+    borderColor: colors.secondaryLight,
+  },
+  mealBanner: {
+    backgroundColor: statusColors.approvedBg,
+    borderColor: colors.primary,
+  },
+  grandmaCard: {
+    backgroundColor: colors.surface1,
+    borderColor: colors.hairlineStrong,
+  },
+  cueIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  managerIconCircle: {
+    backgroundColor: colors.surface1,
+  },
+  mealIconCircle: {
+    backgroundColor: colors.surface1,
+  },
+  grandmaIconCircle: {
+    backgroundColor: colors.surface2,
+  },
+  cueTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  cueTitle: {
+    fontSize: typeScale.step0,
+    fontFamily: fontFamilies.bodyBold,
+    color: colors.ink,
+    textAlign: 'left',
+    includeFontPadding: false,
+  },
+  cueSubtitle: {
+    fontSize: 12.5,
+    fontFamily: fontFamilies.body,
+    color: colors.ink2,
+    textAlign: 'left',
+    lineHeight: 18,
   },
   heroSubtitle: {
     fontSize: typeScale.step0,

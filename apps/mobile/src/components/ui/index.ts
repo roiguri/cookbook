@@ -1,6 +1,5 @@
 export { AppHeader } from './AppHeader';
 export { Badge, type BadgeTone } from './Badge';
-export { BottomTabBar } from './BottomTabBar';
 export { Button, type ButtonSize, type ButtonVariant } from './Button';
 export { Card } from './Card';
 export { Chip } from './Chip';
@@ -10,4 +9,5 @@ export { ModalSheet } from './ModalSheet';
 export { PressableScale, type PressScaleVariant } from './PressableScale';
 export { ScreenHeader } from './ScreenHeader';
 export { Skeleton } from './Skeleton';
+export { StackHeader } from './StackHeader';
 export { ToastProvider, useToast, type ToastTone } from './ToastProvider';

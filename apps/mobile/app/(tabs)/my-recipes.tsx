@@ -496,7 +496,7 @@ export default function MyRecipesScreen() {
               label="מתכון חדש"
               size="sm"
               variant="primary"
-              onPress={() => router.push('/(tabs)/propose-recipe')}
+              onPress={() => router.push('/propose-recipe')}
               icon={<Ionicons name="add" size={16} color={colors.buttonColor} />}
             />
           ) : undefined
@@ -652,7 +652,7 @@ export default function MyRecipesScreen() {
       title={viewConfig.emptyTitle}
       subtitle={viewConfig.emptyText}
       actionLabel={emptyToBook ? 'לספר המשפחתי' : 'מתכון חדש'}
-      onAction={() => router.push(emptyToBook ? '/(tabs)/categories' : '/(tabs)/propose-recipe')}
+      onAction={() => router.push(emptyToBook ? '/(tabs)/categories' : '/propose-recipe')}
     />
   ) : (
     <EmptyState

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE } from '@cookbook/core/recipe-model';
 import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
-import { Button, ConfirmDialog, EmptyState, useToast } from '@/components/ui';
+import { Button, ConfirmDialog, EmptyState, StackHeader, useToast } from '@/components/ui';
 import {
   RecipeForm,
   RecipeImportModal,
@@ -34,6 +35,7 @@ function firstParam(val?: string | string[]): string {
 }
 
 export default function ProposeRecipeScreen() {
+  const insets = useSafeAreaInsets();
   const { user, profile, isAuthenticated, isApproved, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
   const navigation = useNavigation();
@@ -148,9 +150,21 @@ export default function ProposeRecipeScreen() {
 
   const handleDismissGuestPrompt = useCallback(() => {
     if (!isAuthenticated) {
-      router.replace('/(tabs)/home');
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/home');
+      }
     }
   }, [isAuthenticated]);
+
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/home');
+    }
+  }, []);
 
   const handleGoToAuth = useCallback(() => {
     router.push('/auth');
@@ -297,8 +311,11 @@ export default function ProposeRecipeScreen() {
           showToast(message, 'success');
         }
 
-        router.setParams({ editId: '', resubmit: '' });
-        router.replace('/(tabs)/my-recipes');
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(tabs)/my-recipes');
+        }
         setTimeout(() => {
           allowLeaveRef.current = false;
         }, 300);
@@ -350,24 +367,14 @@ export default function ProposeRecipeScreen() {
 
   // Role- and mode-adapted copy
   const headerTitle = isPreview
-    ? 'כך ייראה המתכון שלך'
+    ? 'תצוגה מקדימה'
     : isEditMode
       ? isResubmit
-        ? 'עריכה ושליחה מחדש.'
-        : 'עריכת מתכון.'
+        ? 'עריכה ושליחה מחדש'
+        : 'עריכת מתכון'
       : isApproved
-        ? 'מתכון חדש.'
-        : 'הצע מתכון לספר.';
-
-  const headerSubtitle = isPreview
-    ? 'כפי שיופיע לאחר הפרסום'
-    : isEditMode
-      ? isResubmit
-        ? 'תקנו את הפרטים ושלחו שוב לאישור המנהל.'
-        : 'ערכו את פרטי המתכון ושמרו את השינויים.'
-      : isApproved
-        ? 'כתבו אותו כפי שהייתם מספרים לחבר. הוא יישמר בספרייה הפרטית שלכם.'
-        : 'כתוב אותו כפי שהיית מספר אותו לחבר.';
+        ? 'מתכון חדש'
+        : 'הצעת מתכון';
 
   const submitLabel = isEditMode
     ? isResubmit
@@ -378,25 +385,12 @@ export default function ProposeRecipeScreen() {
       : 'שלח מתכון';
 
   return (
-    <View testID="propose-screen" collapsable={false} style={styles.screen}>
-      {isEditMode || isPreview || !isAuthenticated ? (
-        <View style={styles.compactHeader}>
-          <Text style={styles.compactHeaderTitle} numberOfLines={1}>
-            {headerTitle}
-          </Text>
-          {isEditMode ? (
-            <Button
-              label="ביטול"
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                router.setParams({ editId: '', resubmit: '' });
-                router.replace('/(tabs)/my-recipes');
-              }}
-            />
-          ) : null}
-        </View>
-      ) : null}
+    <View
+      testID="propose-screen"
+      collapsable={false}
+      style={[styles.screen, { paddingBottom: insets.bottom }]}
+    >
+      <StackHeader title={headerTitle} onBack={handleBack} />
 
       {sessionLoading ? (
         <View style={styles.centerState}>
@@ -446,8 +440,11 @@ export default function ProposeRecipeScreen() {
           subtitle={editLoadError}
           actionLabel="חזרה לספרייה"
           onAction={() => {
-            router.setParams({ editId: '', resubmit: '' });
-            router.replace('/(tabs)/my-recipes');
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(tabs)/my-recipes');
+            }
           }}
         />
       ) : (
@@ -526,22 +523,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.surface0,
-  },
-  compactHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: 4,
-    paddingBottom: 2,
-    gap: spacing.sm,
-  },
-  compactHeaderTitle: {
-    flex: 1,
-    fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
   },
   centerState: {
     flex: 1,

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
-import { EmptyState, PressableScale, Skeleton } from '@/components/ui';
+import { EmptyState, PressableScale, Skeleton, StackHeader } from '@/components/ui';
 import {
   MIN_ZOOM_SCALE,
   TOGGLE_ZOOM_SCALE,
@@ -248,33 +248,27 @@ export default function GrandmasCookingScreen() {
 
   return (
     <View testID="grandma-screen" style={styles.screen}>
-      {/* Compact Editorial Header */}
-      <View style={styles.header}>
-        <View style={styles.titleCol}>
-          <Text testID="grandma-title" style={styles.title} numberOfLines={2}>
-            ספר המתכונים של סבתא
-          </Text>
-          {activeSubtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {activeSubtitle}
+      {/* Compact Editorial Stack Header */}
+      <StackHeader
+        title="ספר המתכונים של סבתא"
+        titleTestID="grandma-title"
+        subtitle={activeSubtitle ?? undefined}
+        endAction={
+          <PressableScale
+            variant="button"
+            testID="grandma-toc-btn"
+            onPress={() => setTocOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="פתח תוכן עניינים"
+            style={styles.tocBtn}
+          >
+            <Ionicons name="list-outline" size={18} color={colors.primaryDark} />
+            <Text style={styles.tocBtnText} allowFontScaling={false}>
+              תוכן עניינים
             </Text>
-          ) : null}
-        </View>
-
-        <PressableScale
-          variant="button"
-          testID="grandma-toc-btn"
-          onPress={() => setTocOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel="פתח תוכן עניינים"
-          style={styles.tocBtn}
-        >
-          <Ionicons name="list-outline" size={18} color={colors.primaryDark} />
-          <Text style={styles.tocBtnText} allowFontScaling={false}>
-            תוכן עניינים
-          </Text>
-        </PressableScale>
-      </View>
+          </PressableScale>
+        }
+      />
 
       {/* Viewer Tools Strip */}
       <View style={styles.toolsBar}>
@@ -360,7 +354,7 @@ export default function GrandmasCookingScreen() {
       </View>
 
       {/* RTL Page Navigation Bar (Start/Right = הקודם, Center = עמוד X מתוך Y, End/Left = הבא) */}
-      <View style={styles.navBar}>
+      <View style={[styles.navBar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
         <PressableScale
           variant="button"
           testID="grandma-prev-btn"
@@ -542,33 +536,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface0,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-    gap: spacing.sm,
-  },
-  titleCol: {
-    flex: 1,
-    gap: 2,
-  },
-  title: {
-    fontFamily: fontFamilies.heading,
-    fontSize: typeScale.step2,
-    color: colors.ink,
-    textAlign: 'left',
-    includeFontPadding: false,
-  },
-  subtitle: {
-    fontFamily: fontFamilies.bodyMedium,
-    fontSize: typeScale.stepMinus1,
-    color: colors.primaryDark,
-    textAlign: 'left',
-    includeFontPadding: false,
-  },
   tocBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -593,6 +560,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xs,
     gap: spacing.sm,
   },

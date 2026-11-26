@@ -8,9 +8,10 @@ import {
   View,
 } from 'react-native';
 import { Redirect, router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, spacing } from '@/theme';
-import { PressableScale, ScreenHeader, useToast } from '@/components/ui';
+import { PressableScale, StackHeader, useToast } from '@/components/ui';
 import {
   AiEnhancerSection,
   AllRecipesSection,
@@ -20,6 +21,7 @@ import {
   SuggestionsSection,
   UsersAndTokensSection,
 } from '@/components/dashboard';
+import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
 import {
   API_TOKEN_DEFAULT_MAX_PER_USER,
@@ -43,7 +45,9 @@ import {
 import { UserService, type UserProfileDoc } from '@/services/users/user-service';
 
 export default function DashboardScreen() {
+  const insets = useSafeAreaInsets();
   const { user, isManager, loading: sessionLoading } = useSession();
+  const { refreshManagerCounts } = useNavBadges();
   const { showToast } = useToast();
 
   const canAccess = !sessionLoading && isManager && Boolean(user?.uid);
@@ -190,6 +194,7 @@ export default function DashboardScreen() {
         ]);
         if (canAccessRef.current) {
           setInitialLoaded(true);
+          void refreshManagerCounts();
           if (notify) {
             showToast('הנתונים עודכנו', 'info', 1800);
           }
@@ -205,6 +210,7 @@ export default function DashboardScreen() {
       loadUsers,
       loadApiTokens,
       loadFailedUrls,
+      refreshManagerCounts,
       showToast,
     ],
   );
@@ -247,12 +253,16 @@ export default function DashboardScreen() {
   );
 
   const handleRecipesAndQueueMutated = useCallback(async () => {
-    await Promise.allSettled([loadSubmissions(), loadPublishedRecipes()]);
-  }, [loadSubmissions, loadPublishedRecipes]);
+    await Promise.allSettled([loadSubmissions(), loadPublishedRecipes(), refreshManagerCounts()]);
+  }, [loadSubmissions, loadPublishedRecipes, refreshManagerCounts]);
 
   const handleSuggestionApproved = useCallback(async () => {
-    await Promise.allSettled([loadSuggestions(), loadPublishedRecipes()]);
-  }, [loadSuggestions, loadPublishedRecipes]);
+    await Promise.allSettled([loadSuggestions(), loadPublishedRecipes(), refreshManagerCounts()]);
+  }, [loadSuggestions, loadPublishedRecipes, refreshManagerCounts]);
+
+  const handleSuggestionRejected = useCallback(async () => {
+    await Promise.allSettled([loadSuggestions(), refreshManagerCounts()]);
+  }, [loadSuggestions, refreshManagerCounts]);
 
   const handleImageEnhancedSaved = useCallback(async () => {
     await loadPublishedRecipes();
@@ -271,9 +281,9 @@ export default function DashboardScreen() {
 
   return (
     <View testID="dashboard-screen" collapsable={false} style={styles.screen}>
-      <ScreenHeader
+      <StackHeader
         title="ממשק ניהול"
-        rightAction={
+        endAction={
           <PressableScale
             testID="dashboard-refresh-btn"
             variant="button"
@@ -298,7 +308,10 @@ export default function DashboardScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.md },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
@@ -335,7 +348,7 @@ export default function DashboardScreen() {
           managerUid={managerUid}
           onRefresh={loadSuggestions}
           onApproved={handleSuggestionApproved}
-          onRejected={loadSuggestions}
+          onRejected={handleSuggestionRejected}
         />
 
         <AllRecipesSection

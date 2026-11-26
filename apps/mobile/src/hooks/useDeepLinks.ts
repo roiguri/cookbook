@@ -161,7 +161,7 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
   // /my-meal
   if (cleanPath === '/my-meal') {
     return {
-      href: '/(tabs)/my-meal' as Href,
+      href: '/my-meal' as Href,
       canonicalPathname: '/my-meal',
       hasParams: false,
       requiresAuthHydration: true,
@@ -171,7 +171,7 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
   // /grandmas-cooking
   if (cleanPath === '/grandmas-cooking') {
     return {
-      href: '/(tabs)/grandmas-cooking' as Href,
+      href: '/grandmas-cooking' as Href,
       canonicalPathname: '/grandmas-cooking',
       hasParams: false,
       requiresAuthHydration: true,
@@ -181,7 +181,7 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
   // /dashboard (including ?fromPush=1)
   if (cleanPath === '/dashboard') {
     return {
-      href: '/(tabs)/dashboard' as Href,
+      href: '/dashboard' as Href,
       canonicalPathname: '/dashboard',
       hasParams: false,
       requiresAuthHydration: true,
@@ -206,8 +206,8 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
     const hasParams = Object.keys(params).length > 0;
     return {
       href: hasParams
-        ? ({ pathname: '/(tabs)/propose-recipe', params } as Href)
-        : ('/(tabs)/propose-recipe' as Href),
+        ? ({ pathname: '/propose-recipe', params } as Href)
+        : ('/propose-recipe' as Href),
       canonicalPathname: '/propose-recipe',
       hasParams,
       requiresAuthHydration: true,

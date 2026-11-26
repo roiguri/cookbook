@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +20,7 @@ import {
   EmptyState,
   PressableScale,
   Skeleton,
+  StackHeader,
   useToast,
 } from '@/components/ui';
 import {
@@ -137,6 +139,7 @@ const MealTabsBar = React.memo(function MealTabsBar({
 });
 
 export default function MyMealScreen() {
+  const insets = useSafeAreaInsets();
   const { user, isAuthenticated, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
   const { isOffline } = useNetworkStatus();
@@ -549,6 +552,7 @@ export default function MyMealScreen() {
 
   return (
     <View testID="my-meal-screen" style={styles.screen}>
+      <StackHeader title="הארוחה שלי" />
       <OfflineBanner isOffline={isOffline} />
 
       {!mealLoaded ? (
@@ -618,7 +622,10 @@ export default function MyMealScreen() {
           {/* Active Recipe Kitchen Body */}
           <ScrollView
             style={styles.bodyScroll}
-            contentContainerStyle={styles.bodyContent}
+            contentContainerStyle={[
+              styles.bodyContent,
+              { paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.md },
+            ]}
             showsVerticalScrollIndicator={false}
           >
             {activeRecipe ? (
