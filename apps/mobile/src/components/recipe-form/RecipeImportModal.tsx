@@ -6,7 +6,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { parseYouTubeUrl } from '@cookbook/core/youtube-url';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, ConfirmDialog, ModalSheet, PressableScale } from '@/components/ui';
 import { GameHostModal } from '@/games-host';
 import {
@@ -864,13 +864,13 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
   },
   tabLabelActive: {
     color: colors.buttonColor,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
   scrollArea: {
     flexShrink: 1,
@@ -899,7 +899,7 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: statusColors.rejectedText,
     textAlign: 'left',
   },
@@ -910,7 +910,7 @@ const styles = StyleSheet.create({
   },
   warnBannerText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: statusColors.pendingText,
     textAlign: 'left',
   },
@@ -928,13 +928,13 @@ const styles = StyleSheet.create({
   },
   uploadTitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'center',
   },
   uploadHint: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
   },
@@ -993,7 +993,7 @@ const styles = StyleSheet.create({
   },
   indexBadgeText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -1032,7 +1032,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink2,
     textAlign: 'left',
   },
@@ -1052,7 +1052,7 @@ const styles = StyleSheet.create({
   },
   pastePillText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -1072,7 +1072,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: spacing.xs,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'left',
     writingDirection: 'ltr',
@@ -1088,13 +1088,13 @@ const styles = StyleSheet.create({
   },
   helpText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
   inlineValidationError: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.secondary,
     textAlign: 'left',
   },

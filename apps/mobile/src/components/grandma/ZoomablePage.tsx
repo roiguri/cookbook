@@ -11,7 +11,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Button } from '@/components/ui';
 
 export const MIN_ZOOM_SCALE = 1;
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   spinnerText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     includeFontPadding: false,
@@ -436,14 +436,14 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   errorTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
   },
   errorSubtitle: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'center',

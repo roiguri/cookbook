@@ -21,7 +21,7 @@ import {
   RECIPE_STATUS,
   RECIPE_STATUS_LABELS,
 } from '@cookbook/core/recipe-utils/recipe-status';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, PressableScale, type BadgeTone } from '@/components/ui';
 import { getCategoryImage } from '@/utils/category-images';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
@@ -82,7 +82,7 @@ function getDifficultyColor(difficulty?: string): string {
   return colors.caution;
 }
 
-export function RecipeCard({
+export const RecipeCard = React.memo(function RecipeCard({
   recipe,
   isFavorite = false,
   showFavorite = true,
@@ -266,7 +266,7 @@ export function RecipeCard({
       </View>
     </PressableScale>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {
@@ -370,14 +370,14 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 11.5,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     textAlign: 'left',
     includeFontPadding: false,
   },
   title: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     lineHeight: 21,
     minHeight: 42,
@@ -408,13 +408,13 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 11.5,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
   difficultyText: {
     fontSize: 11.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
 });

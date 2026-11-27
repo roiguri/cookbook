@@ -6,7 +6,7 @@ import {
   RECIPE_STATUS,
   RECIPE_STATUS_LABELS,
 } from '@cookbook/core/recipe-utils/recipe-status';
-import { colors, fontFamilies, radii, shadows, statusColors } from '@/theme';
+import { colors, fontStyles, radii, shadows, statusColors } from '@/theme';
 
 export const SHARED_BADGE_STATUS = 'shared' as const;
 
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
     flexShrink: 1,
   },

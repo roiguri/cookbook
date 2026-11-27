@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, PressableScale } from '@/components/ui';
 import { IS_DTU_MODE } from '@/services/dtu-health-service';
 import {
@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
   },
   closeBtnText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
   },
@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
   },
   titleText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     includeFontPadding: false,
     flexShrink: 1,
@@ -565,7 +565,7 @@ const styles = StyleSheet.create({
   },
   orientationBadge: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: statusColors.sharedText,
     backgroundColor: statusColors.sharedBg,
     paddingVertical: 3,
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
   },
   statusBadge: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: statusColors.pendingText,
     backgroundColor: statusColors.pendingBg,
     paddingVertical: 3,
@@ -636,7 +636,7 @@ const styles = StyleSheet.create({
   fillerLoadingText: {
     flexShrink: 1,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     textAlign: 'center',
     includeFontPadding: false,
@@ -656,7 +656,7 @@ const styles = StyleSheet.create({
   fillerReadyText: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     textAlign: 'left',
     includeFontPadding: false,
@@ -675,7 +675,7 @@ const styles = StyleSheet.create({
   },
   loadingOverlayText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
@@ -689,14 +689,14 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
   },
   errorBody: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
   },

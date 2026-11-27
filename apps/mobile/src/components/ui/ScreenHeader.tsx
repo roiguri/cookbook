@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, fontFamilies, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, spacing, typeScale } from '@/theme';
 
 interface ScreenHeaderProps {
   title: string;
@@ -37,14 +37,13 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step3,
-    fontFamily: fontFamilies.heading,
-    fontWeight: '700',
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   subtitle: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },

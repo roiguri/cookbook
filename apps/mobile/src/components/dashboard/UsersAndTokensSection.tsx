@@ -12,7 +12,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import {
   Badge,
   Button,
@@ -840,7 +840,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -860,7 +860,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   emptyText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -905,14 +905,14 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   userName: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 13.5,
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
   },
   userEmail: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 11.5,
     color: colors.ink3,
     textAlign: 'left',
@@ -923,7 +923,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   roleLabel: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: 12,
     color: colors.ink3,
   },
@@ -941,7 +941,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   roleSelectText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     includeFontPadding: false,
@@ -966,13 +966,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   tokenName: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
   },
   tokenMeta: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'left',
@@ -991,7 +991,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   subSectionLabel: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.ink2,
     textAlign: 'left',
@@ -1001,7 +1001,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   limitNote: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -1023,13 +1023,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   fieldLabel: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.ink2,
     textAlign: 'left',
   },
   charCount: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 11,
     color: colors.ink3,
   },
@@ -1040,7 +1040,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: 9,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     textAlign: 'right',
@@ -1062,7 +1062,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   errorText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.secondary,
     textAlign: 'left',
@@ -1091,7 +1091,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   roleOptionLabel: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
@@ -1100,7 +1100,7 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   roleOptionDesc: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'left',
@@ -1130,13 +1130,13 @@ const styles = StyleSheet.create({
   },
   secretTitle: {
     flex: 1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step2,
     color: colors.ink,
     textAlign: 'left',
   },
   secretWarning: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     lineHeight: 20,
@@ -1166,7 +1166,7 @@ const styles = StyleSheet.create({
   },
   closeGuardText: {
     flex: 1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: 12,
     color: statusColors.rejectedText,
     lineHeight: 18,

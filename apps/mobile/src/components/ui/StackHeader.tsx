@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
 import { PressableScale } from './PressableScale';
 
 export interface StackHeaderProps {
@@ -112,14 +112,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   subtitle: {
     fontSize: 12,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,

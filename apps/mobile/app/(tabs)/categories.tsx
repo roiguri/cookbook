@@ -9,11 +9,12 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { CATEGORY_IDS, CATEGORY_MAP } from '@cookbook/core/recipe-model';
 import { getLocalizedCategoryName } from '@cookbook/core/recipe-utils/recipe-data-utils';
-import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
 import { Button, Chip, ConfirmDialog, EmptyState, PressableScale, useToast } from '@/components/ui';
 import {
   ActiveFilterChipsBar,
@@ -52,6 +53,7 @@ export default function CategoriesScreen() {
 
   const { user, role, isAuthenticated } = useSession();
   const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
 
   const initialCategory = normalizeCategoryParam(firstParam(params.category));
   const initialQuery = firstParam(params.q);
@@ -433,7 +435,10 @@ export default function CategoriesScreen() {
   };
 
   return (
-    <View testID="categories-screen" style={styles.screen}>
+    <View
+      testID="categories-screen"
+      style={[styles.screen, { paddingTop: Math.max(insets.top, spacing.sm) }]}
+    >
       <View style={styles.compactHeader}>
         <Text style={styles.compactHeaderTitle} numberOfLines={1}>
           {screenTitle}
@@ -621,13 +626,13 @@ const styles = StyleSheet.create({
   compactHeaderTitle: {
     flex: 1,
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   compactHeaderCount: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
@@ -658,7 +663,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     paddingVertical: 8,
     textAlign: 'right',
@@ -684,7 +689,7 @@ const styles = StyleSheet.create({
   },
   filterBtnText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -702,7 +707,7 @@ const styles = StyleSheet.create({
   },
   filterCountText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -746,7 +751,7 @@ const styles = StyleSheet.create({
   },
   footerCount: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },

@@ -13,7 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP } from '@cookbook/core/recipe-model';
-import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
 import {
   Badge,
   Button,
@@ -466,7 +466,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -492,7 +492,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     paddingVertical: 8,
@@ -510,7 +510,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   emptyText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -530,7 +530,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   recipeName: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
@@ -565,13 +565,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   modalTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step2,
     color: colors.ink,
     textAlign: 'left',
   },
   modalSubtitle: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',

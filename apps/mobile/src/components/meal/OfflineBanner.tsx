@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 
 export function isNetStateOffline(state: NetInfoState | null | undefined): boolean {
   if (!state) return false;
@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
   text: {
     flex: 1,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,

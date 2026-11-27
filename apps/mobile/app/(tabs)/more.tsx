@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Button, Card, PressableScale, type BadgeTone } from '@/components/ui';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
@@ -77,6 +78,7 @@ export default function MoreScreen() {
   const { user, profile, role, isAuthenticated, isApproved, isManager, refreshProfile } =
     useSession();
   const { activeMealCount, pendingReviewCount, refreshManagerCounts } = useNavBadges();
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
 
   useFocusEffect(
@@ -111,7 +113,10 @@ export default function MoreScreen() {
     <ScrollView
       testID="more-screen"
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: Math.max(insets.top, spacing.md) + spacing.sm },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -294,7 +299,7 @@ const styles = StyleSheet.create({
   avatarInitial: {
     color: colors.buttonColor,
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
   profileInfo: {
@@ -310,20 +315,20 @@ const styles = StyleSheet.create({
   },
   profileName: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
   },
   profileEmail: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
   profileHint: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     textAlign: 'left',
     marginTop: 2,
@@ -352,13 +357,13 @@ const styles = StyleSheet.create({
   },
   guestTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   guestSubtitle: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 20,
     textAlign: 'left',
@@ -368,7 +373,7 @@ const styles = StyleSheet.create({
   },
   sectionHeading: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink3,
     textAlign: 'left',
     paddingHorizontal: spacing.xs,
@@ -408,14 +413,14 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   menuSubtitle: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     lineHeight: 18,

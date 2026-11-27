@@ -1,3 +1,4 @@
+import type { TextStyle } from 'react-native';
 import {
   colors,
   fonts,
@@ -11,15 +12,6 @@ import {
   typeScale,
   zIndex,
 } from '@cookbook/tokens';
-import {
-  NotoSansHebrew_400Regular,
-  NotoSansHebrew_500Medium,
-  NotoSansHebrew_700Bold,
-} from '@expo-google-fonts/noto-sans-hebrew';
-import {
-  NotoSerifHebrew_400Regular,
-  NotoSerifHebrew_700Bold,
-} from '@expo-google-fonts/noto-serif-hebrew';
 
 export {
   colors,
@@ -35,20 +27,18 @@ export {
   zIndex,
 };
 
-export const FONT_ASSETS = {
-  NotoSansHebrew_400Regular,
-  NotoSansHebrew_500Medium,
-  NotoSansHebrew_700Bold,
-  NotoSerifHebrew_400Regular,
-  NotoSerifHebrew_700Bold,
-};
-
-export const fontFamilies = {
-  body: 'NotoSansHebrew_400Regular',
-  bodyMedium: 'NotoSansHebrew_500Medium',
-  bodyBold: 'NotoSansHebrew_700Bold',
-  heading: 'NotoSerifHebrew_700Bold',
-  headingRegular: 'NotoSerifHebrew_400Regular',
+/**
+ * Native system typography tokens (Roboto + Noto Sans Hebrew on Android,
+ * SF Pro + SF Hebrew on iOS). Centralizing as style objects keeps Hebrew,
+ * Latin, and digits cleanly matched with zero custom-font startup gate
+ * while allowing single-file swaps later if needed.
+ */
+export const fontStyles = {
+  body: { fontWeight: '400' } satisfies TextStyle,
+  bodyMedium: { fontWeight: '500' } satisfies TextStyle,
+  bodyBold: { fontWeight: '600' } satisfies TextStyle,
+  heading: { fontWeight: '700' } satisfies TextStyle,
+  headingRegular: { fontWeight: '400' } satisfies TextStyle,
 } as const;
 
 export const spacing = {

@@ -13,7 +13,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP, STAGE } from '@cookbook/core/recipe-model';
 import { formatIngredientAmount } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import {
   Badge,
   Button,
@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -705,7 +705,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   emptyText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -733,7 +733,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   itemName: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
@@ -744,7 +744,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   itemMeta: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -777,13 +777,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   modalTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step2,
     color: colors.ink,
     textAlign: 'left',
   },
   modalSubtitle: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -813,7 +813,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   previewDesc: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.step0,
     color: colors.ink2,
     lineHeight: 22,
@@ -828,7 +828,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   previewSectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -839,13 +839,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   previewSubTitle: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.primaryDark,
     textAlign: 'left',
   },
   previewLine: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.step0,
     color: colors.ink,
     lineHeight: 22,
@@ -869,14 +869,14 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   rejectSubtitle: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     lineHeight: 20,
     textAlign: 'left',
   },
   fieldLabel: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
@@ -889,7 +889,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     padding: spacing.md,
     minHeight: 108,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'right',
@@ -899,13 +899,13 @@ const styles = StyleSheet.create({
     borderColor: colors.secondary,
   },
   fieldHint: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'left',
   },
   validationError: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.secondary,
     textAlign: 'left',

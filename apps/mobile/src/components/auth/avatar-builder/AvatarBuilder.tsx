@@ -4,7 +4,7 @@ import { SvgXml } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { PressableScale, Skeleton, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { AuthService } from '@/services/auth/auth-service';
@@ -826,7 +826,7 @@ const styles = StyleSheet.create({
   },
   saveBtnLabel: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     textAlign: 'center',
     includeFontPadding: false,
@@ -851,7 +851,7 @@ const styles = StyleSheet.create({
   },
   secondaryBtnLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
@@ -866,7 +866,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
     includeFontPadding: false,
@@ -886,7 +886,7 @@ const styles = StyleSheet.create({
   },
   feedbackText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     textAlign: 'center',
     includeFontPadding: false,
   },
@@ -918,14 +918,14 @@ const styles = StyleSheet.create({
   },
   tabPillText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     textAlign: 'center',
     includeFontPadding: false,
   },
   tabPillTextSelected: {
     color: colors.buttonColor,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
   panel: {
     backgroundColor: colors.surface1,
@@ -978,7 +978,7 @@ const styles = StyleSheet.create({
   },
   paletteLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
@@ -1046,7 +1046,7 @@ const styles = StyleSheet.create({
   },
   errorCardText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: statusColors.rejectedText,
     textAlign: 'center',
     includeFontPadding: false,
@@ -1061,7 +1061,7 @@ const styles = StyleSheet.create({
   },
   retryBtnText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     includeFontPadding: false,
   },

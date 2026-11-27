@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Button, PressableScale } from '@/components/ui';
 import { GAMES_CATALOG, GameHostModal, type GameKey, getOrientationHintHebrew } from '@/games-host';
 
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -153,14 +153,14 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     fontSize: typeScale.step4,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
   },
   heroSubtitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
   },
@@ -195,14 +195,14 @@ const styles = StyleSheet.create({
   },
   tileName: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
   },
   tileDesc: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
     lineHeight: 18,
@@ -222,12 +222,12 @@ const styles = StyleSheet.create({
   },
   orientationChipText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
   orientationChipTextLandscape: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
 });

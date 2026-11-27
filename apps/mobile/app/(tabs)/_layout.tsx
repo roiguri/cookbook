@@ -3,8 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies } from '@/theme';
-import { AppHeader } from '@/components/ui/AppHeader';
+import { colors, fontStyles } from '@/theme';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
 
@@ -23,7 +22,6 @@ export default function TabsLayout() {
 
   return (
     <View style={styles.container}>
-      <AppHeader />
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -44,7 +42,7 @@ export default function TabsLayout() {
           },
           tabBarLabelStyle: {
             fontSize: 11,
-            fontFamily: fontFamilies.bodyMedium,
+            ...fontStyles.bodyMedium,
             width: '100%',
             textAlign: 'center',
           },
@@ -96,7 +94,7 @@ export default function TabsLayout() {
                 isManager && pendingReviewCount > 0 ? colors.secondary : colors.primary,
               color: colors.buttonColor,
               fontSize: 10,
-              fontFamily: fontFamilies.bodyBold,
+              ...fontStyles.bodyBold,
             },
             tabBarIcon: ({ focused, color, size }) => (
               <Ionicons name={focused ? 'menu' : 'menu-outline'} size={size - 2} color={color} />

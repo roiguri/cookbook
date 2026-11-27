@@ -19,8 +19,7 @@ export interface RecipePhotoProps {
   style?: StyleProp<ViewStyle>;
 }
 
-function getDirectImageUrl(recipe: RecipePhotoProps['recipe']): string | null {
-  const primary = getPrimaryImage(recipe);
+function getDirectImageUrl(primary: any): string | null {
   if (typeof primary?.preview === 'string' && primary.preview) return primary.preview;
   if (typeof primary?.url === 'string' && primary.url.startsWith('http')) return primary.url;
   return null;
@@ -32,15 +31,15 @@ function getDirectImageUrl(recipe: RecipePhotoProps['recipe']): string | null {
  * photo on load. The bundled category jar image is strictly used as a fallback
  * when the recipe has no photos (or if image resolution/loading fails).
  */
-export function RecipePhoto({
+export const RecipePhoto = React.memo(function RecipePhoto({
   recipe,
   size = 'thumb',
   fallbackIconSize = 28,
   style,
 }: RecipePhotoProps) {
   const hasImages = Array.isArray(recipe.images) && recipe.images.length > 0;
-  const primaryImage = getPrimaryImage(recipe);
-  const directUrl = hasImages ? getDirectImageUrl(recipe) : null;
+  const primaryImage = hasImages ? getPrimaryImage(recipe) : null;
+  const directUrl = primaryImage ? getDirectImageUrl(primaryImage) : null;
   const imageKey = `${recipe.id}|${primaryImage?.full || primaryImage?.url || primaryImage?.preview || ''}|${hasImages ? '1' : '0'}`;
 
   const recipeRef = useRef(recipe);
@@ -143,6 +142,8 @@ export function RecipePhoto({
               source={{ uri: resolvedUrl }}
               style={styles.image}
               contentFit="cover"
+              cachePolicy="memory-disk"
+              recyclingKey={imageKey}
               transition={220}
               onLoad={() => setStatus('loaded')}
               onError={() => {
@@ -155,7 +156,7 @@ export function RecipePhoto({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

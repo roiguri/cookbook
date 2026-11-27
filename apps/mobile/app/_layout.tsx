@@ -2,10 +2,9 @@ import React, { useEffect } from 'react';
 import { I18nManager, View, StyleSheet } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { colors, FONT_ASSETS } from '@/theme';
+import { colors } from '@/theme';
 import { initTelemetry } from '@/services/logger';
 import { ToastProvider } from '@/components/ui';
 import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
@@ -49,21 +48,10 @@ if (!I18nManager.isRTL) {
 initTelemetry();
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
-  const [fontTimeout, setFontTimeout] = React.useState(false);
-
   useEffect(() => {
     I18nManager.allowRTL(true);
     I18nManager.forceRTL(true);
-    const t = setTimeout(() => setFontTimeout(true), 800);
-    return () => clearTimeout(t);
   }, []);
-
-  // Wait ~30-60ms for local bundled Hebrew fonts before first Yoga layout pass
-  // so Android measures exact NotoSansHebrew glyph widths with zero clipping.
-  if (!fontsLoaded && !fontError && !fontTimeout) {
-    return <View style={styles.root} />;
-  }
 
   return (
     <GestureHandlerRootView style={styles.root}>

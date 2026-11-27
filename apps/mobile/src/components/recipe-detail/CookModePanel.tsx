@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { PressableScale } from '@/components/ui';
 
 export const COOK_MODE_WAKE_TAG = 'cook-mode';
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
   },
   toggleTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
   },
   toggleSubtitle: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
   },
   wakeBadgeText: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
   },
   peekToggleText: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
   peekItemText: {
     flex: 1,
     fontSize: 14,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -449,20 +449,20 @@ const styles = StyleSheet.create({
   },
   stepCounter: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
   stagePillText: {
     flexShrink: 1,
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
   enlargedStepText: {
     fontSize: 20,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     lineHeight: 32,
     textAlign: 'left',
@@ -497,13 +497,13 @@ const styles = StyleSheet.create({
   },
   stepNavSecondaryText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     includeFontPadding: false,
   },
   stepNavPrimaryText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },

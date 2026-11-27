@@ -1,11 +1,29 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { I18nManager, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  I18nManager,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
 import { CATEGORY_IDS, CATEGORY_MAP, STAGE } from '@cookbook/core/recipe-model';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { Badge, Card, ConfirmDialog, PressableScale, useToast } from '@/components/ui';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import {
+  Badge,
+  Card,
+  ConfirmDialog,
+  HorizontalFadeScroll,
+  PressableScale,
+  useToast,
+} from '@/components/ui';
 import { RecipeStrip } from '@/components/browse';
 import { getCategoryImage } from '@/utils/category-images';
 import { APP_VARIANT, IS_DTU_MODE, checkDtuConnection } from '@/services/dtu-health-service';
@@ -13,15 +31,58 @@ import { getE2eTelemetrySummary, subscribeTelemetry } from '@/services/logger';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
 import { FavoritesService } from '@/services/users/favorites-service';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
+import { useEasterEgg } from '@/context/EasterEggContext';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
 
 const FEATURED_LIMIT = 4;
 const NEXT_STRIP_LIMIT = 4;
+const HIDE_TO_TRY_STATUSES = [STAGE.TO_TRY];
+
+const APP_LOGO_BY_VARIANT = {
+  staging: require('../../assets/icons/staging/wooden-spoon-512.png'),
+  production: require('../../assets/icons/prod/wooden-spoon-512.png'),
+  e2e: require('../../assets/icons/dev/wooden-spoon-512.png'),
+} as const;
+
+const CategoryTile = React.memo(function CategoryTile({
+  catId,
+  label,
+  onPress,
+}: {
+  catId: string;
+  label: string;
+  onPress: (catId: string) => void;
+}) {
+  const categoryImage = getCategoryImage(catId);
+  return (
+    <PressableScale
+      variant="card"
+      testID={`home-category-tile-${catId}`}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => onPress(catId)}
+      style={[styles.categoryTile, shadows.level1]}
+    >
+      <View style={styles.categoryImageWrap}>
+        {categoryImage ? (
+          <Image source={categoryImage} style={styles.categoryJarImage} contentFit="cover" />
+        ) : (
+          <Ionicons name="restaurant-outline" size={26} color={colors.ink3} />
+        )}
+      </View>
+      <Text style={styles.categoryTileLabel} numberOfLines={2} maxFontSizeMultiplier={1.2}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+});
 
 export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
   const { user, profile, role, isAuthenticated, isApproved, isManager } = useSession();
   const { activeMealCount, pendingReviewCount, refreshManagerCounts } = useNavBadges();
+  const { registerLogoTap, glowLevel } = useEasterEgg();
   const { showToast } = useToast();
 
   const [dtuText, setDtuText] = useState('DTU: בודק חיבור...');
@@ -37,7 +98,20 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
 
+  const favoriteIdsRef = useRef<string[]>([]);
+  favoriteIdsRef.current = favoriteIds;
+  const hasLoadedNextForUidRef = useRef<string | null>(null);
+  const logoScale = useRef(new Animated.Value(1)).current;
+
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  useEffect(() => {
+    Animated.spring(logoScale, {
+      toValue: glowLevel === 0 ? 1 : 1 + glowLevel * 0.06,
+      useNativeDriver: true,
+      bounciness: 10,
+    }).start();
+  }, [glowLevel, logoScale]);
 
   useEffect(() => {
     const unsub = subscribeTelemetry(() => setTelemetrySummary(getE2eTelemetrySummary()));
@@ -70,22 +144,32 @@ export default function HomeScreen() {
     }
   }, []);
 
-  const loadNext = useCallback(async () => {
-    if (!isAuthenticated || !isApproved || !user?.uid) {
-      setNextRecipes([]);
-      setLoadingNext(false);
-      return;
-    }
-    setLoadingNext(true);
-    try {
-      const toTry = await RecipeService.listMine(user.uid, { stage: STAGE.TO_TRY });
-      setNextRecipes(toTry);
-    } catch {
-      setNextRecipes([]);
-    } finally {
-      setLoadingNext(false);
-    }
-  }, [isAuthenticated, isApproved, user?.uid]);
+  const loadNext = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!isAuthenticated || !isApproved || !user?.uid) {
+        hasLoadedNextForUidRef.current = null;
+        setNextRecipes([]);
+        setLoadingNext(false);
+        return;
+      }
+      const alreadyLoadedForUser = hasLoadedNextForUidRef.current === user.uid;
+      if (!opts?.silent && !alreadyLoadedForUser) {
+        setLoadingNext(true);
+      }
+      try {
+        const toTry = await RecipeService.listMine(user.uid, { stage: STAGE.TO_TRY });
+        hasLoadedNextForUidRef.current = user.uid;
+        setNextRecipes(toTry);
+      } catch {
+        if (!alreadyLoadedForUser) {
+          setNextRecipes([]);
+        }
+      } finally {
+        setLoadingNext(false);
+      }
+    },
+    [isAuthenticated, isApproved, user?.uid],
+  );
 
   const loadFavorites = useCallback(async () => {
     if (!isAuthenticated || !user?.uid) {
@@ -100,27 +184,28 @@ export default function HomeScreen() {
     }
   }, [isAuthenticated, user?.uid]);
 
-  useEffect(() => {
-    void loadFeatured();
-  }, [loadFeatured]);
-
-  useEffect(() => {
-    void loadNext();
-    void loadFavorites();
-  }, [loadNext, loadFavorites]);
-
-  // Refresh personal strips, favorites, & manager queue badges when returning to Home
+  // Single focus-driven refresh handles both initial mount and tab return without duplicate queries
+  // or skeleton flashing on already-loaded personal recipes.
   useFocusEffect(
     useCallback(() => {
       void loadFeatured();
       if (isAuthenticated && user?.uid) {
         void loadFavorites();
         if (isApproved) {
-          void loadNext();
+          void loadNext({ silent: hasLoadedNextForUidRef.current === user.uid });
+        } else {
+          hasLoadedNextForUidRef.current = null;
+          setNextRecipes([]);
+          setLoadingNext(false);
         }
         if (isManager) {
           void refreshManagerCounts();
         }
+      } else {
+        hasLoadedNextForUidRef.current = null;
+        setNextRecipes([]);
+        setFavoriteIds([]);
+        setLoadingNext(false);
       }
     }, [
       isAuthenticated,
@@ -152,7 +237,7 @@ export default function HomeScreen() {
     try {
       await Promise.all([
         loadFeatured(),
-        loadNext(),
+        loadNext({ silent: true }),
         loadFavorites(),
         isManager ? refreshManagerCounts() : Promise.resolve(),
       ]);
@@ -161,39 +246,51 @@ export default function HomeScreen() {
     }
   }, [loadFeatured, loadNext, loadFavorites, isManager, refreshManagerCounts]);
 
+  const handlePressRecipe = useCallback((recipe: RecipeDoc) => {
+    router.push(`/recipe/${recipe.id}`);
+  }, []);
+
+  const handlePressCategory = useCallback((catId: string) => {
+    router.push({
+      pathname: '/(tabs)/categories',
+      params: { category: catId },
+    });
+  }, []);
+
   const handleToggleFavorite = useCallback(
-    async (recipe: RecipeDoc) => {
+    (recipe: RecipeDoc) => {
       if (!isAuthenticated || !user?.uid) {
         setLoginPromptVisible(true);
         return;
       }
-      try {
-        await FavoritesService.toggleFavorite(user.uid, recipe.id, favoriteIds);
-      } catch {
-        showToast('לא ניתן לעדכן מועדפים כרגע. נסה שוב.', 'error');
-      }
+      void FavoritesService.toggleFavorite(user.uid, recipe.id, favoriteIdsRef.current).catch(
+        () => {
+          showToast('לא ניתן לעדכן מועדפים כרגע. נסה שוב.', 'error');
+        },
+      );
     },
-    [isAuthenticated, user?.uid, favoriteIds, showToast],
+    [isAuthenticated, user?.uid, showToast],
   );
 
   const handleAddToMeal = useCallback(
-    async (recipe: RecipeDoc) => {
+    (recipe: RecipeDoc) => {
       if (!isAuthenticated || !user?.uid) {
         setLoginPromptVisible(true);
         return;
       }
-      try {
-        const res = await ActiveMealService.addToMeal(user.uid, recipe.id);
-        if (res.success) {
-          showToast('המתכון נוסף לארוחה שלך בהצלחה', 'success');
-        } else if (res.reason === 'duplicate') {
-          showToast('המתכון כבר נמצא בארוחה שלך', 'info');
-        } else {
+      void ActiveMealService.addToMeal(user.uid, recipe.id)
+        .then((res) => {
+          if (res.success) {
+            showToast('המתכון נוסף לארוחה שלך בהצלחה', 'success');
+          } else if (res.reason === 'duplicate') {
+            showToast('המתכון כבר נמצא בארוחה שלך', 'info');
+          } else {
+            showToast('שגיאה בהוספת המתכון לארוחה', 'error');
+          }
+        })
+        .catch(() => {
           showToast('שגיאה בהוספת המתכון לארוחה', 'error');
-        }
-      } catch {
-        showToast('שגיאה בהוספת המתכון לארוחה', 'error');
-      }
+        });
     },
     [isAuthenticated, user?.uid, showToast],
   );
@@ -201,14 +298,46 @@ export default function HomeScreen() {
   const rtlLabel = I18nManager.isRTL ? 'RTL: פעיל' : 'RTL: כבוי';
   const showNextAllLink = nextRecipes.length > 2;
   const showNextAddTile = !loadingNext && nextRecipes.length < NEXT_STRIP_LIMIT;
-  const firstName = (profile?.fullName || '').trim().split(/\s+/)[0] || '';
+  const displayName = profile?.fullName || user?.displayName || '';
+  const firstName = displayName.trim().split(/\s+/)[0] || '';
+  const initial = displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : '';
+  const avatarUrl = profile?.avatarUrl || null;
+  const builtAvatar = isBuiltAvatarUrl(avatarUrl);
+  const nextSlice = useMemo(() => nextRecipes.slice(0, NEXT_STRIP_LIMIT), [nextRecipes]);
+
+  const nextAddTileNode = useMemo(
+    () =>
+      showNextAddTile ? (
+        <PressableScale
+          variant="card"
+          testID="home-next-add-tile"
+          accessibilityRole="button"
+          accessibilityLabel="מתכון חדש"
+          onPress={() => router.push('/propose-recipe')}
+          style={[styles.addTile, nextRecipes.length === 0 && styles.addTileAlone]}
+        >
+          <View style={styles.addTileIcon}>
+            <Ionicons name="add" size={22} color={colors.primaryDark} />
+          </View>
+          <Text style={styles.addTileTitle}>מתכון חדש</Text>
+          <Text style={styles.addTileText}>
+            מצאתם מתכון שתרצו לנסות? כתבו אותו או ייבאו מקישור, והוא יחכה כאן.
+          </Text>
+        </PressableScale>
+      ) : null,
+    [showNextAddTile, nextRecipes.length],
+  );
 
   return (
-    <>
+    <View style={styles.root}>
       <ScrollView
         testID="home-screen"
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: Math.max(insets.top, spacing.sm) + spacing.xs },
+          isAuthenticated && styles.contentWithFab,
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -221,21 +350,84 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* Warm Editorial Hero + Prominent Search Entry */}
-        <Card testID="home-hero" style={styles.heroCard}>
-          <View style={styles.heroKickerRow}>
-            <Ionicons name="sparkles-outline" size={14} color={colors.primaryDark} />
-            <Text style={styles.heroKicker} maxFontSizeMultiplier={1.25}>
-              המטבח המשפחתי
-            </Text>
+        {/* Compact Scrolling Top Header (Wooden Spoon Easter Egg + Greeting + Profile) */}
+        <View testID="home-hero" style={styles.topHeader}>
+          <View style={styles.topHeaderRow}>
+            <View style={styles.greetingCluster}>
+              <Pressable
+                testID="brand-logo"
+                onPress={registerLogoTap}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="ספר המתכונים"
+                style={styles.brandTapTarget}
+              >
+                <Animated.View
+                  style={[
+                    styles.logoWrap,
+                    glowLevel === 1 && styles.logoGlow1,
+                    glowLevel === 2 && styles.logoGlow2,
+                    glowLevel === 3 && styles.logoGlow3,
+                    { transform: [{ scale: logoScale }] },
+                  ]}
+                >
+                  <Image
+                    source={APP_LOGO_BY_VARIANT[APP_VARIANT] || APP_LOGO_BY_VARIANT.staging}
+                    style={styles.logoMark}
+                    contentFit="contain"
+                  />
+                </Animated.View>
+              </Pressable>
+
+              <Text testID="home-hero-title" style={styles.greetingTitle} numberOfLines={1}>
+                {firstName ? `שלום ${firstName}!` : 'מה נבשל היום?'}
+              </Text>
+            </View>
+
+            {user ? (
+              <PressableScale
+                variant="icon"
+                testID="auth-open-btn"
+                onPress={() => router.push('/auth')}
+                accessibilityRole="button"
+                accessibilityLabel="הפרופיל שלי"
+                style={[
+                  styles.avatarBtn,
+                  styles.avatarSignedIn,
+                  builtAvatar && styles.avatarBuiltRing,
+                ]}
+              >
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    style={styles.avatarImage}
+                    contentFit={builtAvatar ? 'contain' : 'cover'}
+                  />
+                ) : (
+                  <Text style={styles.avatarInitial} allowFontScaling={false}>
+                    {initial || 'ש'}
+                  </Text>
+                )}
+              </PressableScale>
+            ) : (
+              <PressableScale
+                variant="button"
+                testID="auth-open-btn"
+                onPress={() => router.push('/auth')}
+                accessibilityRole="button"
+                accessibilityLabel="התחברות"
+                hitSlop={4}
+                style={styles.guestPillBtn}
+              >
+                <Ionicons name="person-outline" size={15} color={colors.primaryDark} />
+                <Text style={styles.guestLabel} maxFontSizeMultiplier={1.2}>
+                  התחברות
+                </Text>
+              </PressableScale>
+            )}
           </View>
 
-          <Text testID="home-hero-title" style={styles.heroTitle}>
-            {firstName ? `שלום ${firstName}, מה נבשל היום?` : 'מה נבשל היום?'}
-          </Text>
-
-          <Text style={styles.heroSubtitle}>המתכונים האהובים של המשפחה, תמיד בהישג יד במטבח.</Text>
-
+          {/* Slim Search Pill */}
           <PressableScale
             variant="button"
             testID="home-hero-search"
@@ -247,65 +439,107 @@ export default function HomeScreen() {
                 params: { focusSearch: String(Date.now()) },
               })
             }
-            style={styles.heroSearchBar}
+            style={[styles.heroSearchBar, shadows.level1]}
           >
             <Ionicons name="search-outline" size={18} color={colors.ink3} />
             <Text style={styles.heroSearchPlaceholder} numberOfLines={1}>
               חיפוש מתכונים, מרכיבים או תגיות...
             </Text>
           </PressableScale>
-        </Card>
 
-        {/* Contextual Manager Pending Queue Banner */}
-        {isManager && pendingReviewCount > 0 ? (
-          <PressableScale
-            variant="card"
-            testID="home-manager-pending-banner"
-            accessibilityRole="button"
-            accessibilityLabel="ממתינים לטיפול בממשק הניהול"
-            onPress={() => router.push('/dashboard')}
-            style={[styles.cueBanner, styles.managerBanner, shadows.level1]}
-          >
-            <View style={[styles.cueIconCircle, styles.managerIconCircle]}>
-              <Ionicons name="shield-checkmark-outline" size={20} color={colors.secondary} />
-            </View>
-            <View style={styles.cueTextCol}>
-              <Text style={styles.cueTitle} numberOfLines={1}>
-                ממתינים לטיפול בממשק הניהול
-              </Text>
-              <Text style={styles.cueSubtitle} numberOfLines={1}>
-                מתכונים או הצעות עריכה לאישור
-              </Text>
-            </View>
-            <Badge label={String(pendingReviewCount)} tone="danger" />
-            <Ionicons name="chevron-back" size={18} color={colors.ink3} />
-          </PressableScale>
-        ) : null}
+          {/* Zero-Shift Fixed-Height Quick-Actions Strip (Signed-in Users) */}
+          {isAuthenticated ? (
+            <HorizontalFadeScroll
+              containerStyle={styles.fullBleedStrip}
+              contentContainerStyle={styles.quickActionsRow}
+              style={styles.quickActionsScroll}
+            >
+              <PressableScale
+                variant="button"
+                testID="home-active-meal-banner"
+                accessibilityRole="button"
+                accessibilityLabel={
+                  activeMealCount > 0 ? `הארוחה שלי (${activeMealCount} מתכונים)` : 'הארוחה שלי'
+                }
+                hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                onPress={() => router.push('/my-meal')}
+                style={[styles.quickPill, activeMealCount > 0 && styles.quickPillMealActive]}
+              >
+                <Ionicons
+                  name="restaurant-outline"
+                  size={16}
+                  color={activeMealCount > 0 ? colors.primaryDark : colors.ink2}
+                />
+                <Text
+                  style={[
+                    styles.quickPillLabel,
+                    activeMealCount > 0 && styles.quickPillLabelMealActive,
+                  ]}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  הארוחה שלי
+                </Text>
+                {activeMealCount > 0 ? (
+                  <View style={[styles.quickCountDot, styles.quickCountDotMeal]}>
+                    <Text style={styles.quickCountText} allowFontScaling={false}>
+                      {activeMealCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </PressableScale>
 
-        {/* Contextual Active Meal Banner */}
-        {isAuthenticated && activeMealCount > 0 ? (
-          <PressableScale
-            variant="card"
-            testID="home-active-meal-banner"
-            accessibilityRole="button"
-            accessibilityLabel="הארוחה שלך פעילה"
-            onPress={() => router.push('/my-meal')}
-            style={[styles.cueBanner, styles.mealBanner, shadows.level1]}
-          >
-            <View style={[styles.cueIconCircle, styles.mealIconCircle]}>
-              <Ionicons name="restaurant-outline" size={20} color={colors.primaryDark} />
-            </View>
-            <View style={styles.cueTextCol}>
-              <Text style={styles.cueTitle} numberOfLines={1}>
-                הארוחה שלך פעילה
-              </Text>
-              <Text style={styles.cueSubtitle} numberOfLines={1}>
-                {`${activeMealCount} מתכונים · לצפייה ורשימת מצרכים`}
-              </Text>
-            </View>
-            <Ionicons name="chevron-back" size={18} color={colors.primaryDark} />
-          </PressableScale>
-        ) : null}
+              {isApproved ? (
+                <PressableScale
+                  variant="button"
+                  testID="home-grandma-card"
+                  accessibilityRole="button"
+                  accessibilityLabel="המטעמים של סבתא"
+                  hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                  onPress={() => router.push('/grandmas-cooking')}
+                  style={styles.quickPill}
+                >
+                  <Ionicons name="book-outline" size={16} color={colors.primaryDark} />
+                  <Text style={styles.quickPillLabel} maxFontSizeMultiplier={1.2}>
+                    המטעמים של סבתא
+                  </Text>
+                </PressableScale>
+              ) : null}
+
+              {isManager ? (
+                <PressableScale
+                  variant="button"
+                  testID="home-manager-pending-banner"
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    pendingReviewCount > 0
+                      ? `ממשק ניהול (${pendingReviewCount} ממתינים)`
+                      : 'ממשק ניהול'
+                  }
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                  onPress={() => router.push('/dashboard')}
+                  style={[
+                    styles.quickPill,
+                    pendingReviewCount === 0 && styles.quickPillCompactIcon,
+                    pendingReviewCount > 0 && styles.quickPillManagerActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="shield-checkmark-outline"
+                    size={17}
+                    color={pendingReviewCount > 0 ? colors.secondary : colors.ink2}
+                  />
+                  {pendingReviewCount > 0 ? (
+                    <View style={[styles.quickCountDot, styles.quickCountDotManager]}>
+                      <Text style={styles.quickCountText} allowFontScaling={false}>
+                        {pendingReviewCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </PressableScale>
+              ) : null}
+            </HorizontalFadeScroll>
+          ) : null}
+        </View>
 
         {/* Horizontal RTL Category Strip (all 10 CATEGORY_IDS) */}
         <View style={styles.section}>
@@ -325,53 +559,22 @@ export default function HomeScreen() {
             </PressableScale>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+          <HorizontalFadeScroll
+            containerStyle={styles.fullBleedStrip}
             contentContainerStyle={styles.categoryScroll}
           >
-            {CATEGORY_IDS.map((catId) => {
-              const categoryImage = getCategoryImage(catId);
-              return (
-                <PressableScale
-                  key={catId}
-                  variant="card"
-                  testID={`home-category-tile-${catId}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={CATEGORY_MAP[catId] || catId}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/(tabs)/categories',
-                      params: { category: catId },
-                    })
-                  }
-                  style={[styles.categoryTile, shadows.level1]}
-                >
-                  <View style={styles.categoryImageWrap}>
-                    {categoryImage ? (
-                      <Image
-                        source={categoryImage}
-                        style={styles.categoryJarImage}
-                        contentFit="cover"
-                      />
-                    ) : (
-                      <Ionicons name="restaurant-outline" size={26} color={colors.ink3} />
-                    )}
-                  </View>
-                  <Text
-                    style={styles.categoryTileLabel}
-                    numberOfLines={2}
-                    maxFontSizeMultiplier={1.2}
-                  >
-                    {CATEGORY_MAP[catId] || catId}
-                  </Text>
-                </PressableScale>
-              );
-            })}
-          </ScrollView>
+            {CATEGORY_IDS.map((catId) => (
+              <CategoryTile
+                key={catId}
+                catId={catId}
+                label={CATEGORY_MAP[catId] || catId}
+                onPress={handlePressCategory}
+              />
+            ))}
+          </HorizontalFadeScroll>
         </View>
 
-        {/* Personal "Next in the Kitchen" Strip (approved & manager only, placed above fold) */}
+        {/* Personal "Next in the Kitchen" Strip (approved & manager only) */}
         {isAuthenticated && isApproved ? (
           <View testID="home-next-section" style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -398,41 +601,18 @@ export default function HomeScreen() {
             </View>
 
             <RecipeStrip
-              recipes={nextRecipes.slice(0, NEXT_STRIP_LIMIT)}
+              recipes={nextSlice}
               loading={loadingNext}
               compactIfNoImages
-              hideStatuses={[STAGE.TO_TRY]}
+              hideStatuses={HIDE_TO_TRY_STATUSES}
               favoriteIds={favoriteSet}
               showFavorite
               showAddToMeal={isAuthenticated}
-              onPressRecipe={(recipe) => router.push(`/recipe/${recipe.id}`)}
-              onToggleFavorite={(recipe) => {
-                void handleToggleFavorite(recipe);
-              }}
-              onAddToMeal={(recipe) => {
-                void handleAddToMeal(recipe);
-              }}
+              onPressRecipe={handlePressRecipe}
+              onToggleFavorite={handleToggleFavorite}
+              onAddToMeal={handleAddToMeal}
               afterSlotFullWidth={nextRecipes.length === 0}
-              afterSlot={
-                showNextAddTile ? (
-                  <PressableScale
-                    variant="card"
-                    testID="home-next-add-tile"
-                    accessibilityRole="button"
-                    accessibilityLabel="מתכון חדש"
-                    onPress={() => router.push('/propose-recipe')}
-                    style={[styles.addTile, nextRecipes.length === 0 && styles.addTileAlone]}
-                  >
-                    <View style={styles.addTileIcon}>
-                      <Ionicons name="add" size={22} color={colors.primaryDark} />
-                    </View>
-                    <Text style={styles.addTileTitle}>מתכון חדש</Text>
-                    <Text style={styles.addTileText}>
-                      מצאתם מתכון שתרצו לנסות? כתבו אותו או ייבאו מקישור, והוא יחכה כאן.
-                    </Text>
-                  </PressableScale>
-                ) : null
-              }
+              afterSlot={nextAddTileNode}
             />
           </View>
         ) : null}
@@ -462,40 +642,11 @@ export default function HomeScreen() {
             favoriteIds={favoriteSet}
             showFavorite
             showAddToMeal={isAuthenticated}
-            onPressRecipe={(recipe) => router.push(`/recipe/${recipe.id}`)}
-            onToggleFavorite={(recipe) => {
-              void handleToggleFavorite(recipe);
-            }}
-            onAddToMeal={(recipe) => {
-              void handleAddToMeal(recipe);
-            }}
+            onPressRecipe={handlePressRecipe}
+            onToggleFavorite={handleToggleFavorite}
+            onAddToMeal={handleAddToMeal}
           />
         </View>
-
-        {/* Grandma's Cookbook Heirloom Card (approved & manager) */}
-        {isAuthenticated && isApproved ? (
-          <PressableScale
-            variant="card"
-            testID="home-grandma-card"
-            accessibilityRole="button"
-            accessibilityLabel="המטעמים של סבתא"
-            onPress={() => router.push('/grandmas-cooking')}
-            style={[styles.cueBanner, styles.grandmaCard, shadows.level1]}
-          >
-            <View style={[styles.cueIconCircle, styles.grandmaIconCircle]}>
-              <Ionicons name="book-outline" size={20} color={colors.primaryDark} />
-            </View>
-            <View style={styles.cueTextCol}>
-              <Text style={styles.cueTitle} numberOfLines={1}>
-                המטעמים של סבתא
-              </Text>
-              <Text style={styles.cueSubtitle} numberOfLines={2}>
-                דפדוף בספר המתכונים המשפחתי הסרוק
-              </Text>
-            </View>
-            <Ionicons name="chevron-back" size={18} color={colors.ink3} />
-          </PressableScale>
-        ) : null}
 
         {/* DTU & Zero-PII Telemetry Diagnostic Bar (APP_VARIANT=e2e only) */}
         {IS_DTU_MODE ? (
@@ -513,6 +664,20 @@ export default function HomeScreen() {
         ) : null}
       </ScrollView>
 
+      {/* Thumb-Reachable Bottom FAB for Creating / Proposing a Recipe */}
+      {isAuthenticated ? (
+        <PressableScale
+          variant="button"
+          testID="header-add-recipe-btn"
+          accessibilityRole="button"
+          accessibilityLabel={isApproved ? 'מתכון חדש' : 'הצעת מתכון'}
+          onPress={() => router.push('/propose-recipe')}
+          style={styles.fab}
+        >
+          <Ionicons name="add" size={28} color={colors.buttonColor} />
+        </PressableScale>
+      ) : null}
+
       <ConfirmDialog
         visible={loginPromptVisible}
         title="התחברו כדי לשמור מתכונים מועדפים"
@@ -525,128 +690,215 @@ export default function HomeScreen() {
         }}
         onCancel={() => setLoginPromptVisible(false)}
       />
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.surface0,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.surface0,
   },
   content: {
-    padding: spacing.lg,
-    gap: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.lg,
     paddingBottom: spacing['2xl'],
   },
-  heroCard: {
-    backgroundColor: colors.surface1,
-    borderColor: colors.hairlineStrong,
+  contentWithFab: {
+    paddingBottom: 92,
+  },
+  topHeader: {
     gap: spacing.sm,
   },
-  heroKickerRow: {
+  topHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 40,
   },
-  heroKicker: {
-    fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.primaryDark,
-    includeFontPadding: false,
-  },
-  heroTitle: {
-    fontSize: typeScale.step3,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  cueBanner: {
+  greetingCluster: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  managerBanner: {
-    backgroundColor: statusColors.rejectedBg,
-    borderColor: colors.secondaryLight,
-  },
-  mealBanner: {
-    backgroundColor: statusColors.approvedBg,
-    borderColor: colors.primary,
-  },
-  grandmaCard: {
-    backgroundColor: colors.surface1,
-    borderColor: colors.hairlineStrong,
-  },
-  cueIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  managerIconCircle: {
-    backgroundColor: colors.surface1,
-  },
-  mealIconCircle: {
-    backgroundColor: colors.surface1,
-  },
-  grandmaIconCircle: {
-    backgroundColor: colors.surface2,
-  },
-  cueTextCol: {
+    gap: spacing.sm,
     flex: 1,
     minWidth: 0,
-    gap: 2,
   },
-  cueTitle: {
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+  brandTapTarget: {
+    flexShrink: 0,
+  },
+  logoWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  logoGlow1: {
+    borderColor: colors.primaryBright,
+    backgroundColor: statusColors.approvedBg,
+  },
+  logoGlow2: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryBright,
+  },
+  logoGlow3: {
+    borderColor: colors.caution,
+    backgroundColor: colors.primaryBright,
+  },
+  logoMark: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  greetingTitle: {
+    flex: 1,
+    fontSize: typeScale.step2,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
+  },
+  avatarBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  avatarSignedIn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primary,
+  },
+  avatarBuiltRing: {
+    borderWidth: 2,
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.surface1,
+  },
+  avatarImage: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+  },
+  avatarInitial: {
+    color: colors.buttonColor,
+    fontSize: typeScale.step0,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
-  cueSubtitle: {
-    fontSize: 12.5,
-    fontFamily: fontFamilies.body,
-    color: colors.ink2,
-    textAlign: 'left',
-    lineHeight: 18,
+  guestPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 13,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    flexShrink: 0,
   },
-  heroSubtitle: {
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
-    color: colors.ink2,
-    lineHeight: 22,
-    textAlign: 'left',
+  guestLabel: {
+    color: colors.primaryDark,
+    fontSize: 13,
+    ...fontStyles.bodyBold,
+    includeFontPadding: false,
   },
   heroSearchBar: {
-    marginTop: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.surface1,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    paddingVertical: 12,
-    paddingHorizontal: spacing.lg,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
   },
   heroSearchPlaceholder: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
   },
+  fullBleedStrip: {
+    marginHorizontal: -spacing.lg,
+  },
+  quickActionsScroll: {
+    flexGrow: 0,
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    height: 40,
+  },
+  quickPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+  },
+  quickPillCompactIcon: {
+    width: 38,
+    paddingHorizontal: 0,
+  },
+  quickPillMealActive: {
+    backgroundColor: statusColors.approvedBg,
+    borderColor: colors.primary,
+  },
+  quickPillManagerActive: {
+    backgroundColor: statusColors.rejectedBg,
+    borderColor: colors.secondaryLight,
+    paddingHorizontal: 10,
+  },
+  quickPillLabel: {
+    fontSize: 13,
+    ...fontStyles.bodyMedium,
+    color: colors.ink,
+    includeFontPadding: false,
+  },
+  quickPillLabelMealActive: {
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+  },
+  quickCountDot: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: radii.pill,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickCountDotMeal: {
+    backgroundColor: colors.primaryDark,
+  },
+  quickCountDotManager: {
+    backgroundColor: colors.secondary,
+  },
+  quickCountText: {
+    fontSize: 11,
+    ...fontStyles.bodyBold,
+    color: colors.buttonColor,
+    includeFontPadding: false,
+  },
   section: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -656,7 +908,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -669,17 +921,17 @@ const styles = StyleSheet.create({
   },
   sectionLinkText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
   categoryScroll: {
     gap: spacing.sm,
     paddingVertical: 2,
-    paddingEnd: spacing.xs,
+    paddingHorizontal: spacing.lg,
   },
   categoryTile: {
-    width: 100,
+    width: 96,
     backgroundColor: colors.surface1,
     borderRadius: radii.lg,
     borderWidth: 1,
@@ -690,8 +942,8 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   categoryImageWrap: {
-    width: 84,
-    height: 84,
+    width: 80,
+    height: 80,
     borderRadius: radii.md,
     backgroundColor: colors.surface2,
     overflow: 'hidden',
@@ -704,7 +956,7 @@ const styles = StyleSheet.create({
   },
   categoryTileLabel: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'center',
     lineHeight: 16,
@@ -738,16 +990,29 @@ const styles = StyleSheet.create({
   },
   addTileTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.primaryDark,
     textAlign: 'center',
   },
   addTileText: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  fab: {
+    position: 'absolute',
+    bottom: spacing.lg,
+    end: spacing.lg,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.primaryDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow:
+      '0px 10px 24px -4px rgba(31, 29, 24, 0.34), 0px 4px 10px -2px rgba(45, 79, 28, 0.30), 0px 1px 3px 0px rgba(31, 29, 24, 0.22)',
   },
   e2eBar: {
     backgroundColor: colors.surface2,
@@ -763,14 +1028,14 @@ const styles = StyleSheet.create({
   },
   e2eText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     flex: 1,
     textAlign: 'left',
   },
   e2eMeta: {
     fontSize: 11,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },

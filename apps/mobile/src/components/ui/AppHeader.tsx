@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { useSession } from '@/context/SessionContext';
 import { useEasterEgg } from '@/context/EasterEggContext';
 import { APP_VARIANT } from '@/services/dtu-health-service';
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   avatarInitial: {
     color: colors.buttonColor,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
   guestPill: {
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   guestLabel: {
     color: colors.primaryDark,
     fontSize: 13,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
 });

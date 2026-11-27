@@ -5,7 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { EmptyState, PressableScale, Skeleton, StackHeader } from '@/components/ui';
 import {
   MIN_ZOOM_SCALE,
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   tocBtnText: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     includeFontPadding: false,
@@ -577,7 +577,7 @@ const styles = StyleSheet.create({
   },
   toolsHintText: {
     flex: 1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -606,13 +606,13 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   toolPillText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     includeFontPadding: false,
   },
   toolPillTextActive: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
   fullscreenBtn: {
@@ -670,7 +670,7 @@ const styles = StyleSheet.create({
     borderColor: colors.hairline,
   },
   navBtnText: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.stepMinus1,
     color: colors.buttonColor,
     includeFontPadding: false,
@@ -690,7 +690,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pageIndicatorText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     textAlign: 'center',
@@ -723,7 +723,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   fullscreenIndicatorText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.buttonColor,
     includeFontPadding: false,
@@ -739,7 +739,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   fullscreenZoomText: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.stepMinus1,
     color: colors.buttonColor,
     includeFontPadding: false,
@@ -769,7 +769,7 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   fullscreenNavText: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.stepMinus1,
     color: colors.buttonColor,
     includeFontPadding: false,

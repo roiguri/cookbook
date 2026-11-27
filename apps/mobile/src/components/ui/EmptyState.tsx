@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, spacing, typeScale } from '@/theme';
 import { Button } from './Button';
 
 interface EmptyStateProps {
@@ -56,14 +56,13 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    fontWeight: '700',
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
     lineHeight: 22,

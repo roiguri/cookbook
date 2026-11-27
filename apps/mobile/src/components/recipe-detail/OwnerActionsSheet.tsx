@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE, VISIBILITY } from '@cookbook/core/recipe-model';
 import { getRecipeStatus, RECIPE_STATUS } from '@cookbook/core/recipe-utils/recipe-status';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { ModalSheet, PressableScale } from '@/components/ui';
 import { StatusBadge } from '@/components/library';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
   statusWhen: {
     flex: 1,
     fontSize: 13,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
@@ -329,17 +329,17 @@ const styles = StyleSheet.create({
   actionLabel: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   actionLabelPrimary: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
   actionLabelDanger: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.secondaryDark,
   },
   dangerSection: {

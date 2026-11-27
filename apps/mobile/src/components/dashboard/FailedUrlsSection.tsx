@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import {
   Badge,
   Button,
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   emptyText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   attemptMeta: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 11,
     color: colors.ink3,
     textAlign: 'left',

@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, fontFamilies, radii, typeScale } from '@/theme';
+import { colors, fontStyles, radii, typeScale } from '@/theme';
 import { PressableScale } from './PressableScale';
 
 interface ChipProps {
@@ -45,13 +45,13 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     textAlign: 'center',
     includeFontPadding: false,
   },
   labelSelected: {
     color: colors.buttonColor,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
 });

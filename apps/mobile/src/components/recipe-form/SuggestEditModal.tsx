@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, typeScale } from '@/theme';
 import { Button, ConfirmDialog, EmptyState, PressableScale, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
@@ -293,13 +293,13 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   headerSubtitle: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
   },
   actionBar: {
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'right',
   },

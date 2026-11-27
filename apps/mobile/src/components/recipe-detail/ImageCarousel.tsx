@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors } from '@/theme';
 import { Skeleton } from '@/components/ui';
 import type { RecipeImageEntry } from '@/services/recipes/recipe-service';
 import { RecipeImageService } from '@/services/recipes/recipe-image-service';
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
   counterText: {
     color: colors.buttonColor,
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     includeFontPadding: false,
   },
   zoomHint: {

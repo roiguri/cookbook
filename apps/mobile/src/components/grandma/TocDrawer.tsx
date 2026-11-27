@@ -18,7 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import {
   colors,
-  fontFamilies,
+  fontStyles,
   motion,
   radii,
   shadows,
@@ -372,14 +372,14 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   headerTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step2,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   headerMeta: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -415,7 +415,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'right',
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   emptyText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.step0,
     color: colors.ink3,
     textAlign: 'center',
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   },
   categoryName: {
     flex: 1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   rangeText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     includeFontPadding: false,
@@ -531,14 +531,14 @@ const styles = StyleSheet.create({
   },
   recipeName: {
     flex: 1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.step0,
     color: colors.ink2,
     textAlign: 'left',
     includeFontPadding: false,
   },
   recipeNameActive: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
   },
   pageBadge: {
@@ -554,7 +554,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryDark,
   },
   pageBadgeText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     includeFontPadding: false,

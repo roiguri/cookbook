@@ -1,6 +1,6 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Button } from '@/components/ui';
 
 export interface AvatarUnsavedDialogProps {
@@ -85,14 +85,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   message: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 22,
     textAlign: 'left',

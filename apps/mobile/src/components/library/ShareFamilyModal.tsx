@@ -14,7 +14,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, ModalSheet, PressableScale, Skeleton, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
@@ -561,7 +561,7 @@ const styles = StyleSheet.create({
   },
   introText: {
     fontSize: 13.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     lineHeight: 21,
     textAlign: 'left',
@@ -581,7 +581,7 @@ const styles = StyleSheet.create({
   doneText: {
     flex: 1,
     fontSize: 13.5,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     textAlign: 'left',
     includeFontPadding: false,
@@ -598,7 +598,7 @@ const styles = StyleSheet.create({
   },
   sendLinkText: {
     fontSize: 13,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
   },
   sectionHead: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
   accessLabel: {
     flex: 1,
     fontSize: 14,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
@@ -704,7 +704,7 @@ const styles = StyleSheet.create({
   },
   avatarInitial: {
     color: colors.buttonColor,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
   who: {
@@ -714,14 +714,14 @@ const styles = StyleSheet.create({
   },
   memberName: {
     fontSize: 14.5,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   memberMeta: {
     fontSize: 12,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
@@ -742,7 +742,7 @@ const styles = StyleSheet.create({
   },
   removeBtnText: {
     fontSize: 13,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.secondaryDark,
     includeFontPadding: false,
   },
@@ -761,7 +761,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     paddingVertical: 8,
     textAlign: 'right',
@@ -773,13 +773,13 @@ const styles = StyleSheet.create({
   },
   errorMessage: {
     fontSize: 13.5,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.secondaryDark,
     textAlign: 'left',
   },
   infoMessage: {
     fontSize: 13.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     lineHeight: 20,

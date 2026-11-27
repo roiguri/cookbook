@@ -21,7 +21,7 @@ import {
   formatIngredientAmount,
   scaleIngredients,
 } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Card, PressableScale } from '@/components/ui';
 import {
   MediaInstructionService,
@@ -836,7 +836,7 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -848,7 +848,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step4,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     lineHeight: 38,
     textAlign: 'left',
@@ -865,7 +865,7 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     lineHeight: 24,
     textAlign: 'left',
@@ -876,7 +876,7 @@ const styles = StyleSheet.create({
   },
   showMoreText: {
     fontSize: 13.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primary,
     includeFontPadding: false,
   },
@@ -905,13 +905,13 @@ const styles = StyleSheet.create({
   },
   metaKey: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
   metaVal: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
@@ -928,14 +928,14 @@ const styles = StyleSheet.create({
   },
   attributionLabel: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink4,
     includeFontPadding: false,
   },
   attributionText: {
     flex: 1,
     fontSize: 12.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     lineHeight: 18,
@@ -950,7 +950,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: typeScale.step3,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -969,7 +969,7 @@ const styles = StyleSheet.create({
   },
   resetServingsLink: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -980,7 +980,7 @@ const styles = StyleSheet.create({
   },
   servingsUnitLabel: {
     fontSize: 13,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
@@ -1010,7 +1010,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 2,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
@@ -1036,7 +1036,7 @@ const styles = StyleSheet.create({
   },
   ingredientSectionTitle: {
     fontSize: 13,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     textAlign: 'left',
     includeFontPadding: false,
@@ -1076,20 +1076,20 @@ const styles = StyleSheet.create({
   },
   amountText: {
     fontSize: 14,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     writingDirection: 'ltr',
     includeFontPadding: false,
   },
   unitText: {
     fontSize: 13.5,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
   },
   ingredientName: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     lineHeight: 22,
     textAlign: 'left',
@@ -1121,7 +1121,7 @@ const styles = StyleSheet.create({
   },
   stageNumLabel: {
     fontSize: 11.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     backgroundColor: statusColors.approvedBg,
     borderRadius: radii.pill,
@@ -1132,7 +1132,7 @@ const styles = StyleSheet.create({
   stageTitle: {
     flex: 1,
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -1169,7 +1169,7 @@ const styles = StyleSheet.create({
   },
   stepNumText: {
     fontSize: 13,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -1179,7 +1179,7 @@ const styles = StyleSheet.create({
   stepText: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 25,
     textAlign: 'left',
@@ -1189,7 +1189,7 @@ const styles = StyleSheet.create({
     lineHeight: 29,
   },
   stepTextActive: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
   },
   sectionBlock: {
@@ -1197,7 +1197,7 @@ const styles = StyleSheet.create({
   },
   blockHeading: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -1252,13 +1252,13 @@ const styles = StyleSheet.create({
   mediaTypeText: {
     color: colors.buttonColor,
     fontSize: 11.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
   stepMediaCaption: {
     padding: spacing.md,
     fontSize: 13.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 20,
     textAlign: 'left',
@@ -1287,7 +1287,7 @@ const styles = StyleSheet.create({
   commentText: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 23,
     textAlign: 'left',

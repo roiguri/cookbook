@@ -10,7 +10,7 @@ import {
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing } from '@/theme';
+import { colors, fontStyles, radii, spacing } from '@/theme';
 import { PressableScale, StackHeader, useToast } from '@/components/ui';
 import {
   AiEnhancerSection,
@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   masterRefreshLabel: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.primaryDark,
     includeFontPadding: false,

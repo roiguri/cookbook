@@ -17,7 +17,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { PressableScale } from '@/components/ui';
 
 export interface FullscreenMediaItem {
@@ -561,7 +561,7 @@ const styles = StyleSheet.create({
   counterText: {
     color: colors.buttonColor,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     includeFontPadding: false,
   },
   stage: {
@@ -609,14 +609,14 @@ const styles = StyleSheet.create({
   captionText: {
     color: colors.buttonColor,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     lineHeight: 22,
     textAlign: 'center',
   },
   hintText: {
     color: colors.ink4,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     textAlign: 'center',
     includeFontPadding: false,
   },
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
   navBtnText: {
     color: colors.buttonColor,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     includeFontPadding: false,
   },
   dotsWrap: {

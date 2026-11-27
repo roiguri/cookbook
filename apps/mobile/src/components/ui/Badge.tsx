@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, fontFamilies, radii, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, statusColors, typeScale } from '@/theme';
 
 export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'primary';
 
@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     includeFontPadding: false,
   },
   text_neutral: {

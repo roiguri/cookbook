@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Button, PressableScale, useToast } from '@/components/ui';
 import {
   NotificationService,
@@ -298,14 +298,14 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
   },
   activeTitleCompact: {
     flex: 1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.stepMinus1,
     color: statusColors.approvedText,
     textAlign: 'left',
@@ -321,20 +321,20 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   optOutLinkText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: 12,
     color: colors.ink2,
     includeFontPadding: false,
   },
   subtitle: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     textAlign: 'left',
     lineHeight: 18,
   },
   statusSubtle: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',

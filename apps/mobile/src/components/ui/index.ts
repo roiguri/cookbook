@@ -5,6 +5,7 @@ export { Card } from './Card';
 export { Chip } from './Chip';
 export { ConfirmDialog } from './ConfirmDialog';
 export { EmptyState } from './EmptyState';
+export { HorizontalFadeScroll, type HorizontalFadeScrollProps } from './HorizontalFadeScroll';
 export {
   ModalSheet,
   SHEET_SIZE_RATIOS,

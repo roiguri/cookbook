@@ -12,7 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { DIFFICULTIES } from '@cookbook/core/recipe-model';
-import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, typeScale } from '@/theme';
 import { Button, Chip, ModalSheet, PressableScale } from '@/components/ui';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
 
@@ -670,7 +670,7 @@ const styles = StyleSheet.create({
   },
   counterText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
@@ -693,14 +693,14 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink2,
     textAlign: 'left',
     includeFontPadding: false,
   },
   clearInlineLink: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -732,13 +732,13 @@ const styles = StyleSheet.create({
   pickerTriggerText: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
   },
   pickerTriggerTextActive: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
   pickerTriggerActions: {
@@ -763,7 +763,7 @@ const styles = StyleSheet.create({
   autocompleteInput: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     paddingVertical: 9,
     textAlign: 'right',
@@ -792,7 +792,7 @@ const styles = StyleSheet.create({
   dropdownSearchInput: {
     flex: 1,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     paddingVertical: 4,
     textAlign: 'right',
@@ -817,12 +817,12 @@ const styles = StyleSheet.create({
   dropdownOptionText: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'left',
   },
   dropdownOptionTextSelected: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
   optionTrailing: {
@@ -841,14 +841,14 @@ const styles = StyleSheet.create({
   },
   optionCountText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
   dropdownEmptyText: {
     padding: spacing.md,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
   },
@@ -868,7 +868,7 @@ const styles = StyleSheet.create({
   },
   selectedTagText: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -896,7 +896,7 @@ const styles = StyleSheet.create({
   },
   toggleLabel: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,

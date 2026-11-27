@@ -11,12 +11,13 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { CATEGORY_IDS } from '@cookbook/core/recipe-model';
 import { buildLibraryViews, LIBRARY_VIEW } from '@cookbook/core/recipe-utils/library-views';
 import { getLocalizedCategoryName } from '@cookbook/core/recipe-utils/recipe-data-utils';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import {
   Button,
   EmptyState,
@@ -137,6 +138,7 @@ function parseViewParam(raw?: string | string[]): LibraryViewId {
 export default function MyRecipesScreen() {
   const { user, isAuthenticated, isApproved, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ view?: string; category?: string; q?: string }>();
 
   const hasOwnRecipes = isApproved;
@@ -748,7 +750,10 @@ export default function MyRecipesScreen() {
   );
 
   return (
-    <View testID="my-recipes-screen" style={styles.screen}>
+    <View
+      testID="my-recipes-screen"
+      style={[styles.screen, { paddingTop: Math.max(insets.top, spacing.sm) }]}
+    >
       <FlatList
         data={initialLoading ? [] : filteredRecipes}
         keyExtractor={(item) => item.id}
@@ -825,12 +830,12 @@ const styles = StyleSheet.create({
   },
   scopeChipLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
   },
   scopeChipLabelSelected: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
   },
   countBadge: {
@@ -847,7 +852,7 @@ const styles = StyleSheet.create({
   },
   countText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink3,
     includeFontPadding: false,
   },
@@ -893,7 +898,7 @@ const styles = StyleSheet.create({
   },
   filterBtnText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -911,14 +916,14 @@ const styles = StyleSheet.create({
   },
   filterCountText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
   searchInput: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     paddingVertical: 8,
     textAlign: 'right',
@@ -943,13 +948,13 @@ const styles = StyleSheet.create({
   },
   categoryChipText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
   },
   categoryChipTextSelected: {
     color: colors.buttonColor,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
   gridRow: {
     paddingHorizontal: spacing.lg,
@@ -979,7 +984,7 @@ const styles = StyleSheet.create({
   },
   markTestedText: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },

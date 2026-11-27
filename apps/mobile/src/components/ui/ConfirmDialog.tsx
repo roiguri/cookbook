@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { Button } from './Button';
 
@@ -127,14 +127,13 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    fontWeight: '700',
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   message: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 22,
     textAlign: 'left',

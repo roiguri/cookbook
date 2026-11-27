@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { STAGE, VISIBILITY } from '@cookbook/core/recipe-model';
 import { formatRecipeData } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import { getRecipeStatus } from '@cookbook/core/recipe-utils/recipe-status';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, Card, ConfirmDialog, PressableScale, Skeleton, useToast } from '@/components/ui';
 import { RecipeStrip } from '@/components/browse';
 import {
@@ -1090,7 +1090,7 @@ const styles = StyleSheet.create({
   },
   blockHeading: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -1116,19 +1116,19 @@ const styles = StyleSheet.create({
   },
   notFoundEyebrow: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
   notFoundTitle: {
     fontSize: typeScale.step3,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'center',
   },
   notFoundBody: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
     lineHeight: 22,
@@ -1153,7 +1153,7 @@ const styles = StyleSheet.create({
   },
   notFoundLoginText: {
     fontSize: 13.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     textAlign: 'center',
     lineHeight: 20,

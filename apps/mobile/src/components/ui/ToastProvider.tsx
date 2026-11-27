@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { useSegments } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fontFamilies, radii, shadows, spacing, typeScale, zIndex } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, typeScale, zIndex } from '@/theme';
 
 export type ToastTone = 'success' | 'error' | 'info';
 
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   text: {
     color: colors.buttonColor,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     textAlign: 'center',
   },
 });

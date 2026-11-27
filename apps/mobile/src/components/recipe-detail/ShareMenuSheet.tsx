@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { VISIBILITY } from '@cookbook/core/recipe-model';
 import { recipeShareText } from '@cookbook/core/recipe-utils/recipe-text';
-import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
 import { ModalSheet, PressableScale, type ToastTone } from '@/components/ui';
 import { captureError } from '@/services/logger';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
@@ -232,14 +232,14 @@ const styles = StyleSheet.create({
   },
   optionTitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   optionSub: {
     fontSize: 12.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     lineHeight: 18,

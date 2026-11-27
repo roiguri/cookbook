@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   colors,
-  fontFamilies,
+  fontStyles,
   radii,
   shadows,
   spacing,
@@ -154,21 +154,21 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   body: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     textAlign: 'left',
     lineHeight: 18,
   },
   actionHint: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.primaryDark,
     textAlign: 'left',

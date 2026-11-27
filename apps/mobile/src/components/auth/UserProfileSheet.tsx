@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Button, Card, Chip, ConfirmDialog, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { AuthService } from '@/services/auth/auth-service';
@@ -420,13 +420,13 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   email: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
@@ -447,13 +447,13 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     textAlign: 'left',
   },
   counter: {
     fontSize: 12,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
   },
   input: {
@@ -464,7 +464,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'right',
   },
@@ -475,7 +475,7 @@ const styles = StyleSheet.create({
   savedLabel: {
     color: colors.primaryDark,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     textAlign: 'left',
   },
   secCard: {
@@ -487,13 +487,13 @@ const styles = StyleSheet.create({
   },
   secHeading: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'left',
   },
   dangerHeading: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.secondary,
     textAlign: 'left',
   },
@@ -502,7 +502,7 @@ const styles = StyleSheet.create({
   },
   mutedNote: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     lineHeight: 20,
     textAlign: 'left',
@@ -515,7 +515,7 @@ const styles = StyleSheet.create({
   errorText: {
     color: statusColors.rejectedText,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     textAlign: 'left',
   },
   successBox: {
@@ -526,7 +526,7 @@ const styles = StyleSheet.create({
   successText: {
     color: statusColors.approvedText,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     textAlign: 'left',
   },
 });

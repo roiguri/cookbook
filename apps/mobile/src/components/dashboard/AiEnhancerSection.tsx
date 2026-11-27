@@ -12,7 +12,7 @@ import * as FileSystem from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Button, Card, Chip, PressableScale, useToast } from '@/components/ui';
 import { FullscreenMediaModal, type FullscreenMediaItem } from '@/components/recipe-detail';
 import { GameHostModal } from '@/games-host';
@@ -765,7 +765,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -791,7 +791,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     paddingVertical: 8,
@@ -805,7 +805,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   emptyText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -831,7 +831,7 @@ const styles = StyleSheet.create({
   },
   recipeItemName: {
     flex: 1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     textAlign: 'left',
@@ -844,7 +844,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   stripTitle: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.ink2,
     textAlign: 'left',
@@ -904,7 +904,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     flex: 1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -947,7 +947,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   paneLabelText: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 11,
     color: colors.buttonColor,
     includeFontPadding: false,
@@ -964,13 +964,13 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
   },
   paneHint: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'center',
   },
   tapZoomHint: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'center',
@@ -984,7 +984,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   paramsCardTitle: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'left',
@@ -993,7 +993,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   axisLabel: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.ink2,
     textAlign: 'left',
@@ -1011,7 +1011,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   charCounter: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 11,
     color: colors.ink3,
   },
@@ -1023,7 +1023,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
     minHeight: 42,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     textAlign: 'right',
@@ -1034,7 +1034,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface2,
   },
   statusText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     textAlign: 'left',
@@ -1070,7 +1070,7 @@ const styles = StyleSheet.create({
     ...shadows.level3,
   },
   savingText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'center',

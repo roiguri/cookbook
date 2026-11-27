@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button } from '@/components/ui';
 import { getSharedHeaderText } from './StatusBadge';
 
@@ -182,14 +182,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.secondaryDark,
     textAlign: 'left',
     includeFontPadding: false,
   },
   reasonText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     lineHeight: 22,
     textAlign: 'left',
@@ -213,14 +213,14 @@ const styles = StyleSheet.create({
   },
   pendingTitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: statusColors.pendingText,
     textAlign: 'left',
     includeFontPadding: false,
   },
   pendingBody: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 20,
     textAlign: 'left',
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   },
   sharedText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     textAlign: 'left',
     includeFontPadding: false,

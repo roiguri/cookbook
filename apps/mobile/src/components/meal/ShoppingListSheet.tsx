@@ -7,7 +7,7 @@ import {
   scaleIngredients,
 } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
 import { ingredientLine } from '@cookbook/core/recipe-utils/recipe-text';
-import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, typeScale } from '@/theme';
 import { ModalSheet, PressableScale, useToast } from '@/components/ui';
 import type { RecipeMealState } from '@/services/meals/active-meal-service';
 import type { RecipeImageEntry } from '@/services/recipes/recipe-service';
@@ -575,13 +575,13 @@ const styles = StyleSheet.create({
   },
   segmentLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     textAlign: 'center',
     includeFontPadding: false,
   },
   segmentLabelActive: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
   bulkRow: {
@@ -596,14 +596,14 @@ const styles = StyleSheet.create({
   },
   bulkText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
   bulkDivider: {
     fontSize: typeScale.step0,
     color: colors.ink4,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
   },
   listScroll: {
     flexShrink: 1,
@@ -629,7 +629,7 @@ const styles = StyleSheet.create({
   recipeHeaderTitle: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -643,13 +643,13 @@ const styles = StyleSheet.create({
   },
   servingsPillText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
   },
   sectionTitle: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink3,
     textAlign: 'left',
     marginTop: spacing.sm,
@@ -697,18 +697,18 @@ const styles = StyleSheet.create({
   },
   amountText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     writingDirection: 'ltr',
   },
   unitText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
   },
   itemText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     flexShrink: 1,
     textAlign: 'left',
@@ -723,7 +723,7 @@ const styles = StyleSheet.create({
   },
   missingRecipeText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
   },
   emptyListBox: {
@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
   },
   emptyListText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
   },
   footerBar: {
@@ -753,7 +753,7 @@ const styles = StyleSheet.create({
   },
   footerPrimaryLabel: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -771,7 +771,7 @@ const styles = StyleSheet.create({
   },
   footerSecondaryLabel: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },

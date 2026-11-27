@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE } from '@cookbook/core/recipe-model';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Button, PressableScale } from '@/components/ui';
 
 export type RecipeSaveStage = 'tested' | 'to-try';
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   },
   legend: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink2,
     textAlign: 'left',
     includeFontPadding: false,
@@ -264,14 +264,14 @@ const styles = StyleSheet.create({
   },
   optionTitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   optionSubtitle: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     paddingStart: 22,
@@ -291,13 +291,13 @@ const styles = StyleSheet.create({
   },
   summaryText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 20,
     textAlign: 'left',
   },
   summaryBold: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
   },
   actions: {

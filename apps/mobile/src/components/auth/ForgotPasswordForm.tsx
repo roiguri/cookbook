@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button } from '@/components/ui';
 import { AuthService } from '@/services/auth/auth-service';
 
@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 20,
     textAlign: 'left',
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   errorText: {
     color: statusColors.rejectedText,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     textAlign: 'left',
   },
   successBox: {
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   successText: {
     color: statusColors.approvedText,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     textAlign: 'left',
   },
   field: {
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     textAlign: 'left',
   },
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'right',
   },

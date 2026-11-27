@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { formatRecipeData } from '@cookbook/core/recipe-utils/recipe-data-utils';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import {
   Card,
   ConfirmDialog,
@@ -796,7 +796,7 @@ const styles = StyleSheet.create({
   },
   shoppingBtnLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -811,7 +811,7 @@ const styles = StyleSheet.create({
   },
   shoppingCountText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -863,13 +863,13 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
     textAlign: 'left',
   },
   tabLabelActive: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
   },
   tabRemoveBtn: {
@@ -935,13 +935,13 @@ const styles = StyleSheet.create({
   optionLabel: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   optionLabelDanger: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.secondaryDark,
   },
   offlineFallbackCard: {
@@ -951,13 +951,13 @@ const styles = StyleSheet.create({
   },
   offlineFallbackTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     textAlign: 'center',
   },
   offlineFallbackSub: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
   },

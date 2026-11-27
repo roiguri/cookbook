@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors } from '@/theme';
 import { PressableScale } from '@/components/ui';
 import type { RecipeFilters } from './FilterSheet';
 
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   },
   clearChipText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
   },

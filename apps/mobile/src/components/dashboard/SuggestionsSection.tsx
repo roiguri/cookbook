@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP } from '@cookbook/core/recipe-model';
 import { buildRecipeDiffModel } from '@cookbook/core/recipe-utils/recipe-diff-utils';
 import { formatIngredientAmount } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Button, Card, PressableScale, useToast } from '@/components/ui';
 import { captureError } from '@/services/logger';
 import { MediaInstructionService } from '@/services/recipes/media-instruction-service';
@@ -802,7 +802,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -821,7 +821,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   emptyText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -855,14 +855,14 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   itemName: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
   },
   itemMeta: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -876,7 +876,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   reviewPillText: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.primaryDark,
     includeFontPadding: false,
@@ -889,13 +889,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   noteText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     textAlign: 'left',
   },
   hintLine: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'left',
@@ -920,13 +920,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   modalTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step2,
     color: colors.ink,
     textAlign: 'left',
   },
   modalSubtitle: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink3,
     textAlign: 'left',
@@ -947,7 +947,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.hairline,
   },
   modalNoteText: {
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     textAlign: 'left',
@@ -964,7 +964,7 @@ const styles = StyleSheet.create({
   },
   multiWarningText: {
     flex: 1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     fontSize: 12,
     color: statusColors.pendingText,
     textAlign: 'left',
@@ -991,7 +991,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   diffSectionTitle: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step1,
     color: colors.ink,
     textAlign: 'left',
@@ -1019,7 +1019,7 @@ const styles = StyleSheet.create({
   },
   metaLabel: {
     width: 92,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: 12,
     color: colors.ink3,
     textAlign: 'left',
@@ -1033,23 +1033,23 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   beforeText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: statusColors.rejectedText,
     textDecorationLine: 'line-through',
   },
   arrowText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink4,
   },
   afterText: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     fontSize: typeScale.stepMinus1,
     color: statusColors.approvedText,
   },
   ctxText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
   },
@@ -1095,7 +1095,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   mediaCaptionDiff: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: 11,
     color: colors.ink3,
     textAlign: 'left',
@@ -1104,7 +1104,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   subHeadLine: {
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     fontSize: typeScale.step0,
     color: colors.ink2,
     textAlign: 'left',
@@ -1123,7 +1123,7 @@ const styles = StyleSheet.create({
     backgroundColor: statusColors.rejectedBg,
   },
   diffLineText: {
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     fontSize: typeScale.stepMinus1,
     color: colors.ink,
     lineHeight: 20,
@@ -1131,7 +1131,7 @@ const styles = StyleSheet.create({
   },
   lineAdd: {
     color: statusColors.approvedText,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
   },
   lineRemove: {
     color: statusColors.rejectedText,

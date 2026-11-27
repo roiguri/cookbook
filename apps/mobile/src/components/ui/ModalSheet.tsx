@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TrueSheet, type SheetDetent } from '@lodev09/react-native-true-sheet';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
 import { PressableScale } from './PressableScale';
 
 export const SHEET_SIZE_RATIOS = {
@@ -324,14 +324,13 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    fontWeight: '700',
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   subtitle: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },

@@ -10,7 +10,7 @@ import {
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE } from '@cookbook/core/recipe-model';
-import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, typeScale } from '@/theme';
 import { Button, ConfirmDialog, EmptyState, StackHeader, useToast } from '@/components/ui';
 import {
   RecipeForm,
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
   },
   guestGateWrap: {
@@ -597,13 +597,13 @@ const styles = StyleSheet.create({
   },
   guestGateTitle: {
     fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'center',
   },
   guestGateBody: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 22,
     textAlign: 'center',

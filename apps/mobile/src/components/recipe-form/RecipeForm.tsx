@@ -37,7 +37,7 @@ import {
   isValidAmount,
   parseAmount,
 } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import {
   Badge,
   Button,
@@ -3268,13 +3268,13 @@ const styles = StyleSheet.create({
   },
   aiImportTitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     textAlign: 'left',
   },
   aiImportSubtitle: {
     fontSize: 12,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
@@ -3297,26 +3297,26 @@ const styles = StyleSheet.create({
   importAlertText: {
     flex: 1,
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     lineHeight: 20,
     textAlign: 'left',
   },
   importAlertBold: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
   formBody: {
     gap: 8,
   },
   legendText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
   reqStar: {
     color: colors.secondary,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
   problemsBanner: {
     backgroundColor: statusColors.rejectedBg,
@@ -3334,19 +3334,19 @@ const styles = StyleSheet.create({
   problemsTitle: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: statusColors.rejectedText,
     textAlign: 'left',
   },
   problemsLine: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     lineHeight: 20,
     textAlign: 'left',
   },
   problemsBold: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: statusColors.rejectedText,
   },
   problemsWrongList: {
@@ -3385,13 +3385,13 @@ const styles = StyleSheet.create({
   },
   sectionNumPillText: {
     fontSize: 11.5,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
   formSectionTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
@@ -3404,13 +3404,13 @@ const styles = StyleSheet.create({
   },
   optionalPillText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     includeFontPadding: false,
   },
   compactLegendText: {
     fontSize: 11.5,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     includeFontPadding: false,
   },
@@ -3434,7 +3434,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 42,
     fontSize: 14,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'right',
   },
@@ -3451,13 +3451,13 @@ const styles = StyleSheet.create({
   },
   modeTogglePillText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
   sectionSub: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     lineHeight: 19,
     textAlign: 'left',
@@ -3467,19 +3467,19 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink2,
     textAlign: 'left',
   },
   hintText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
   fieldError: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.secondary,
     textAlign: 'left',
   },
@@ -3492,7 +3492,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 42,
     fontSize: 14,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink,
     textAlign: 'right',
   },
@@ -3524,14 +3524,14 @@ const styles = StyleSheet.create({
   selectTriggerText: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
     includeFontPadding: false,
   },
   selectPlaceholderText: {
     color: colors.ink4,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
   },
   difficultyRow: {
     flexDirection: 'row',
@@ -3561,13 +3561,13 @@ const styles = StyleSheet.create({
   },
   diffPillText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     includeFontPadding: false,
   },
   diffPillTextSelected: {
     color: colors.buttonColor,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
   twoColRow: {
     flexDirection: 'row',
@@ -3594,13 +3594,13 @@ const styles = StyleSheet.create({
   },
   modeToggleText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
   modeToggleTextActive: {
     color: colors.buttonColor,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
   },
   rowsList: {
     gap: spacing.sm,
@@ -3709,7 +3709,7 @@ const styles = StyleSheet.create({
   },
   stepNumText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -3756,7 +3756,7 @@ const styles = StyleSheet.create({
   },
   primaryTagText: {
     fontSize: 11,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,
   },
@@ -3777,7 +3777,7 @@ const styles = StyleSheet.create({
   },
   photoSmallActionText: {
     fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     includeFontPadding: false,
   },
@@ -3863,7 +3863,7 @@ const styles = StyleSheet.create({
   },
   relatedChipText: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     flexShrink: 1,
   },
@@ -3922,12 +3922,12 @@ const styles = StyleSheet.create({
   },
   sheetOptionText: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink,
     textAlign: 'left',
   },
   sheetOptionTextSelected: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
   unitsGrid: {
@@ -3964,13 +3964,13 @@ const styles = StyleSheet.create({
   },
   previewTitle: {
     fontSize: typeScale.step3,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
   previewDescription: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 22,
     textAlign: 'left',
@@ -3988,7 +3988,7 @@ const styles = StyleSheet.create({
   },
   previewSectionTitle: {
     fontSize: typeScale.step1,
-    fontFamily: fontFamilies.heading,
+    ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -3997,7 +3997,7 @@ const styles = StyleSheet.create({
   },
   previewSubTitle: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primaryDark,
     textAlign: 'left',
   },
@@ -4008,7 +4008,7 @@ const styles = StyleSheet.create({
   },
   previewBullet: {
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.primary,
   },
   previewStepRow: {
@@ -4019,13 +4019,13 @@ const styles = StyleSheet.create({
   previewBodyText: {
     flex: 1,
     fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
+    ...fontStyles.body,
     color: colors.ink2,
     lineHeight: 22,
     textAlign: 'left',
   },
   ltrAmount: {
-    fontFamily: fontFamilies.bodyBold,
+    ...fontStyles.bodyBold,
     color: colors.ink,
     writingDirection: 'ltr',
   },
@@ -4052,13 +4052,13 @@ const styles = StyleSheet.create({
   },
   previewCaption: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink2,
     textAlign: 'left',
   },
   previewAttribution: {
     fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyMedium,
+    ...fontStyles.bodyMedium,
     color: colors.ink3,
     textAlign: 'left',
   },
