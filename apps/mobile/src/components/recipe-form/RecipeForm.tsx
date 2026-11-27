@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -46,6 +47,7 @@ import {
   ModalSheet,
   PressableScale,
 } from '@/components/ui';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { MediaInstructionService } from '@/services/recipes/media-instruction-service';
 import { RecipeImageService } from '@/services/recipes/recipe-image-service';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
@@ -489,6 +491,157 @@ function inferStepMediaMime(asset: ImagePicker.ImagePickerAsset): string {
   return 'image/jpeg';
 }
 
+/** Shared numbered header row for all 01-08 sections in RecipeForm. */
+function FormSectionHeader({
+  number,
+  title,
+  subtitle,
+  optional = false,
+  endAction,
+}: {
+  number: string;
+  title: string;
+  subtitle?: string;
+  optional?: boolean;
+  endAction?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.formSectionHeader}>
+      <View style={styles.formSectionTopRow}>
+        <View style={styles.formSectionTitleGroup}>
+          <View style={styles.sectionNumPill}>
+            <Text style={styles.sectionNumPillText} allowFontScaling={false}>
+              {number}
+            </Text>
+          </View>
+          <Text style={styles.formSectionTitle}>{title}</Text>
+        </View>
+        {endAction ? (
+          endAction
+        ) : optional ? (
+          <View style={styles.optionalPill}>
+            <Text style={styles.optionalPillText} allowFontScaling={false}>
+              אופציונלי
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      {subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
+    </View>
+  );
+}
+
+/** Two-line ingredient editor shared between flat and sectioned ingredient lists. */
+function IngredientRowEditor({
+  row,
+  globalIdx,
+  canRemove,
+  inSection = false,
+  disabled,
+  amountErr,
+  itemErr,
+  amountWarn,
+  unitWarn,
+  onChangeItem,
+  onChangeAmount,
+  onChangeUnit,
+  onOpenUnitPicker,
+  onRemove,
+}: {
+  row: IngredientRowDraft;
+  globalIdx: number;
+  canRemove: boolean;
+  inSection?: boolean;
+  disabled: boolean;
+  amountErr?: string;
+  itemErr?: string;
+  amountWarn: boolean;
+  unitWarn: boolean;
+  onChangeItem: (text: string) => void;
+  onChangeAmount: (text: string) => void;
+  onChangeUnit: (text: string) => void;
+  onOpenUnitPicker: () => void;
+  onRemove: () => void;
+}) {
+  const inputSurface = inSection ? styles.ingInputInSection : styles.ingInputFlat;
+
+  return (
+    <View style={[styles.ingredientCard, inSection && styles.ingredientCardInSection]}>
+      <View style={styles.ingredientTopRow}>
+        <TextInput
+          testID={`ingredient-input-item-${globalIdx}`}
+          editable={!disabled}
+          value={row.item}
+          onChangeText={onChangeItem}
+          placeholder="שם המצרך (למשל: קמח לבן)"
+          placeholderTextColor={colors.ink4}
+          style={[styles.input, inputSurface, styles.ingItemInput, itemErr && styles.inputInvalid]}
+        />
+        {canRemove ? (
+          <PressableScale
+            variant="icon"
+            disabled={disabled}
+            accessibilityLabel="הסר מצרך"
+            hitSlop={4}
+            onPress={onRemove}
+            style={styles.removeRowBtn}
+          >
+            <Ionicons name="remove" size={18} color={colors.secondary} />
+          </PressableScale>
+        ) : null}
+      </View>
+
+      <View style={styles.ingredientMetaRow}>
+        <TextInput
+          testID={`ingredient-input-amount-${globalIdx}`}
+          editable={!disabled}
+          value={row.amount}
+          onChangeText={onChangeAmount}
+          keyboardType="default"
+          placeholder="כמות (למשל 1/2)"
+          placeholderTextColor={colors.ink4}
+          style={[
+            styles.input,
+            inputSurface,
+            styles.ingAmountInput,
+            amountErr && styles.inputInvalid,
+            !amountErr && amountWarn && styles.inputWarning,
+          ]}
+        />
+
+        <View style={styles.ingUnitWrap}>
+          <TextInput
+            testID={`ingredient-input-unit-${globalIdx}`}
+            editable={!disabled}
+            value={row.unit}
+            onChangeText={onChangeUnit}
+            placeholder="יחידה (כוס, גרם...)"
+            placeholderTextColor={colors.ink4}
+            style={[
+              styles.input,
+              inputSurface,
+              styles.ingUnitInput,
+              unitWarn && styles.inputWarning,
+            ]}
+          />
+          <PressableScale
+            variant="icon"
+            disabled={disabled}
+            accessibilityLabel="בחר יחידת מידה"
+            onPress={onOpenUnitPicker}
+            style={styles.unitQuickBtn}
+          >
+            <Ionicons name="chevron-down" size={16} color={colors.ink3} />
+          </PressableScale>
+        </View>
+      </View>
+
+      {amountErr ? <Text style={styles.fieldError}>{amountErr}</Text> : null}
+      {itemErr ? <Text style={styles.fieldError}>{itemErr}</Text> : null}
+    </View>
+  );
+}
+
 export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function RecipeForm(
   {
     initialRecipe,
@@ -510,6 +663,8 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
   },
   ref,
 ) {
+  const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const [state, setState] = useState<FormStateSnapshot>(() => buildStateFromRecipe(initialRecipe));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [problems, setProblems] = useState<FormProblem[]>([]);
@@ -539,12 +694,23 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
   const baselineRef = useRef<string>(serializeComparable(state));
   const acknowledgedBlankRowsRef = useRef<Set<string>>(new Set());
   const scrollRef = useRef<ScrollView | null>(null);
+  const formBodyYRef = useRef(0);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sectionYRef = useRef<Record<'details' | 'ingredients' | 'instructions', number>>({
     details: 0,
     ingredients: 420,
     instructions: 840,
   });
   const jumpIdxRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Resolve existing Storage image & media preview URLs when seeded with a saved recipe
   const resolveExistingPreviews = useCallback(async (seedState: FormStateSnapshot) => {
@@ -986,8 +1152,21 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     return { valid, data: valid ? candidate : null, errors, problems: list };
   }, [state, directPublish]);
 
+  const scrollToSection = useCallback((section: 'details' | 'ingredients' | 'instructions') => {
+    const targetY = formBodyYRef.current + (sectionYRef.current[section] ?? 0);
+    scrollRef.current?.scrollTo({ y: Math.max(0, targetY - 12), animated: true });
+  }, []);
+
+  const scheduleScroll = useCallback((fn: () => void, delayMs: number) => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      fn();
+    }, delayMs);
+  }, []);
+
   const handleSubmitPress = useCallback(() => {
-    if (disabled || submitting || isPreview) return;
+    if (disabled || submitting) return;
 
     const result = validateAndCollect();
     setFieldErrors(result.errors);
@@ -995,7 +1174,13 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
 
     if (!result.valid || !result.data) {
       jumpIdxRef.current = 0;
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      if (isPreview) {
+        setIsPreview(false);
+        onPreviewChange?.(false);
+        scheduleScroll(() => scrollRef.current?.scrollTo({ y: 0, animated: true }), 80);
+      } else {
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+      }
       return;
     }
 
@@ -1010,15 +1195,23 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
 
     setBlankWarningKeys(new Set());
     void onSubmit(result.data);
-  }, [disabled, submitting, isPreview, validateAndCollect, state, onSubmit]);
+  }, [
+    disabled,
+    submitting,
+    validateAndCollect,
+    isPreview,
+    onPreviewChange,
+    scheduleScroll,
+    state,
+    onSubmit,
+  ]);
 
   const handleJumpToNextProblem = useCallback(() => {
     if (problems.length === 0) return;
     const target = problems[jumpIdxRef.current % problems.length];
     jumpIdxRef.current = (jumpIdxRef.current + 1) % problems.length;
-    const y = sectionYRef.current[target.section] ?? 0;
-    scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
-  }, [problems]);
+    scrollToSection(target.section);
+  }, [problems, scrollToSection]);
 
   const doResetEmpty = useCallback(() => {
     const fresh = createEmptyState();
@@ -1397,43 +1590,6 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
 
   return (
     <View style={styles.root}>
-      {/* Sticky Top Toolbar (AI Import + Preview Toggle) */}
-      {showAiImport || showPreviewToggle ? (
-        <View style={styles.topToolbar}>
-          {showAiImport ? (
-            <Button
-              testID="ai-import-open-btn"
-              label="ייבא מתכון"
-              variant="outline"
-              size="sm"
-              disabled={disabled || submitting || isPreview}
-              onPress={onOpenAiImport}
-              icon={<Ionicons name="sparkles-outline" size={16} color={colors.primaryDark} />}
-              style={styles.toolbarBtn}
-            />
-          ) : null}
-
-          {showPreviewToggle ? (
-            <Button
-              testID="recipe-form-preview-btn"
-              label={isPreview ? 'חזור לעריכה' : 'תצוגה מקדימה'}
-              variant="secondary"
-              size="sm"
-              disabled={disabled || submitting}
-              onPress={togglePreview}
-              icon={
-                <Ionicons
-                  name={isPreview ? 'create-outline' : 'eye-outline'}
-                  size={16}
-                  color={colors.ink}
-                />
-              }
-              style={styles.toolbarBtn}
-            />
-          ) : null}
-        </View>
-      ) : null}
-
       <ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
@@ -1441,6 +1597,28 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.scrollContent}
       >
+        {/* Scrollable AI Import Banner (keeps persistent chrome down to one bottom bar) */}
+        {showAiImport && !isPreview ? (
+          <PressableScale
+            variant="card"
+            testID="ai-import-open-btn"
+            disabled={disabled || submitting}
+            onPress={onOpenAiImport}
+            accessibilityRole="button"
+            accessibilityLabel="ייבא מתכון עם AI"
+            style={[styles.aiImportBanner, (disabled || submitting) && styles.controlDisabled]}
+          >
+            <View style={styles.aiImportIconBadge}>
+              <Ionicons name="sparkles-outline" size={18} color={colors.primaryDark} />
+            </View>
+            <View style={styles.aiImportTextCol}>
+              <Text style={styles.aiImportTitle}>ייבא מתכון עם AI</Text>
+              <Text style={styles.aiImportSubtitle}>מתמונה, קישור או סרטון YouTube</Text>
+            </View>
+            <Ionicons name="chevron-back" size={18} color={colors.ink3} />
+          </PressableScale>
+        ) : null}
+
         {/* Post-Import Review Banner */}
         {isImported && !isPreview ? (
           <View testID="recipe-form-import-alert" style={styles.importAlert}>
@@ -1611,7 +1789,12 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
           </Card>
         ) : (
           /* EDIT / AUTHORING FORM */
-          <View style={styles.formBody}>
+          <View
+            style={styles.formBody}
+            onLayout={(e) => {
+              formBodyYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
             {/* Grouped Problems Summary Banner */}
             {problems.length > 0 ? (
               <View testID="recipe-form-problems" style={styles.problemsBanner}>
@@ -1652,117 +1835,119 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
             ) : null}
 
             {/* 01 — פרטי המתכון */}
-            <Card style={styles.sectionCardCompact}>
-              <View
-                style={styles.compactSectionHeader}
-                onLayout={(e) => {
-                  sectionYRef.current.details = e.nativeEvent.layout.y;
-                }}
-              >
-                <Text style={styles.sectionNumber}>01 — פרטי המתכון</Text>
-                <Text style={styles.compactLegendText}>
-                  <Text style={styles.reqStar}>*</Text> שדות חובה
-                </Text>
-              </View>
-
-              {/* Name */}
-              <View style={styles.fieldGroupCompact}>
-                <Text style={styles.label}>
-                  שם המנה <Text style={styles.reqStar}>*</Text>
-                </Text>
-                <TextInput
-                  testID="recipe-form-name"
-                  editable={!disabled && !submitting}
-                  value={state.name}
-                  onChangeText={(text) => {
-                    setState((p) => ({ ...p, name: text }));
-                    clearErrorKey('name');
-                  }}
-                  placeholder="שם המתכון..."
-                  placeholderTextColor={colors.ink4}
-                  returnKeyType="done"
-                  style={[styles.inputCompact, fieldErrors.name && styles.inputInvalid]}
+            <View
+              onLayout={(e) => {
+                sectionYRef.current.details = e.nativeEvent.layout.y;
+              }}
+            >
+              <Card style={styles.sectionCard}>
+                <FormSectionHeader
+                  number="01"
+                  title="פרטי המתכון"
+                  endAction={
+                    <Text style={styles.compactLegendText}>
+                      <Text style={styles.reqStar}>*</Text> שדות חובה
+                    </Text>
+                  }
                 />
-                {fieldErrors.name ? (
-                  <Text style={styles.fieldError}>{fieldErrors.name}</Text>
-                ) : null}
-              </View>
 
-              {/* Prep Time, Wait Time & Servings (compact 3-col row right below name, always above keyboard) */}
-              <View style={styles.threeColRow}>
-                <View style={[styles.fieldGroupCompact, styles.colThird]}>
-                  <Text style={styles.label} numberOfLines={1}>
-                    זמן הכנה <Text style={styles.reqStar}>*</Text>
+                {/* Name */}
+                <View style={styles.fieldGroupCompact}>
+                  <Text style={styles.label}>
+                    שם המנה <Text style={styles.reqStar}>*</Text>
                   </Text>
                   <TextInput
-                    testID="recipe-form-preptime"
+                    testID="recipe-form-name"
                     editable={!disabled && !submitting}
-                    value={state.prepTime}
+                    value={state.name}
                     onChangeText={(text) => {
-                      setState((p) => ({ ...p, prepTime: text.replace(/[^0-9]/g, '') }));
-                      clearErrorKey('prepTime');
+                      setState((p) => ({ ...p, name: text }));
+                      clearErrorKey('name');
                     }}
-                    keyboardType="number-pad"
-                    returnKeyType="done"
-                    placeholder="דקות"
+                    placeholder="שם המתכון..."
                     placeholderTextColor={colors.ink4}
-                    style={[styles.inputCompact, fieldErrors.prepTime && styles.inputInvalid]}
+                    returnKeyType="done"
+                    style={[styles.inputCompact, fieldErrors.name && styles.inputInvalid]}
                   />
-                  {fieldErrors.prepTime ? (
-                    <Text style={styles.fieldError}>{fieldErrors.prepTime}</Text>
+                  {fieldErrors.name ? (
+                    <Text style={styles.fieldError}>{fieldErrors.name}</Text>
                   ) : null}
                 </View>
 
-                <View style={[styles.fieldGroupCompact, styles.colThird]}>
-                  <Text style={styles.label} numberOfLines={1}>
-                    המתנה (דק׳)
-                  </Text>
-                  <TextInput
-                    testID="recipe-form-waittime"
-                    editable={!disabled && !submitting}
-                    value={state.waitTime}
-                    onChangeText={(text) => {
-                      setState((p) => ({ ...p, waitTime: text.replace(/[^0-9]/g, '') }));
-                      clearErrorKey('waitTime');
-                    }}
-                    keyboardType="number-pad"
-                    returnKeyType="done"
-                    placeholder="0"
-                    placeholderTextColor={colors.ink4}
-                    style={[styles.inputCompact, fieldErrors.waitTime && styles.inputInvalid]}
-                  />
-                  {fieldErrors.waitTime ? (
-                    <Text style={styles.fieldError}>{fieldErrors.waitTime}</Text>
-                  ) : null}
+                {/* Prep Time, Wait Time & Servings (compact 3-col row right below name, always above keyboard) */}
+                <View style={styles.threeColRow}>
+                  <View style={[styles.fieldGroupCompact, styles.colThird]}>
+                    <Text style={styles.label} numberOfLines={1}>
+                      זמן הכנה <Text style={styles.reqStar}>*</Text>
+                    </Text>
+                    <TextInput
+                      testID="recipe-form-preptime"
+                      editable={!disabled && !submitting}
+                      value={state.prepTime}
+                      onChangeText={(text) => {
+                        setState((p) => ({ ...p, prepTime: text.replace(/[^0-9]/g, '') }));
+                        clearErrorKey('prepTime');
+                      }}
+                      keyboardType="number-pad"
+                      returnKeyType="done"
+                      placeholder="דקות"
+                      placeholderTextColor={colors.ink4}
+                      style={[styles.inputCompact, fieldErrors.prepTime && styles.inputInvalid]}
+                    />
+                    {fieldErrors.prepTime ? (
+                      <Text style={styles.fieldError}>{fieldErrors.prepTime}</Text>
+                    ) : null}
+                  </View>
+
+                  <View style={[styles.fieldGroupCompact, styles.colThird]}>
+                    <Text style={styles.label} numberOfLines={1}>
+                      המתנה (דק׳)
+                    </Text>
+                    <TextInput
+                      testID="recipe-form-waittime"
+                      editable={!disabled && !submitting}
+                      value={state.waitTime}
+                      onChangeText={(text) => {
+                        setState((p) => ({ ...p, waitTime: text.replace(/[^0-9]/g, '') }));
+                        clearErrorKey('waitTime');
+                      }}
+                      keyboardType="number-pad"
+                      returnKeyType="done"
+                      placeholder="0"
+                      placeholderTextColor={colors.ink4}
+                      style={[styles.inputCompact, fieldErrors.waitTime && styles.inputInvalid]}
+                    />
+                    {fieldErrors.waitTime ? (
+                      <Text style={styles.fieldError}>{fieldErrors.waitTime}</Text>
+                    ) : null}
+                  </View>
+
+                  <View style={[styles.fieldGroupCompact, styles.colThird]}>
+                    <Text style={styles.label} numberOfLines={1}>
+                      מנות <Text style={styles.reqStar}>*</Text>
+                    </Text>
+                    <TextInput
+                      testID="recipe-form-servings"
+                      editable={!disabled && !submitting}
+                      value={state.servings}
+                      onChangeText={(text) => {
+                        setState((p) => ({ ...p, servings: text.replace(/[^0-9]/g, '') }));
+                        clearErrorKey('servings');
+                      }}
+                      keyboardType="number-pad"
+                      returnKeyType="done"
+                      placeholder="4"
+                      placeholderTextColor={colors.ink4}
+                      style={[styles.inputCompact, fieldErrors.servings && styles.inputInvalid]}
+                    />
+                    {fieldErrors.servings ? (
+                      <Text style={styles.fieldError}>{fieldErrors.servings}</Text>
+                    ) : null}
+                  </View>
                 </View>
 
-                <View style={[styles.fieldGroupCompact, styles.colThird]}>
-                  <Text style={styles.label} numberOfLines={1}>
-                    מנות <Text style={styles.reqStar}>*</Text>
-                  </Text>
-                  <TextInput
-                    testID="recipe-form-servings"
-                    editable={!disabled && !submitting}
-                    value={state.servings}
-                    onChangeText={(text) => {
-                      setState((p) => ({ ...p, servings: text.replace(/[^0-9]/g, '') }));
-                      clearErrorKey('servings');
-                    }}
-                    keyboardType="number-pad"
-                    returnKeyType="done"
-                    placeholder="4"
-                    placeholderTextColor={colors.ink4}
-                    style={[styles.inputCompact, fieldErrors.servings && styles.inputInvalid]}
-                  />
-                  {fieldErrors.servings ? (
-                    <Text style={styles.fieldError}>{fieldErrors.servings}</Text>
-                  ) : null}
-                </View>
-              </View>
-
-              {/* Category & Difficulty (side-by-side compact row so ingredients & step 1 stay above keyboard) */}
-              <View style={styles.catDiffRow}>
-                <View style={[styles.fieldGroupCompact, styles.catCol]}>
+                {/* Category & Difficulty (stacked full-width rows so labels never clip on 360px screens) */}
+                <View style={styles.fieldGroup}>
                   <Text style={styles.label}>
                     קטגוריה <Text style={styles.reqStar}>*</Text>
                   </Text>
@@ -1770,10 +1955,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                     testID="recipe-form-category"
                     disabled={disabled || submitting}
                     onPress={() => setCategorySheetOpen(true)}
-                    style={[
-                      styles.selectTriggerCompact,
-                      fieldErrors.category && styles.inputInvalid,
-                    ]}
+                    style={[styles.selectTrigger, fieldErrors.category && styles.inputInvalid]}
                   >
                     <Text
                       style={[
@@ -1791,7 +1973,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                   ) : null}
                 </View>
 
-                <View style={[styles.fieldGroupCompact, styles.diffCol]}>
+                <View style={styles.fieldGroup}>
                   <Text style={styles.label}>
                     דרגת קושי <Text style={styles.reqStar}>*</Text>
                   </Text>
@@ -1815,7 +1997,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                             setState((p) => ({ ...p, difficulty: diff }));
                             clearErrorKey('difficulty');
                           }}
-                          style={[styles.diffPillCompact, selected && styles.diffPillSelected]}
+                          style={[styles.diffPill, selected && styles.diffPillSelected]}
                         >
                           <Text
                             style={[styles.diffPillText, selected && styles.diffPillTextSelected]}
@@ -1831,8 +2013,8 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                     <Text style={styles.fieldError}>{fieldErrors.difficulty}</Text>
                   ) : null}
                 </View>
-              </View>
-            </Card>
+              </Card>
+            </View>
 
             {/* 02 — מצרכים */}
             <View
@@ -1840,27 +2022,11 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                 sectionYRef.current.ingredients = e.nativeEvent.layout.y;
               }}
             >
-              <Card style={styles.sectionCardCompact}>
-                <View style={styles.compactSectionHeader}>
-                  <Text style={styles.sectionNumber}>02 — מצרכים</Text>
-                  <View style={styles.sectionHeaderPills}>
-                    {!state.isSectionedIngredients ? (
-                      <PressableScale
-                        testID="add-ingredient-btn"
-                        disabled={disabled || submitting}
-                        onPress={() =>
-                          setState((p) => ({
-                            ...p,
-                            flatIngredients: [...p.flatIngredients, emptyIngredientRow()],
-                          }))
-                        }
-                        style={styles.addInlinePill}
-                      >
-                        <Text style={styles.addInlinePillText} allowFontScaling={false}>
-                          + מרכיב
-                        </Text>
-                      </PressableScale>
-                    ) : null}
+              <Card style={styles.sectionCard}>
+                <FormSectionHeader
+                  number="02"
+                  title="מצרכים"
+                  endAction={
                     <PressableScale
                       testID="recipe-form-sectioned-toggle"
                       disabled={disabled || submitting}
@@ -1887,8 +2053,8 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                         {state.isSectionedIngredients ? 'רשימה פשוטה' : 'קבץ לקטגוריות'}
                       </Text>
                     </PressableScale>
-                  </View>
-                </View>
+                  }
+                />
 
                 {fieldErrors.ingredients ? (
                   <Text style={styles.fieldError}>{fieldErrors.ingredients}</Text>
@@ -1905,113 +2071,71 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                       const globalIdx = ingredientGlobalIdx++;
 
                       return (
-                        <View key={row.id} style={styles.ingredientBlock}>
-                          <View style={styles.ingredientRow}>
-                            <TextInput
-                              testID={`ingredient-input-amount-${globalIdx}`}
-                              editable={!disabled && !submitting}
-                              value={row.amount}
-                              onChangeText={(text) => {
-                                setState((p) => ({
-                                  ...p,
-                                  flatIngredients: p.flatIngredients.map((r, i) =>
-                                    i === idx ? { ...r, amount: text } : r,
-                                  ),
-                                }));
-                                clearErrorKey(`${rowKey}.amount`);
-                                clearBlankWarningKey(`${rowKey}.amount`);
-                              }}
-                              placeholder="כמות"
-                              placeholderTextColor={colors.ink4}
-                              style={[
-                                styles.input,
-                                styles.ingAmountInput,
-                                amountErr && styles.inputInvalid,
-                                !amountErr && amountWarn && styles.inputWarning,
-                              ]}
-                            />
-
-                            <View style={styles.ingUnitWrap}>
-                              <TextInput
-                                testID={`ingredient-input-unit-${globalIdx}`}
-                                editable={!disabled && !submitting}
-                                value={row.unit}
-                                onChangeText={(text) => {
-                                  setState((p) => ({
-                                    ...p,
-                                    flatIngredients: p.flatIngredients.map((r, i) =>
-                                      i === idx ? { ...r, unit: text } : r,
-                                    ),
-                                  }));
-                                  clearBlankWarningKey(`${rowKey}.unit`);
-                                }}
-                                placeholder="יחידה"
-                                placeholderTextColor={colors.ink4}
-                                style={[
-                                  styles.input,
-                                  styles.ingUnitInput,
-                                  unitWarn && styles.inputWarning,
-                                ]}
-                              />
-                              <PressableScale
-                                variant="icon"
-                                disabled={disabled || submitting}
-                                accessibilityLabel="בחר יחידת מידה"
-                                onPress={() =>
-                                  setUnitPickerTarget({ sectionIndex: null, rowIndex: idx })
-                                }
-                                style={styles.unitQuickBtn}
-                              >
-                                <Ionicons name="chevron-down" size={14} color={colors.ink3} />
-                              </PressableScale>
-                            </View>
-
-                            <TextInput
-                              testID={`ingredient-input-item-${globalIdx}`}
-                              editable={!disabled && !submitting}
-                              value={row.item}
-                              onChangeText={(text) => {
-                                setState((p) => ({
-                                  ...p,
-                                  flatIngredients: p.flatIngredients.map((r, i) =>
-                                    i === idx ? { ...r, item: text } : r,
-                                  ),
-                                }));
-                                clearErrorKey(`${rowKey}.item`);
-                                clearErrorKey('ingredients');
-                              }}
-                              placeholder="פריט"
-                              placeholderTextColor={colors.ink4}
-                              style={[
-                                styles.input,
-                                styles.ingItemInput,
-                                itemErr && styles.inputInvalid,
-                              ]}
-                            />
-
-                            {state.flatIngredients.length > 1 ? (
-                              <PressableScale
-                                variant="icon"
-                                disabled={disabled || submitting}
-                                accessibilityLabel="הסר מצרך"
-                                onPress={() =>
-                                  setState((p) => ({
-                                    ...p,
-                                    flatIngredients: p.flatIngredients.filter((_, i) => i !== idx),
-                                  }))
-                                }
-                                style={styles.removeRowBtn}
-                              >
-                                <Ionicons name="remove" size={18} color={colors.secondary} />
-                              </PressableScale>
-                            ) : null}
-                          </View>
-
-                          {amountErr ? <Text style={styles.fieldError}>{amountErr}</Text> : null}
-                          {itemErr ? <Text style={styles.fieldError}>{itemErr}</Text> : null}
-                        </View>
+                        <IngredientRowEditor
+                          key={row.id}
+                          row={row}
+                          globalIdx={globalIdx}
+                          canRemove={state.flatIngredients.length > 1}
+                          disabled={disabled || submitting}
+                          amountErr={amountErr}
+                          itemErr={itemErr}
+                          amountWarn={amountWarn}
+                          unitWarn={unitWarn}
+                          onChangeItem={(text) => {
+                            setState((p) => ({
+                              ...p,
+                              flatIngredients: p.flatIngredients.map((r, i) =>
+                                i === idx ? { ...r, item: text } : r,
+                              ),
+                            }));
+                            clearErrorKey(`${rowKey}.item`);
+                            clearErrorKey('ingredients');
+                          }}
+                          onChangeAmount={(text) => {
+                            setState((p) => ({
+                              ...p,
+                              flatIngredients: p.flatIngredients.map((r, i) =>
+                                i === idx ? { ...r, amount: text } : r,
+                              ),
+                            }));
+                            clearErrorKey(`${rowKey}.amount`);
+                            clearBlankWarningKey(`${rowKey}.amount`);
+                          }}
+                          onChangeUnit={(text) => {
+                            setState((p) => ({
+                              ...p,
+                              flatIngredients: p.flatIngredients.map((r, i) =>
+                                i === idx ? { ...r, unit: text } : r,
+                              ),
+                            }));
+                            clearBlankWarningKey(`${rowKey}.unit`);
+                          }}
+                          onOpenUnitPicker={() =>
+                            setUnitPickerTarget({ sectionIndex: null, rowIndex: idx })
+                          }
+                          onRemove={() =>
+                            setState((p) => ({
+                              ...p,
+                              flatIngredients: p.flatIngredients.filter((_, i) => i !== idx),
+                            }))
+                          }
+                        />
                       );
                     })}
+
+                    <Button
+                      testID="add-ingredient-btn"
+                      label="+ הוסף מרכיב"
+                      variant="secondary"
+                      size="sm"
+                      disabled={disabled || submitting}
+                      onPress={() =>
+                        setState((p) => ({
+                          ...p,
+                          flatIngredients: [...p.flatIngredients, emptyIngredientRow()],
+                        }))
+                      }
+                    />
                   </View>
                 ) : (
                   <View style={styles.sectionsList}>
@@ -2080,138 +2204,85 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                           const globalIdx = ingredientGlobalIdx++;
 
                           return (
-                            <View key={row.id} style={styles.ingredientBlock}>
-                              <View style={styles.ingredientRow}>
-                                <TextInput
-                                  testID={`ingredient-input-amount-${globalIdx}`}
-                                  editable={!disabled && !submitting}
-                                  value={row.amount}
-                                  onChangeText={(text) => {
-                                    setState((p) => ({
-                                      ...p,
-                                      ingredientSections: p.ingredientSections.map((s, si) =>
-                                        si === sIdx
-                                          ? {
-                                              ...s,
-                                              items: s.items.map((r, ri) =>
-                                                ri === rIdx ? { ...r, amount: text } : r,
-                                              ),
-                                            }
-                                          : s,
-                                      ),
-                                    }));
-                                    clearErrorKey(`${rowKey}.amount`);
-                                    clearBlankWarningKey(`${rowKey}.amount`);
-                                  }}
-                                  placeholder="כמות"
-                                  placeholderTextColor={colors.ink4}
-                                  style={[
-                                    styles.input,
-                                    styles.ingAmountInput,
-                                    amountErr && styles.inputInvalid,
-                                    !amountErr && amountWarn && styles.inputWarning,
-                                  ]}
-                                />
-                                <View style={styles.ingUnitWrap}>
-                                  <TextInput
-                                    testID={`ingredient-input-unit-${globalIdx}`}
-                                    editable={!disabled && !submitting}
-                                    value={row.unit}
-                                    onChangeText={(text) => {
-                                      setState((p) => ({
-                                        ...p,
-                                        ingredientSections: p.ingredientSections.map((s, si) =>
-                                          si === sIdx
-                                            ? {
-                                                ...s,
-                                                items: s.items.map((r, ri) =>
-                                                  ri === rIdx ? { ...r, unit: text } : r,
-                                                ),
-                                              }
-                                            : s,
-                                        ),
-                                      }));
-                                      clearBlankWarningKey(`${rowKey}.unit`);
-                                    }}
-                                    placeholder="יחידה"
-                                    placeholderTextColor={colors.ink4}
-                                    style={[
-                                      styles.input,
-                                      styles.ingUnitInput,
-                                      unitWarn && styles.inputWarning,
-                                    ]}
-                                  />
-                                  <PressableScale
-                                    variant="icon"
-                                    disabled={disabled || submitting}
-                                    accessibilityLabel="בחר יחידת מידה"
-                                    onPress={() =>
-                                      setUnitPickerTarget({ sectionIndex: sIdx, rowIndex: rIdx })
-                                    }
-                                    style={styles.unitQuickBtn}
-                                  >
-                                    <Ionicons name="chevron-down" size={14} color={colors.ink3} />
-                                  </PressableScale>
-                                </View>
-                                <TextInput
-                                  testID={`ingredient-input-item-${globalIdx}`}
-                                  editable={!disabled && !submitting}
-                                  value={row.item}
-                                  onChangeText={(text) => {
-                                    setState((p) => ({
-                                      ...p,
-                                      ingredientSections: p.ingredientSections.map((s, si) =>
-                                        si === sIdx
-                                          ? {
-                                              ...s,
-                                              items: s.items.map((r, ri) =>
-                                                ri === rIdx ? { ...r, item: text } : r,
-                                              ),
-                                            }
-                                          : s,
-                                      ),
-                                    }));
-                                    clearErrorKey(`${rowKey}.item`);
-                                    clearErrorKey(`sec-${sIdx}.items`);
-                                    clearErrorKey('ingredients');
-                                  }}
-                                  placeholder="פריט"
-                                  placeholderTextColor={colors.ink4}
-                                  style={[
-                                    styles.input,
-                                    styles.ingItemInput,
-                                    itemErr && styles.inputInvalid,
-                                  ]}
-                                />
-                                {sec.items.length > 1 ? (
-                                  <PressableScale
-                                    variant="icon"
-                                    disabled={disabled || submitting}
-                                    accessibilityLabel="הסר מצרך"
-                                    onPress={() =>
-                                      setState((p) => ({
-                                        ...p,
-                                        ingredientSections: p.ingredientSections.map((s, si) =>
-                                          si === sIdx
-                                            ? {
-                                                ...s,
-                                                items: s.items.filter((_, ri) => ri !== rIdx),
-                                              }
-                                            : s,
-                                        ),
-                                      }))
-                                    }
-                                    style={styles.removeRowBtn}
-                                  >
-                                    <Ionicons name="remove" size={18} color={colors.secondary} />
-                                  </PressableScale>
-                                ) : null}
-                              </View>
-                              {amountErr ? (
-                                <Text style={styles.fieldError}>{amountErr}</Text>
-                              ) : null}
-                              {itemErr ? <Text style={styles.fieldError}>{itemErr}</Text> : null}
-                            </View>
+                            <IngredientRowEditor
+                              key={row.id}
+                              row={row}
+                              globalIdx={globalIdx}
+                              inSection
+                              canRemove={sec.items.length > 1}
+                              disabled={disabled || submitting}
+                              amountErr={amountErr}
+                              itemErr={itemErr}
+                              amountWarn={amountWarn}
+                              unitWarn={unitWarn}
+                              onChangeItem={(text) => {
+                                setState((p) => ({
+                                  ...p,
+                                  ingredientSections: p.ingredientSections.map((s, si) =>
+                                    si === sIdx
+                                      ? {
+                                          ...s,
+                                          items: s.items.map((r, ri) =>
+                                            ri === rIdx ? { ...r, item: text } : r,
+                                          ),
+                                        }
+                                      : s,
+                                  ),
+                                }));
+                                clearErrorKey(`${rowKey}.item`);
+                                clearErrorKey(`sec-${sIdx}.items`);
+                                clearErrorKey('ingredients');
+                              }}
+                              onChangeAmount={(text) => {
+                                setState((p) => ({
+                                  ...p,
+                                  ingredientSections: p.ingredientSections.map((s, si) =>
+                                    si === sIdx
+                                      ? {
+                                          ...s,
+                                          items: s.items.map((r, ri) =>
+                                            ri === rIdx ? { ...r, amount: text } : r,
+                                          ),
+                                        }
+                                      : s,
+                                  ),
+                                }));
+                                clearErrorKey(`${rowKey}.amount`);
+                                clearBlankWarningKey(`${rowKey}.amount`);
+                              }}
+                              onChangeUnit={(text) => {
+                                setState((p) => ({
+                                  ...p,
+                                  ingredientSections: p.ingredientSections.map((s, si) =>
+                                    si === sIdx
+                                      ? {
+                                          ...s,
+                                          items: s.items.map((r, ri) =>
+                                            ri === rIdx ? { ...r, unit: text } : r,
+                                          ),
+                                        }
+                                      : s,
+                                  ),
+                                }));
+                                clearBlankWarningKey(`${rowKey}.unit`);
+                              }}
+                              onOpenUnitPicker={() =>
+                                setUnitPickerTarget({ sectionIndex: sIdx, rowIndex: rIdx })
+                              }
+                              onRemove={() =>
+                                setState((p) => ({
+                                  ...p,
+                                  ingredientSections: p.ingredientSections.map((s, si) =>
+                                    si === sIdx
+                                      ? {
+                                          ...s,
+                                          items: s.items.filter((_, ri) => ri !== rIdx),
+                                        }
+                                      : s,
+                                  ),
+                                }))
+                              }
+                            />
                           );
                         })}
 
@@ -2259,34 +2330,37 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                 sectionYRef.current.instructions = e.nativeEvent.layout.y;
               }}
             >
-              <Card style={styles.sectionCardCompact}>
-                <View style={styles.compactSectionHeader}>
-                  <Text style={styles.sectionNumber}>03 — הוראות הכנה</Text>
-                  <PressableScale
-                    testID="recipe-form-staged-toggle"
-                    disabled={disabled || submitting}
-                    onPress={toggleStagedInstructions}
-                    style={[
-                      styles.modeTogglePill,
-                      state.isStagedInstructions && styles.modeToggleBtnActive,
-                    ]}
-                  >
-                    <Ionicons
-                      name={state.isStagedInstructions ? 'layers' : 'list-outline'}
-                      size={14}
-                      color={state.isStagedInstructions ? colors.buttonColor : colors.primaryDark}
-                    />
-                    <Text
+              <Card style={styles.sectionCard}>
+                <FormSectionHeader
+                  number="03"
+                  title="הוראות הכנה"
+                  endAction={
+                    <PressableScale
+                      testID="recipe-form-staged-toggle"
+                      disabled={disabled || submitting}
+                      onPress={toggleStagedInstructions}
                       style={[
-                        styles.modeTogglePillText,
-                        state.isStagedInstructions && styles.modeToggleTextActive,
+                        styles.modeTogglePill,
+                        state.isStagedInstructions && styles.modeToggleBtnActive,
                       ]}
-                      allowFontScaling={false}
                     >
-                      {state.isStagedInstructions ? 'רשימה פשוטה' : 'חלק לשלבים'}
-                    </Text>
-                  </PressableScale>
-                </View>
+                      <Ionicons
+                        name={state.isStagedInstructions ? 'layers' : 'list-outline'}
+                        size={14}
+                        color={state.isStagedInstructions ? colors.buttonColor : colors.primaryDark}
+                      />
+                      <Text
+                        style={[
+                          styles.modeTogglePillText,
+                          state.isStagedInstructions && styles.modeToggleTextActive,
+                        ]}
+                        allowFontScaling={false}
+                      >
+                        {state.isStagedInstructions ? 'רשימה פשוטה' : 'חלק לשלבים'}
+                      </Text>
+                    </PressableScale>
+                  }
+                />
 
                 {fieldErrors.instructions ? (
                   <Text style={styles.fieldError}>{fieldErrors.instructions}</Text>
@@ -2510,9 +2584,9 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
               </Card>
             </View>
 
-            {/* Optional Metadata Details (placed after core required sections) */}
+            {/* 04 — פרטים נוספים */}
             <Card style={styles.sectionCard}>
-              <Text style={styles.sectionNumber}>פרטים נוספים (אופציונלי)</Text>
+              <FormSectionHeader number="04" title="פרטים נוספים" optional />
 
               <View style={styles.twoColRow}>
                 <View style={[styles.fieldGroup, styles.colHalf]}>
@@ -2572,13 +2646,14 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
               </View>
             </Card>
 
-            {/* 04 — תמונות ומדיה */}
+            {/* 05 — תמונות ומדיה */}
             <Card style={styles.sectionCard}>
-              <Text style={styles.sectionNumber}>04 — תמונות ומדיה</Text>
-              <Text style={styles.sectionTitle}>התמונה הסופית.</Text>
-              <Text style={styles.sectionSub}>
-                עד {MAX_PHOTOS} תמונות (JPG, PNG, WebP · עד 5MB לתמונה). ניתן לבחור תמונה ראשית.
-              </Text>
+              <FormSectionHeader
+                number="05"
+                title="תמונות ומדיה"
+                optional
+                subtitle={`עד ${MAX_PHOTOS} תמונות (JPG, PNG, WebP · עד 5MB לתמונה). ניתן לבחור תמונה ראשית.`}
+              />
 
               {assetError ? <Text style={styles.fieldError}>{assetError}</Text> : null}
 
@@ -2760,13 +2835,14 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
               />
             </Card>
 
-            {/* 05 — הערות משפחה */}
+            {/* 06 — הערות משפחה */}
             <Card style={styles.sectionCard}>
-              <Text style={styles.sectionNumber}>05 — הערות משפחה</Text>
-              <Text style={styles.sectionTitle}>טיפים ווריאציות.</Text>
-              <Text style={styles.sectionSub}>
-                דברים שהייתם אומרים למישהו שמבשל את זה בפעם הראשונה (אופציונלי).
-              </Text>
+              <FormSectionHeader
+                number="06"
+                title="הערות משפחה"
+                optional
+                subtitle="טיפים ווריאציות למי שמבשל את זה בפעם הראשונה."
+              />
 
               {state.comments.map((cmt, idx) => (
                 <View key={cmt.id} style={styles.stepRow}>
@@ -2815,11 +2891,14 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
               />
             </Card>
 
-            {/* 06 — קרדיט */}
+            {/* 07 — קרדיט */}
             <Card style={styles.sectionCard}>
-              <Text style={styles.sectionNumber}>06 — קרדיט</Text>
-              <Text style={styles.sectionTitle}>של מי המתכון הזה?</Text>
-              <Text style={styles.sectionSub}>קרדיט לטבח המקורי — שם, קישור, או שניהם.</Text>
+              <FormSectionHeader
+                number="07"
+                title="קרדיט"
+                optional
+                subtitle="קרדיט לטבח המקורי — שם, קישור, או שניהם."
+              />
 
               <TextInput
                 testID="recipe-form-attribution"
@@ -2832,13 +2911,14 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
               />
             </Card>
 
-            {/* 07 — מתכונים קשורים */}
+            {/* 08 — מתכונים קשורים */}
             <Card style={styles.sectionCard}>
-              <Text style={styles.sectionNumber}>07 — מתכונים קשורים</Text>
-              <Text style={styles.sectionTitle}>מתכונים משלימים.</Text>
-              <Text style={styles.sectionSub}>
-                קשרו עד {MAX_RELATED_RECIPES} מתכונים מפורסמים שמשתלבים יחד (אופציונלי).
-              </Text>
+              <FormSectionHeader
+                number="08"
+                title="מתכונים קשורים"
+                optional
+                subtitle={`קשרו עד ${MAX_RELATED_RECIPES} מתכונים מפורסמים שמשתלבים יחד.`}
+              />
 
               {state.relatedRecipes.length > 0 ? (
                 <View style={styles.relatedChipsWrap}>
@@ -2882,25 +2962,56 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
         )}
       </ScrollView>
 
-      {/* Sticky Bottom Actions Bar (always accessible without scrolling past optional sections) */}
+      {/* Unified Sticky Bottom Actions Bar (Reset icon, optional Preview toggle, Submit CTA) */}
       {!hideActions ? (
-        <View style={styles.bottomActionsSticky}>
-          <Button
+        <View
+          style={[
+            styles.bottomActionsSticky,
+            { paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom, 8) },
+          ]}
+        >
+          <PressableScale
+            variant="icon"
             testID="recipe-form-clear-btn"
-            label={clearLabel}
-            variant="secondary"
-            size="sm"
+            accessibilityRole="button"
+            accessibilityLabel={clearLabel}
             disabled={disabled || submitting || isPreview}
             onPress={requestClear}
-            style={styles.clearActionBtn}
-          />
+            style={[
+              styles.footerIconBtn,
+              (disabled || submitting || isPreview) && styles.controlDisabled,
+            ]}
+          >
+            <Ionicons name="refresh-outline" size={20} color={colors.ink2} />
+          </PressableScale>
+
+          {showPreviewToggle ? (
+            <Button
+              testID="recipe-form-preview-btn"
+              label={isPreview ? 'עריכה' : 'תצוגה'}
+              accessibilityLabel={isPreview ? 'חזור לעריכה' : 'תצוגה מקדימה'}
+              variant={isPreview ? 'outline' : 'secondary'}
+              size="sm"
+              disabled={disabled || submitting}
+              onPress={togglePreview}
+              icon={
+                <Ionicons
+                  name={isPreview ? 'create-outline' : 'eye-outline'}
+                  size={16}
+                  color={isPreview ? colors.primaryDark : colors.ink}
+                />
+              }
+              style={styles.previewActionBtn}
+            />
+          ) : null}
+
           <Button
             testID="recipe-form-submit-btn"
             label={submitLabel}
             variant="primary"
             size="sm"
             loading={submitting}
-            disabled={disabled || isPreview}
+            disabled={disabled || submitting}
             onPress={handleSubmitPress}
             style={styles.submitActionBtn}
           />
@@ -3088,10 +3199,13 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
           });
           setBlankWarningKeys(nextWarn);
           setBlankDialog(null);
-          scrollRef.current?.scrollTo({
-            y: Math.max(0, sectionYRef.current.ingredients - 16),
-            animated: true,
-          });
+          if (isPreview) {
+            setIsPreview(false);
+            onPreviewChange?.(false);
+            scheduleScroll(() => scrollToSection('ingredients'), 100);
+          } else {
+            scrollToSection('ingredients');
+          }
         }}
       />
 
@@ -3117,17 +3231,42 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  topToolbar: {
+  aiImportBanner: {
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: radii.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
     flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surface0,
   },
-  toolbarBtn: {
+  aiImportIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  aiImportTextCol: {
     flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  aiImportTitle: {
+    fontSize: typeScale.step0,
+    fontFamily: fontFamilies.bodyBold,
+    color: colors.primaryDark,
+    textAlign: 'left',
+  },
+  aiImportSubtitle: {
+    fontSize: 12,
+    fontFamily: fontFamilies.body,
+    color: colors.ink3,
+    textAlign: 'left',
   },
   scrollContent: {
     paddingHorizontal: spacing.md,
@@ -3204,17 +3343,60 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   sectionCard: {
-    gap: spacing.md,
+    gap: spacing.sm,
+    padding: spacing.md,
   },
-  sectionCardCompact: {
-    gap: 6,
-    padding: 10,
+  formSectionHeader: {
+    gap: 4,
   },
-  compactSectionHeader: {
+  formSectionTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  formSectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 1,
+  },
+  sectionNumPill: {
+    minWidth: 28,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionNumPillText: {
+    fontSize: 11.5,
+    fontFamily: fontFamilies.bodyBold,
+    color: colors.primaryDark,
+    includeFontPadding: false,
+  },
+  formSectionTitle: {
+    fontSize: typeScale.step1,
+    fontFamily: fontFamilies.heading,
+    color: colors.ink,
+    textAlign: 'left',
+    flexShrink: 1,
+  },
+  optionalPill: {
+    backgroundColor: colors.surface2,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  optionalPillText: {
+    fontSize: 11,
+    fontFamily: fontFamilies.bodyMedium,
+    color: colors.ink3,
+    includeFontPadding: false,
   },
   compactLegendText: {
     fontSize: 11.5,
@@ -3223,20 +3405,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   fieldGroupCompact: {
-    gap: 2,
-  },
-  catDiffRow: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    alignItems: 'flex-start',
-  },
-  catCol: {
-    flex: 0.9,
-    minWidth: 0,
-  },
-  diffCol: {
-    flex: 1.1,
-    minWidth: 0,
+    gap: 4,
   },
   threeColRow: {
     flexDirection: 'row',
@@ -3252,34 +3421,12 @@ const styles = StyleSheet.create({
     borderColor: colors.hairlineStrong,
     borderRadius: radii.md,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
+    paddingVertical: 8,
+    minHeight: 42,
     fontSize: 14,
     fontFamily: fontFamilies.body,
     color: colors.ink,
     textAlign: 'right',
-  },
-  selectTriggerCompact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surface0,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    borderRadius: radii.md,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    gap: 4,
-  },
-  diffPillCompact: {
-    flex: 1,
-    paddingVertical: 5,
-    paddingHorizontal: 4,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    backgroundColor: colors.surface0,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   modeTogglePill: {
     flexDirection: 'row',
@@ -3292,52 +3439,11 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     backgroundColor: colors.surface0,
   },
-  sectionHeaderPills: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  addInlinePill: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    backgroundColor: colors.surface2,
-  },
-  addInlinePillText: {
-    fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.ink,
-    includeFontPadding: false,
-  },
   modeTogglePillText: {
     fontSize: 12,
     fontFamily: fontFamilies.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  sectionHeaderCol: {
-    flex: 1,
-    gap: 2,
-  },
-  sectionNumber: {
-    fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.primaryDark,
-    textAlign: 'left',
-    includeFontPadding: false,
-  },
-  sectionTitle: {
-    fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
   },
   sectionSub: {
     fontSize: typeScale.stepMinus1,
@@ -3373,7 +3479,8 @@ const styles = StyleSheet.create({
     borderColor: colors.hairlineStrong,
     borderRadius: radii.md,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: 8,
+    minHeight: 42,
     fontSize: 14,
     fontFamily: fontFamilies.body,
     color: colors.ink,
@@ -3400,7 +3507,9 @@ const styles = StyleSheet.create({
     borderColor: colors.hairlineStrong,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: 12,
+    paddingVertical: 9,
+    minHeight: 42,
+    gap: spacing.xs,
   },
   selectTriggerText: {
     flex: 1,
@@ -3426,7 +3535,9 @@ const styles = StyleSheet.create({
   },
   diffPill: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 9,
+    paddingHorizontal: spacing.sm,
+    minHeight: 42,
     borderRadius: radii.md,
     backgroundColor: colors.surface0,
     borderWidth: 1,
@@ -3504,42 +3615,67 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface1,
   },
-  ingredientBlock: {
-    gap: 4,
+  ingredientCard: {
+    backgroundColor: colors.surface0,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    padding: spacing.sm,
+    gap: 6,
   },
-  ingredientRow: {
+  ingredientCardInSection: {
+    backgroundColor: colors.surface1,
+  },
+  ingredientTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
+  ingredientMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  ingInputFlat: {
+    backgroundColor: colors.surface1,
+  },
+  ingInputInSection: {
+    backgroundColor: colors.surface0,
+  },
   ingAmountInput: {
-    width: 64,
-    paddingHorizontal: 8,
-    textAlign: 'center',
+    flex: 0.42,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    textAlign: 'right',
   },
   ingUnitWrap: {
-    width: 88,
+    flex: 0.58,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     position: 'relative',
   },
   ingUnitInput: {
     flex: 1,
-    paddingHorizontal: 8,
-    paddingEnd: 24,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingEnd: 32,
   },
   unitQuickBtn: {
     position: 'absolute',
-    end: 4,
-    padding: 4,
+    end: 2,
+    width: 30,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   ingItemInput: {
     flex: 1,
     minWidth: 0,
   },
   removeRowBtn: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: radii.sm,
     backgroundColor: statusColors.rejectedBg,
     alignItems: 'center',
@@ -3728,18 +3864,32 @@ const styles = StyleSheet.create({
   },
   bottomActionsSticky: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    alignItems: 'center',
+    gap: spacing.xs,
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
     backgroundColor: colors.surface1,
     borderTopWidth: 1,
     borderTopColor: colors.hairline,
   },
-  clearActionBtn: {
-    flex: 1,
+  footerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  previewActionBtn: {
+    minHeight: 40,
+    flexShrink: 0,
   },
   submitActionBtn: {
-    flex: 2,
+    flex: 1,
+    minHeight: 40,
   },
   sheetOptionsList: {
     gap: spacing.xs,

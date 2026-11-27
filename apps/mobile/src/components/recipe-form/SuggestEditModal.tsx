@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -13,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
 import { Button, ConfirmDialog, EmptyState, PressableScale, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { captureError } from '@/services/logger';
 import { RecipeEditSuggestionService } from '@/services/recipes/recipe-edit-suggestion-service';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
@@ -32,6 +34,7 @@ export function SuggestEditModal({
   onSubmitted,
 }: SuggestEditModalProps) {
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const { user, profile } = useSession();
   const { showToast } = useToast();
 
@@ -160,6 +163,7 @@ export function SuggestEditModal({
     >
       <KeyboardAvoidingView
         behavior="padding"
+        enabled={Platform.OS === 'ios' || keyboardVisible}
         style={[
           styles.container,
           { paddingTop: Math.max(insets.top, 8), paddingBottom: Math.max(insets.bottom, 8) },

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,6 +28,7 @@ import {
   type RecipeFormCollectedData,
   type RecipeFormHandle,
 } from '@/components/recipe-form';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { captureError } from '@/services/logger';
 import { updateRecipeWithAssets } from '@/services/recipes/recipe-edit-suggestion-service';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
@@ -53,6 +55,7 @@ export function AllRecipesSection({
   onMutated,
 }: AllRecipesSectionProps) {
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const { showToast } = useToast();
 
   const [expanded, setExpanded] = useState(false);
@@ -374,10 +377,8 @@ export function AllRecipesSection({
       >
         <KeyboardAvoidingView
           behavior="padding"
-          style={[
-            styles.modalRoot,
-            { paddingTop: Math.max(insets.top, 8), paddingBottom: Math.max(insets.bottom, 8) },
-          ]}
+          enabled={Platform.OS === 'ios' || keyboardVisible}
+          style={[styles.modalRoot, { paddingTop: Math.max(insets.top, 8) }]}
         >
           <View style={styles.modalHeader}>
             <View style={styles.modalHeaderText}>

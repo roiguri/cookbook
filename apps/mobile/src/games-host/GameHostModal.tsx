@@ -63,6 +63,8 @@ export interface GameHostModalProps {
   loadingText?: string;
   /** Optional game config overrides forwarded to GameWrapper.create(). */
   config?: Record<string, unknown>;
+  /** Optional overlay rendered inside the fullscreen Modal (e.g. inline ConfirmDialog). */
+  overlaySlot?: React.ReactNode;
 }
 
 function orientationToBadge(pref: PreferredOrientation): OrientationBadgeValue {
@@ -108,6 +110,7 @@ export function GameHostModal({
   onViewResult,
   loadingText,
   config,
+  overlaySlot,
 }: GameHostModalProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -451,6 +454,7 @@ export function GameHostModal({
           </View>
         ) : null}
       </View>
+      {overlaySlot}
     </View>
   );
 

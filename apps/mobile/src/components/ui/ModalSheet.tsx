@@ -2,6 +2,7 @@ import React from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { PressableScale } from './PressableScale';
 
 interface ModalSheetProps {
@@ -31,6 +33,7 @@ export function ModalSheet({
   scrollable = true,
 }: ModalSheetProps) {
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
 
   return (
     <Modal
@@ -41,7 +44,11 @@ export function ModalSheet({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        enabled={Platform.OS === 'ios' || keyboardVisible}
+        style={styles.overlay}
+      >
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View
           testID={testID}

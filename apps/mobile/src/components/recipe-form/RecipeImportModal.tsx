@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,13 +13,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
+import * as Clipboard from 'expo-clipboard';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { parseYouTubeUrl } from '@cookbook/core/youtube-url';
 import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { Button, PressableScale } from '@/components/ui';
+import { Button, ConfirmDialog, PressableScale } from '@/components/ui';
 import { GameHostModal } from '@/games-host';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import {
   RecipeImportService,
   type ExtractedRecipeData,
@@ -105,6 +107,7 @@ export function RecipeImportModal({
   onExtracted,
 }: RecipeImportModalProps) {
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const [mode, setMode] = useState<RecipeImportMode>(initialMode);
   const [images, setImages] = useState<ImportImageItem[]>([]);
   const [webUrl, setWebUrl] = useState('');
@@ -114,6 +117,8 @@ export function RecipeImportModal({
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [limitNotice, setLimitNotice] = useState<string | null>(null);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [pickerActive, setPickerActive] = useState(false);
 
   const requestIdRef = useRef(0);
@@ -143,6 +148,8 @@ export function RecipeImportModal({
       setSourceUrl(null);
       setErrorMessage(null);
       setLimitNotice(null);
+      setPasteNotice(null);
+      setConfirmCancelOpen(false);
       setMode(initialMode);
 
       if (initialMode === 'video') {
@@ -166,6 +173,8 @@ export function RecipeImportModal({
     } else if (!visible) {
       setPickerActive(false);
       pickingRef.current = false;
+      setConfirmCancelOpen(false);
+      setPasteNotice(null);
       cancelInFlight();
     }
   }, [visible, initialMode, initialUrl, initialImageUris, cancelInFlight]);
@@ -198,7 +207,28 @@ export function RecipeImportModal({
     setMode(nextMode);
     setErrorMessage(null);
     setLimitNotice(null);
+    setPasteNotice(null);
     setPhase('input');
+  }, []);
+
+  const handlePasteUrl = useCallback(async (target: 'url' | 'video') => {
+    try {
+      const raw = await Clipboard.getStringAsync();
+      const trimmed = (raw || '').trim();
+      if (!trimmed) {
+        setPasteNotice('הלוח ריק — העתיקו קישור ונסו שוב');
+        return;
+      }
+      setPasteNotice(null);
+      setErrorMessage(null);
+      if (target === 'url') {
+        setWebUrl(trimmed);
+      } else {
+        setVideoUrl(trimmed);
+      }
+    } catch {
+      setPasteNotice('לא ניתן לקרוא מהלוח כרגע');
+    }
   }, []);
 
   const pickImagesFromLibrary = useCallback(async () => {
@@ -357,6 +387,7 @@ export function RecipeImportModal({
   const deliverAndClose = useCallback(
     (data: ExtractedRecipeData | null, url: string | null) => {
       cancelInFlight();
+      setConfirmCancelOpen(false);
       setPhase('input');
       if (data && !deliveredRef.current) {
         deliveredRef.current = true;
@@ -370,18 +401,13 @@ export function RecipeImportModal({
   const handleFillerCloseRequest = useCallback(() => {
     // If extraction already finished, closing still applies extracted data (Web parity)
     if (extractedData) {
+      setConfirmCancelOpen(false);
       deliverAndClose(extractedData, sourceUrl);
       return;
     }
 
-    Alert.alert('ביטול עיבוד', 'עיבוד המתכון בתהליך. האם לבטל ולסגור?', [
-      { text: 'המשך', style: 'cancel' },
-      {
-        text: 'בטל עיבוד',
-        style: 'destructive',
-        onPress: () => deliverAndClose(null, null),
-      },
-    ]);
+    // Tapping close opens confirm dialog; pressing Android hardware back while open dismisses it
+    setConfirmCancelOpen((open) => !open);
   }, [extractedData, sourceUrl, deliverAndClose]);
 
   const handleExtract = useCallback(async () => {
@@ -393,6 +419,8 @@ export function RecipeImportModal({
     abortControllerRef.current = controller;
 
     setErrorMessage(null);
+    setPasteNotice(null);
+    setConfirmCancelOpen(false);
     setExtractedData(null);
     setPhase('extracting');
 
@@ -424,11 +452,13 @@ export function RecipeImportModal({
         throw new Error('Could not extract: empty response');
       }
 
+      setConfirmCancelOpen(false);
       setExtractedData(data);
     } catch (err: any) {
       if (err?.name === 'AbortError' || requestIdRef.current !== myRequestId) return;
       const hebrewError = RecipeImportService.mapImportErrorToHebrew(err, mode);
       setErrorMessage(hebrewError);
+      setConfirmCancelOpen(false);
       setPhase('error');
     }
   }, [canExtract, cancelInFlight, mode, images, webUrl, videoUrl]);
@@ -451,7 +481,11 @@ export function RecipeImportModal({
         navigationBarTranslucent
         onRequestClose={() => deliverAndClose(null, null)}
       >
-        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          enabled={Platform.OS === 'ios' || keyboardVisible}
+          style={styles.overlay}
+        >
           <Pressable style={styles.backdrop} onPress={() => deliverAndClose(null, null)} />
           <View
             testID="ai-import-modal"
@@ -695,50 +729,90 @@ export function RecipeImportModal({
                 </View>
               ) : null}
 
-              {/* TAB 2: Web URL */}
-              {mode === 'url' ? (
+              {/* TAB 2 & 3: Web URL / YouTube Video */}
+              {mode === 'url' || mode === 'video' ? (
                 <View style={styles.tabContent}>
-                  <Text style={styles.inputLabel}>הכנס כתובת URL של מתכון:</Text>
-                  <TextInput
-                    testID="ai-url-input"
-                    value={webUrl}
-                    onChangeText={(text) => {
-                      setWebUrl(text);
-                      if (errorMessage) setErrorMessage(null);
-                    }}
-                    placeholder="https://example.com/recipe"
-                    placeholderTextColor={colors.ink4}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="url"
-                    style={styles.urlInput}
-                  />
-                  <Text style={styles.helpText}>הדבק קישור למתכון מאתר בישול כלשהו</Text>
-                </View>
-              ) : null}
+                  <View style={styles.inputLabelRow}>
+                    <Text style={[styles.inputLabel, styles.inputLabelFlex]}>
+                      {mode === 'url' ? 'הכנס כתובת URL של מתכון:' : 'הכנס קישור לסרטון YouTube:'}
+                    </Text>
+                    <PressableScale
+                      testID="ai-paste-url-btn"
+                      onPress={() => void handlePasteUrl(mode)}
+                      accessibilityLabel="הדבק קישור מהלוח"
+                      style={styles.pastePillBtn}
+                    >
+                      <Ionicons name="clipboard-outline" size={14} color={colors.primaryDark} />
+                      <Text style={styles.pastePillText} allowFontScaling={false}>
+                        הדבק מהלוח
+                      </Text>
+                    </PressableScale>
+                  </View>
 
-              {/* TAB 3: YouTube Video */}
-              {mode === 'video' ? (
-                <View style={styles.tabContent}>
-                  <Text style={styles.inputLabel}>הכנס קישור לסרטון YouTube:</Text>
-                  <TextInput
-                    testID="ai-url-input"
-                    value={videoUrl}
-                    onChangeText={(text) => {
-                      setVideoUrl(text);
-                      if (errorMessage) setErrorMessage(null);
-                    }}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    placeholderTextColor={colors.ink4}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="url"
-                    style={[styles.urlInput, videoValidation.showError && styles.urlInputInvalid]}
-                  />
+                  <View
+                    style={[
+                      styles.urlInputWrap,
+                      mode === 'video' && videoValidation.showError && styles.urlInputInvalid,
+                    ]}
+                  >
+                    <TextInput
+                      testID="ai-url-input"
+                      value={mode === 'url' ? webUrl : videoUrl}
+                      onChangeText={(text) => {
+                        if (mode === 'url') {
+                          setWebUrl(text);
+                        } else {
+                          setVideoUrl(text);
+                        }
+                        if (errorMessage) setErrorMessage(null);
+                        if (pasteNotice) setPasteNotice(null);
+                      }}
+                      placeholder={
+                        mode === 'url'
+                          ? 'https://example.com/recipe'
+                          : 'https://www.youtube.com/watch?v=...'
+                      }
+                      placeholderTextColor={colors.ink4}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="url"
+                      style={styles.urlInputField}
+                    />
+                    {(mode === 'url' ? webUrl : videoUrl).length > 0 ? (
+                      <PressableScale
+                        variant="icon"
+                        testID="ai-clear-url-btn"
+                        accessibilityLabel="נקה קישור"
+                        hitSlop={6}
+                        onPress={() => {
+                          if (mode === 'url') {
+                            setWebUrl('');
+                          } else {
+                            setVideoUrl('');
+                          }
+                          if (errorMessage) setErrorMessage(null);
+                          if (pasteNotice) setPasteNotice(null);
+                        }}
+                        style={styles.clearUrlBtn}
+                      >
+                        <Ionicons name="close-circle" size={18} color={colors.ink3} />
+                      </PressableScale>
+                    ) : null}
+                  </View>
+
+                  {pasteNotice ? (
+                    <View testID="ai-paste-notice" style={styles.warnBanner}>
+                      <Text style={styles.warnBannerText}>{pasteNotice}</Text>
+                    </View>
+                  ) : null}
+
                   <Text style={styles.helpText}>
-                    תמיכה בסרטונים רגילים וב-Shorts. קישורי youtu.be מתקבלים גם הם.
+                    {mode === 'url'
+                      ? 'הדבק קישור למתכון מאתר בישול כלשהו'
+                      : 'תמיכה בסרטונים רגילים וב-Shorts. קישורי youtu.be מתקבלים גם הם.'}
                   </Text>
-                  {videoValidation.showError ? (
+
+                  {mode === 'video' && videoValidation.showError ? (
                     <Text style={styles.inlineValidationError}>
                       הקישור אינו סרטון YouTube תקין. הדבק קישור watch, Shorts או youtu.be.
                     </Text>
@@ -782,6 +856,25 @@ export function RecipeImportModal({
         onViewResult={() => deliverAndClose(extractedData, sourceUrl)}
         onRequestClose={handleFillerCloseRequest}
         onClose={() => deliverAndClose(extractedData, sourceUrl)}
+        overlaySlot={
+          <ConfirmDialog
+            inline
+            visible={confirmCancelOpen}
+            testID="ai-cancel-extract-dialog"
+            title="ביטול עיבוד"
+            message="עיבוד המתכון בתהליך. האם לבטל ולסגור?"
+            confirmLabel="בטל עיבוד"
+            cancelLabel="המשך"
+            destructive
+            confirmTestID="ai-cancel-extract-confirm-btn"
+            cancelTestID="ai-cancel-extract-keep-btn"
+            onConfirm={() => {
+              setConfirmCancelOpen(false);
+              deliverAndClose(null, null);
+            }}
+            onCancel={() => setConfirmCancelOpen(false)}
+          />
+        }
       />
     </>
   );
@@ -1017,24 +1110,65 @@ const styles = StyleSheet.create({
   controlDisabled: {
     opacity: 0.35,
   },
+  inputLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
   inputLabel: {
     fontSize: typeScale.stepMinus1,
     fontFamily: fontFamilies.bodyBold,
     color: colors.ink2,
     textAlign: 'left',
   },
-  urlInput: {
+  inputLabelFlex: {
+    flexShrink: 1,
+  },
+  pastePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  pastePillText: {
+    fontSize: 12,
+    fontFamily: fontFamilies.bodyBold,
+    color: colors.primaryDark,
+    includeFontPadding: false,
+  },
+  urlInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.surface1,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
+    paddingHorizontal: spacing.sm,
+    gap: spacing.xs,
+  },
+  urlInputField: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 11,
+    paddingHorizontal: spacing.xs,
     fontSize: typeScale.step0,
     fontFamily: fontFamilies.body,
     color: colors.ink,
     textAlign: 'left',
     writingDirection: 'ltr',
+  },
+  clearUrlBtn: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   urlInputInvalid: {
     borderColor: colors.secondary,

@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE } from '@cookbook/core/recipe-model';
 import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
@@ -15,6 +21,7 @@ import {
   type SaveChoiceResult,
 } from '@/components/recipe-form';
 import { useSession } from '@/context/SessionContext';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useShareIntent } from '@/hooks/useShareIntent';
 import { captureError } from '@/services/logger';
 import {
@@ -35,7 +42,7 @@ function firstParam(val?: string | string[]): string {
 }
 
 export default function ProposeRecipeScreen() {
-  const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const { user, profile, isAuthenticated, isApproved, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
   const navigation = useNavigation();
@@ -407,14 +414,14 @@ export default function ProposeRecipeScreen() {
       : 'שלח מתכון';
 
   return (
-    <View
-      testID="propose-screen"
-      collapsable={false}
-      style={[styles.screen, { paddingBottom: insets.bottom }]}
-    >
+    <View testID="propose-screen" collapsable={false} style={styles.screen}>
       <StackHeader title={headerTitle} onBack={handleBack} />
 
-      <KeyboardAvoidingView behavior="padding" style={styles.body}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        enabled={Platform.OS === 'ios' || keyboardVisible}
+        style={styles.body}
+      >
         {sessionLoading ? (
           <View style={styles.centerState}>
             <ActivityIndicator size="large" color={colors.primary} />
