@@ -11,6 +11,7 @@ import { router, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing } from '@/theme';
 import { Button, Chip, ScreenHeader } from '@/components/ui';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useSession } from '@/context/SessionContext';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { SignupForm } from '@/components/auth/SignupForm';
@@ -20,6 +21,7 @@ import { AvatarUnsavedDialog } from '@/components/auth/avatar-builder/AvatarUnsa
 
 export default function AuthModalScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const navigation = useNavigation();
   const { isAuthenticated } = useSession();
   const [authView, setAuthView] = useState<'login' | 'signup' | 'forgot'>('login');
@@ -79,12 +81,21 @@ export default function AuthModalScreen() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
+      enabled={Platform.OS === 'ios' || keyboardVisible}
       testID="auth-modal"
       style={[styles.screen, { paddingTop: insets.top }]}
     >
       <ScreenHeader
-        title={isAuthenticated ? 'הפרופיל שלי' : authView === 'signup' ? 'הרשמה' : 'התחברות'}
+        title={
+          isAuthenticated
+            ? 'הפרופיל שלי'
+            : authView === 'forgot'
+              ? 'איפוס סיסמה'
+              : authView === 'signup'
+                ? 'הרשמה'
+                : 'התחברות'
+        }
         rightAction={
           <Button
             label="סגור"

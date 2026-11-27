@@ -4,6 +4,7 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
+    "postinstall": "node scripts/patch-true-sheet-rn79.mjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -19,6 +20,7 @@
     "@expo-google-fonts/noto-sans-hebrew": "^0.4.1",
     "@expo-google-fonts/noto-serif-hebrew": "^0.4.2",
     "@expo/vector-icons": "^14.1.0",
+    "@lodev09/react-native-true-sheet": "3.11.18",
     "@react-native-async-storage/async-storage": "2.1.2",
     "@react-native-community/netinfo": "11.4.1",
     "@react-native-google-signin/google-signin": "^17.0.0",

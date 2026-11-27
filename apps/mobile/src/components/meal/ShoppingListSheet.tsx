@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -8,8 +7,8 @@ import {
   scaleIngredients,
 } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
 import { ingredientLine } from '@cookbook/core/recipe-utils/recipe-text';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { PressableScale, useToast } from '@/components/ui';
+import { colors, fontFamilies, radii, shadows, spacing, typeScale } from '@/theme';
+import { ModalSheet, PressableScale, useToast } from '@/components/ui';
 import type { RecipeMealState } from '@/services/meals/active-meal-service';
 import type { RecipeImageEntry } from '@/services/recipes/recipe-service';
 
@@ -210,10 +209,11 @@ export function ShoppingListSheet({
   onToggleIngredient,
   onBulkSelectRecipes,
 }: ShoppingListSheetProps) {
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const [view, setView] = useState<ShoppingViewMode>('all');
   const [copiedFeedback, setCopiedFeedback] = useState(false);
+  const [controlsHeight, setControlsHeight] = useState(0);
+  const [listContentHeight, setListContentHeight] = useState(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -286,365 +286,262 @@ export function ShoppingListSheet({
   let flatItemIndex = 0;
 
   return (
-    <Modal
+    <ModalSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
-    >
-      <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View testID="shopping-list-sheet" style={styles.sheet}>
-          <View style={styles.topChrome}>
-            <View style={styles.handle} />
-
-            {/* Header */}
-            <View style={styles.header}>
-              <View style={styles.titleBlock}>
-                <Text style={styles.title}>רשימת מצרכים</Text>
-                {totalCount > 0 ? (
-                  <Text
-                    style={styles.countMeta}
-                  >{`${selectedCount} מתוך ${totalCount} נבחרו`}</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.headerActions}>
-                <PressableScale
-                  variant="icon"
-                  testID="shopping-list-close-btn"
-                  onPress={onClose}
-                  accessibilityRole="button"
-                  accessibilityLabel="סגור"
-                  style={styles.iconBtn}
-                >
-                  <Ionicons name="close" size={20} color={colors.ink2} />
-                </PressableScale>
-              </View>
-            </View>
-          </View>
-
-          {/* View Mode Segmented Pills & Bulk Controls */}
-          <View style={styles.controls}>
-            <View style={styles.segmented}>
-              <PressableScale
-                testID="shopping-view-all-btn"
-                onPress={() => setView('all')}
-                accessibilityRole="button"
-                accessibilityState={{ selected: view === 'all' }}
-                style={[styles.segmentBtn, view === 'all' && styles.segmentBtnActive]}
-              >
-                <Text
-                  style={[styles.segmentLabel, view === 'all' && styles.segmentLabelActive]}
-                  allowFontScaling={false}
-                >
-                  כל המצרכים
-                </Text>
-              </PressableScale>
-
-              <PressableScale
-                testID="shopping-view-current-btn"
-                onPress={() => setView('current')}
-                accessibilityRole="button"
-                accessibilityState={{ selected: view === 'current' }}
-                style={[styles.segmentBtn, view === 'current' && styles.segmentBtnActive]}
-              >
-                <Text
-                  style={[styles.segmentLabel, view === 'current' && styles.segmentLabelActive]}
-                  allowFontScaling={false}
-                >
-                  מתכון נוכחי
-                </Text>
-              </PressableScale>
-            </View>
-
-            <View style={styles.bulkRow}>
-              <PressableScale
-                testID="shopping-select-all-btn"
-                onPress={() => onBulkSelectRecipes(true, visibleRecipeIds)}
-                accessibilityRole="button"
-                style={styles.bulkBtn}
-              >
-                <Text style={styles.bulkText} allowFontScaling={false}>
-                  בחר הכל
-                </Text>
-              </PressableScale>
-
-              <Text style={styles.bulkDivider}>|</Text>
-
-              <PressableScale
-                testID="shopping-deselect-all-btn"
-                onPress={() => onBulkSelectRecipes(false, visibleRecipeIds)}
-                accessibilityRole="button"
-                style={styles.bulkBtn}
-              >
-                <Text style={styles.bulkText} allowFontScaling={false}>
-                  בטל הכל
-                </Text>
-              </PressableScale>
-            </View>
-          </View>
-
-          {/* Ingredients List */}
-          <ScrollView
-            style={styles.listScroll}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
+      onClose={onClose}
+      testID="shopping-list-sheet"
+      title="רשימת מצרכים"
+      subtitle={totalCount > 0 ? `${selectedCount} מתוך ${totalCount} נבחרו` : undefined}
+      closeTestID="shopping-list-close-btn"
+      headerTone="surface2"
+      footerTone="surface1"
+      scrollable={false}
+      bodyPadding={false}
+      expandable
+      initialHeightRatio={0.72}
+      size="full"
+      contentHeight={
+        controlsHeight > 0 && listContentHeight > 0 ? controlsHeight + listContentHeight : undefined
+      }
+      footer={
+        <View style={styles.footerBar}>
+          <PressableScale
+            testID="shopping-copy-btn"
+            onPress={handleCopy}
+            accessibilityRole="button"
+            accessibilityLabel="העתק ללוח"
+            style={styles.footerPrimaryBtn}
           >
-            {visibleRecipeIds.map((id) => {
-              const recipe = recipes[id];
-              if (!recipe) {
-                return (
-                  <View key={id} style={styles.missingRecipeBox}>
-                    <Text style={styles.missingRecipeText}>טוען מצרכים...</Text>
-                  </View>
-                );
-              }
+            <Ionicons
+              name={copiedFeedback ? 'checkmark-circle-outline' : 'copy-outline'}
+              size={18}
+              color={colors.buttonColor}
+            />
+            <Text style={styles.footerPrimaryLabel} allowFontScaling={false}>
+              {copiedFeedback ? 'הועתק!' : 'העתק ללוח'}
+            </Text>
+          </PressableScale>
 
-              const recipeKeys = getRecipeIngredientKeys(recipe, id);
-              const allSelected =
-                recipeKeys.length > 0 && recipeKeys.every((k) => !unselectedSet.has(k));
-              const someSelected = recipeKeys.some((k) => !unselectedSet.has(k));
-              const indeterminate = someSelected && !allSelected;
-
-              const state = recipeStates?.[id];
-              const targetServings = state?.servings || recipe.servings || 1;
-              const sections = getScaledSectionsForRecipe(recipe, targetServings);
-              const hasNamedSections = Boolean(
-                recipe.ingredientSections && recipe.ingredientSections.length > 0,
-              );
-
-              return (
-                <View key={id} style={styles.recipeGroup}>
-                  {view === 'all' ? (
-                    <PressableScale
-                      variant="card"
-                      onPress={() => onBulkSelectRecipes(!allSelected, [id])}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{
-                        checked: allSelected ? true : indeterminate ? 'mixed' : false,
-                      }}
-                      style={styles.recipeHeaderRow}
-                    >
-                      <View
-                        style={[
-                          styles.checkbox,
-                          styles.recipeCheckbox,
-                          (allSelected || indeterminate) && styles.checkboxChecked,
-                        ]}
-                      >
-                        {allSelected ? (
-                          <Ionicons name="checkmark" size={14} color={colors.buttonColor} />
-                        ) : indeterminate ? (
-                          <Ionicons name="remove" size={14} color={colors.buttonColor} />
-                        ) : null}
-                      </View>
-                      <Text style={styles.recipeHeaderTitle} numberOfLines={2}>
-                        {recipe.name}
-                      </Text>
-                      <View style={styles.servingsPill}>
-                        <Text style={styles.servingsPillText} allowFontScaling={false}>
-                          {`${targetServings} ${recipe.servingsUnit || 'מנות'}`}
-                        </Text>
-                      </View>
-                    </PressableScale>
-                  ) : null}
-
-                  {sections.map((section) => (
-                    <View key={`${id}-sec-${section.sectionIndex}`}>
-                      {hasNamedSections && section.title ? (
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
-                      ) : null}
-
-                      {section.items.map((item, iIndex) => {
-                        const key = getIngredientKey(id, section.sectionIndex, iIndex);
-                        const isUnselected = unselectedSet.has(key);
-                        const itemTestId = `shopping-item-${flatItemIndex}`;
-                        flatItemIndex += 1;
-
-                        const bidiAmount = formatBidiSafeAmount(item.amount);
-                        const unit = (item.unit ?? '').toString().trim();
-                        const itemName = (item.item ?? '').toString().trim();
-
-                        return (
-                          <Pressable
-                            key={key}
-                            testID={itemTestId}
-                            onPress={() => onToggleIngredient(id, key)}
-                            accessibilityRole="checkbox"
-                            accessibilityState={{ checked: !isUnselected }}
-                            style={({ pressed }) => [
-                              styles.ingredientRow,
-                              isUnselected && styles.ingredientRowUnselected,
-                              pressed && styles.ingredientRowPressed,
-                            ]}
-                          >
-                            <View
-                              style={[styles.checkbox, !isUnselected && styles.checkboxChecked]}
-                            >
-                              {!isUnselected ? (
-                                <Ionicons name="checkmark" size={13} color={colors.buttonColor} />
-                              ) : null}
-                            </View>
-
-                            <View style={styles.ingredientParts}>
-                              {bidiAmount ? (
-                                <Text
-                                  style={[
-                                    styles.amountText,
-                                    isUnselected && styles.strikethroughText,
-                                  ]}
-                                >
-                                  {bidiAmount}
-                                </Text>
-                              ) : null}
-                              {unit ? (
-                                <Text
-                                  style={[
-                                    styles.unitText,
-                                    isUnselected && styles.strikethroughText,
-                                  ]}
-                                >
-                                  {unit}
-                                </Text>
-                              ) : null}
-                              <Text
-                                style={[styles.itemText, isUnselected && styles.strikethroughText]}
-                              >
-                                {itemName}
-                              </Text>
-                            </View>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ))}
-                </View>
-              );
-            })}
-
-            {visibleRecipeIds.length === 0 ? (
-              <View style={styles.emptyListBox}>
-                <Text style={styles.emptyListText}>אין מצרכים להצגה</Text>
-              </View>
-            ) : null}
-          </ScrollView>
-
-          {/* Bottom Quick Copy/Share Bar */}
-          <View style={[styles.footerBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-            <PressableScale
-              testID="shopping-copy-btn"
-              onPress={handleCopy}
-              accessibilityRole="button"
-              accessibilityLabel="העתק ללוח"
-              style={styles.footerPrimaryBtn}
+          <PressableScale
+            testID="shopping-share-btn"
+            onPress={handleShare}
+            accessibilityRole="button"
+            accessibilityLabel="שתף"
+            style={styles.footerSecondaryBtn}
+          >
+            <Ionicons name="share-social-outline" size={18} color={colors.primaryDark} />
+            <Text style={styles.footerSecondaryLabel} allowFontScaling={false}>
+              שתף
+            </Text>
+          </PressableScale>
+        </View>
+      }
+    >
+      {/* View Mode Segmented Pills & Bulk Controls */}
+      <View
+        onLayout={(e) => setControlsHeight(e.nativeEvent.layout.height)}
+        style={styles.controls}
+      >
+        <View style={styles.segmented}>
+          <PressableScale
+            testID="shopping-view-all-btn"
+            onPress={() => setView('all')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: view === 'all' }}
+            style={[styles.segmentBtn, view === 'all' && styles.segmentBtnActive]}
+          >
+            <Text
+              style={[styles.segmentLabel, view === 'all' && styles.segmentLabelActive]}
+              allowFontScaling={false}
             >
-              <Ionicons
-                name={copiedFeedback ? 'checkmark-circle-outline' : 'copy-outline'}
-                size={18}
-                color={colors.buttonColor}
-              />
-              <Text style={styles.footerPrimaryLabel} allowFontScaling={false}>
-                {copiedFeedback ? 'הועתק!' : 'העתק ללוח'}
-              </Text>
-            </PressableScale>
+              כל המצרכים
+            </Text>
+          </PressableScale>
 
-            <PressableScale
-              testID="shopping-share-btn"
-              onPress={handleShare}
-              accessibilityRole="button"
-              accessibilityLabel="שתף"
-              style={styles.footerSecondaryBtn}
+          <PressableScale
+            testID="shopping-view-current-btn"
+            onPress={() => setView('current')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: view === 'current' }}
+            style={[styles.segmentBtn, view === 'current' && styles.segmentBtnActive]}
+          >
+            <Text
+              style={[styles.segmentLabel, view === 'current' && styles.segmentLabelActive]}
+              allowFontScaling={false}
             >
-              <Ionicons name="share-social-outline" size={18} color={colors.primaryDark} />
-              <Text style={styles.footerSecondaryLabel} allowFontScaling={false}>
-                שתף
-              </Text>
-            </PressableScale>
-          </View>
+              מתכון נוכחי
+            </Text>
+          </PressableScale>
+        </View>
+
+        <View style={styles.bulkRow}>
+          <PressableScale
+            testID="shopping-select-all-btn"
+            onPress={() => onBulkSelectRecipes(true, visibleRecipeIds)}
+            accessibilityRole="button"
+            style={styles.bulkBtn}
+          >
+            <Text style={styles.bulkText} allowFontScaling={false}>
+              בחר הכל
+            </Text>
+          </PressableScale>
+
+          <Text style={styles.bulkDivider}>|</Text>
+
+          <PressableScale
+            testID="shopping-deselect-all-btn"
+            onPress={() => onBulkSelectRecipes(false, visibleRecipeIds)}
+            accessibilityRole="button"
+            style={styles.bulkBtn}
+          >
+            <Text style={styles.bulkText} allowFontScaling={false}>
+              בטל הכל
+            </Text>
+          </PressableScale>
         </View>
       </View>
-    </Modal>
+
+      {/* Ingredients List */}
+      <ScrollView
+        nestedScrollEnabled
+        style={styles.listScroll}
+        contentContainerStyle={styles.listContent}
+        onContentSizeChange={(_, h) => setListContentHeight(h)}
+        showsVerticalScrollIndicator={false}
+      >
+        {visibleRecipeIds.map((id) => {
+          const recipe = recipes[id];
+          if (!recipe) {
+            return (
+              <View key={id} style={styles.missingRecipeBox}>
+                <Text style={styles.missingRecipeText}>טוען מצרכים...</Text>
+              </View>
+            );
+          }
+
+          const recipeKeys = getRecipeIngredientKeys(recipe, id);
+          const allSelected =
+            recipeKeys.length > 0 && recipeKeys.every((k) => !unselectedSet.has(k));
+          const someSelected = recipeKeys.some((k) => !unselectedSet.has(k));
+          const indeterminate = someSelected && !allSelected;
+
+          const state = recipeStates?.[id];
+          const targetServings = state?.servings || recipe.servings || 1;
+          const sections = getScaledSectionsForRecipe(recipe, targetServings);
+          const hasNamedSections = Boolean(
+            recipe.ingredientSections && recipe.ingredientSections.length > 0,
+          );
+
+          return (
+            <View key={id} style={styles.recipeGroup}>
+              {view === 'all' ? (
+                <PressableScale
+                  variant="card"
+                  onPress={() => onBulkSelectRecipes(!allSelected, [id])}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{
+                    checked: allSelected ? true : indeterminate ? 'mixed' : false,
+                  }}
+                  style={styles.recipeHeaderRow}
+                >
+                  <View
+                    style={[
+                      styles.checkbox,
+                      styles.recipeCheckbox,
+                      (allSelected || indeterminate) && styles.checkboxChecked,
+                    ]}
+                  >
+                    {allSelected ? (
+                      <Ionicons name="checkmark" size={14} color={colors.buttonColor} />
+                    ) : indeterminate ? (
+                      <Ionicons name="remove" size={14} color={colors.buttonColor} />
+                    ) : null}
+                  </View>
+                  <Text style={styles.recipeHeaderTitle} numberOfLines={2}>
+                    {recipe.name}
+                  </Text>
+                  <View style={styles.servingsPill}>
+                    <Text style={styles.servingsPillText} allowFontScaling={false}>
+                      {`${targetServings} ${recipe.servingsUnit || 'מנות'}`}
+                    </Text>
+                  </View>
+                </PressableScale>
+              ) : null}
+
+              {sections.map((section) => (
+                <View key={`${id}-sec-${section.sectionIndex}`}>
+                  {hasNamedSections && section.title ? (
+                    <Text style={styles.sectionTitle}>{section.title}</Text>
+                  ) : null}
+
+                  {section.items.map((item, iIndex) => {
+                    const key = getIngredientKey(id, section.sectionIndex, iIndex);
+                    const isUnselected = unselectedSet.has(key);
+                    const itemTestId = `shopping-item-${flatItemIndex}`;
+                    flatItemIndex += 1;
+
+                    const bidiAmount = formatBidiSafeAmount(item.amount);
+                    const unit = (item.unit ?? '').toString().trim();
+                    const itemName = (item.item ?? '').toString().trim();
+
+                    return (
+                      <Pressable
+                        key={key}
+                        testID={itemTestId}
+                        onPress={() => onToggleIngredient(id, key)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: !isUnselected }}
+                        style={({ pressed }) => [
+                          styles.ingredientRow,
+                          isUnselected && styles.ingredientRowUnselected,
+                          pressed && styles.ingredientRowPressed,
+                        ]}
+                      >
+                        <View style={[styles.checkbox, !isUnselected && styles.checkboxChecked]}>
+                          {!isUnselected ? (
+                            <Ionicons name="checkmark" size={13} color={colors.buttonColor} />
+                          ) : null}
+                        </View>
+
+                        <View style={styles.ingredientParts}>
+                          {bidiAmount ? (
+                            <Text
+                              style={[styles.amountText, isUnselected && styles.strikethroughText]}
+                            >
+                              {bidiAmount}
+                            </Text>
+                          ) : null}
+                          {unit ? (
+                            <Text
+                              style={[styles.unitText, isUnselected && styles.strikethroughText]}
+                            >
+                              {unit}
+                            </Text>
+                          ) : null}
+                          <Text style={[styles.itemText, isUnselected && styles.strikethroughText]}>
+                            {itemName}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          );
+        })}
+
+        {visibleRecipeIds.length === 0 ? (
+          <View style={styles.emptyListBox}>
+            <Text style={styles.emptyListText}>אין מצרכים להצגה</Text>
+          </View>
+        ) : null}
+      </ScrollView>
+    </ModalSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: statusColors.overlayBackdrop,
-  },
-  sheet: {
-    backgroundColor: colors.surface0,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    maxHeight: '92%',
-    minHeight: '68%',
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: colors.hairline,
-    overflow: 'hidden',
-    ...shadows.level3,
-  },
-  topChrome: {
-    backgroundColor: colors.surface2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairlineStrong,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.hairlineStrong,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.md,
-    gap: spacing.sm,
-  },
-  titleBlock: {
-    flex: 1,
-    gap: 2,
-  },
-  title: {
-    fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  countMeta: {
-    fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.body,
-    color: colors.ink3,
-    textAlign: 'left',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   controls: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -705,7 +602,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.body,
   },
   listScroll: {
-    flex: 1,
+    flexShrink: 1,
   },
   listContent: {
     paddingHorizontal: spacing.lg,
@@ -838,11 +735,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
-    backgroundColor: colors.surface1,
   },
   footerPrimaryBtn: {
     flex: 1,

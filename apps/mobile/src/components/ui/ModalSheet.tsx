@@ -1,126 +1,326 @@
-import React from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TrueSheet, type SheetDetent } from '@lodev09/react-native-true-sheet';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
-import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
+import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
 import { PressableScale } from './PressableScale';
 
-interface ModalSheetProps {
+export const SHEET_SIZE_RATIOS = {
+  compact: 0.5,
+  medium: 0.72,
+  tall: 0.86,
+  full: 0.94,
+  /** Fits content naturally up to 92% of screen height — opens in full with no scroll when content fits. */
+  auto: 0.92,
+} as const;
+
+export type ModalSheetSize = keyof typeof SHEET_SIZE_RATIOS;
+
+export interface ModalSheetProps {
   visible: boolean;
   title?: string;
+  subtitle?: string;
+  header?: React.ReactNode;
+  footer?: React.ReactNode;
+  headerTone?: 'default' | 'surface2';
+  footerTone?: 'default' | 'surface1';
+  closeTestID?: string;
   onClose: () => void;
   children: React.ReactNode;
   testID?: string;
   scrollable?: boolean;
+  bodyPadding?: boolean;
+  /** Preset max-height sizing (default 'auto' — opens full without scroll when content fits). */
+  size?: ModalSheetSize;
+  /** Optional explicit max height ratio override (0–1). Takes precedence over `size`. */
+  maxHeightRatio?: number;
+  /** Initial height ratio (0–1) when `expandable` is true (default 0.72). */
+  initialHeightRatio?: number;
+  /**
+   * Optional measured natural height of `children` when `scrollable={false}` and `expandable={true}`.
+   * Ensures an expandable sheet never opens or expands taller than its actual content.
+   */
+  contentHeight?: number;
+  /** Enables pull-up expand detent (drag up to expand to fit content, down to collapse/close). */
+  expandable?: boolean;
+  /** Allows swiping down or tapping backdrop to dismiss the sheet (default true). */
+  swipeToDismiss?: boolean;
 }
+
+const GRABBER_OPTIONS = {
+  width: 40,
+  height: 4,
+  topMargin: 10,
+  color: colors.hairlineStrong,
+  adaptive: false,
+} as const;
+
+const ACCESSIBILITY_OPTIONS = {
+  grabberLabel: 'ידית גרירה',
+  expandActionLabel: 'הרחב',
+  collapseActionLabel: 'כווץ',
+  paneTitle: 'חלונית תחתונה',
+} as const;
 
 export function ModalSheet({
   visible,
   title,
+  subtitle,
+  header,
+  footer,
+  headerTone = 'default',
+  footerTone = 'default',
+  closeTestID,
   onClose,
   children,
   testID,
   scrollable = true,
+  bodyPadding = true,
+  size = 'auto',
+  maxHeightRatio,
+  initialHeightRatio = 0.72,
+  contentHeight,
+  expandable = false,
+  swipeToDismiss = true,
 }: ModalSheetProps) {
   const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardVisible();
+  const { height: windowHeight } = useWindowDimensions();
+
+  const sheetRef = useRef<TrueSheet>(null);
+  const isPresentedRef = useRef(false);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
+
+  const safeTopClearance = Math.max(insets.top, 20) + spacing.sm;
+  const resolvedMaxRatio = maxHeightRatio ?? SHEET_SIZE_RATIOS[size];
+  const maxContentHeightPx = Math.min(
+    Math.round(windowHeight * resolvedMaxRatio),
+    Math.max(320, Math.round(windowHeight - safeTopClearance)),
+  );
+
+  // For expandable sheets (e.g. ShoppingListSheet), only offer an upper expand detent if
+  // measured content actually overflows the initial detent, and clamp the upper detent to fit content.
+  const expandableDetents = useMemo<SheetDetent[] | null>(() => {
+    if (!expandable) return null;
+    const initialPx = Math.round(windowHeight * initialHeightRatio);
+
+    if (contentHeight != null && contentHeight > 0 && windowHeight > 0) {
+      const totalNeededPx =
+        headerHeight + contentHeight + footerHeight + Math.max(insets.bottom, spacing.md);
+      if (totalNeededPx <= initialPx + 24) {
+        return ['auto'];
+      }
+      const targetMaxRatio = Math.min(
+        resolvedMaxRatio,
+        Math.max(initialHeightRatio + 0.08, totalNeededPx / windowHeight),
+      );
+      return [initialHeightRatio, Number(targetMaxRatio.toFixed(2))];
+    }
+
+    return [initialHeightRatio, resolvedMaxRatio];
+  }, [
+    expandable,
+    windowHeight,
+    initialHeightRatio,
+    contentHeight,
+    headerHeight,
+    footerHeight,
+    insets.bottom,
+    resolvedMaxRatio,
+  ]);
+
+  const detents = useMemo<SheetDetent[]>(() => expandableDetents ?? ['auto'], [expandableDetents]);
+
+  // Only enable native TrueSheet `scrollable` mode when using fractional detents (expandable overflow).
+  // When using `['auto']`, TrueSheet sizes to intrinsic content height and inner ScrollViews still
+  // scroll via `nestedScrollEnabled` if clamped by `maxContentHeight`.
+  const useNativeScrollable = detents[0] !== 'auto';
+
+  useEffect(() => {
+    if (visible && !isPresentedRef.current) {
+      isPresentedRef.current = true;
+      sheetRef.current?.present(0).catch(() => {
+        isPresentedRef.current = false;
+      });
+    } else if (!visible && isPresentedRef.current) {
+      isPresentedRef.current = false;
+      sheetRef.current?.dismiss().catch(() => {});
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    return () => {
+      if (isPresentedRef.current) {
+        isPresentedRef.current = false;
+        sheetRef.current?.dismiss(false).catch(() => {});
+      }
+    };
+  }, []);
+
+  const handleDidDismiss = useCallback(() => {
+    isPresentedRef.current = false;
+    if (visibleRef.current) {
+      onCloseRef.current();
+    }
+  }, []);
+
+  const headerElement = useMemo(() => {
+    if (header) {
+      return (
+        <View
+          onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+          style={[
+            styles.headerOuter,
+            headerTone === 'surface2' && styles.headerOuterSurface2,
+            styles.headerBordered,
+          ]}
+        >
+          {header}
+        </View>
+      );
+    }
+
+    if (!title) {
+      return undefined;
+    }
+
+    return (
+      <View
+        onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+        style={[
+          styles.headerOuter,
+          headerTone === 'surface2' && styles.headerOuterSurface2,
+          styles.headerBordered,
+        ]}
+      >
+        <View style={styles.header}>
+          <View style={styles.titleBlock}>
+            <Text style={styles.title}>{title}</Text>
+            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          </View>
+          <PressableScale
+            variant="icon"
+            testID={closeTestID}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="סגור"
+            style={[styles.closeBtn, headerTone === 'surface2' && styles.closeBtnPill]}
+          >
+            <Ionicons name="close" size={headerTone === 'surface2' ? 20 : 22} color={colors.ink2} />
+          </PressableScale>
+        </View>
+      </View>
+    );
+  }, [header, title, subtitle, headerTone, closeTestID, onClose]);
+
+  const footerElement = useMemo(() => {
+    if (!footer) return undefined;
+    return (
+      <View
+        onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+        style={[
+          styles.footerWrap,
+          footerTone === 'surface1' && styles.footerWrapSurface1,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) },
+        ]}
+      >
+        {footer}
+      </View>
+    );
+  }, [footer, footerTone, insets.bottom]);
+
+  // Reserve room at the bottom of the content so TrueSheet's floating footer never covers content
+  // and `auto` detent accounts for the full height of content + footer.
+  const reservedBottomPadding = footer ? Math.max(footerHeight, 76) : spacing.lg;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
+    <TrueSheet
+      ref={sheetRef}
+      detents={detents}
+      maxContentHeight={maxContentHeightPx}
+      backgroundColor={colors.surface0}
+      cornerRadius={radii.xl}
+      grabber
+      grabberOptions={GRABBER_OPTIONS}
+      accessibilityOptions={ACCESSIBILITY_OPTIONS}
+      dismissible={swipeToDismiss}
+      draggable={swipeToDismiss || expandable}
+      dimmed
+      insetAdjustment="automatic"
+      scrollable={useNativeScrollable}
+      scrollableOptions={{ scrollingExpandsSheet: true }}
+      header={headerElement}
+      footer={footerElement}
+      footerOptions={footer ? { keyboardOffset: -insets.bottom } : undefined}
+      onDidDismiss={handleDidDismiss}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
-        enabled={Platform.OS === 'ios' || keyboardVisible}
-        style={styles.overlay}
+      <View
+        testID={testID}
+        collapsable={false}
+        style={[
+          useNativeScrollable ? styles.bodyFlex : styles.bodyShrink,
+          !headerElement && styles.topGrabberClearance,
+        ]}
       >
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View
-          testID={testID}
-          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
-        >
-          <View style={styles.handle} />
-          {title ? (
-            <View style={styles.header}>
-              <Text style={styles.title}>{title}</Text>
-              <PressableScale
-                variant="icon"
-                onPress={onClose}
-                accessibilityLabel="סגור"
-                style={styles.closeBtn}
-              >
-                <Ionicons name="close" size={22} color={colors.ink2} />
-              </PressableScale>
-            </View>
-          ) : null}
-          {scrollable ? (
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.body}
-            >
-              {children}
-            </ScrollView>
-          ) : (
-            <View style={styles.body}>{children}</View>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        {scrollable ? (
+          <ScrollView
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={useNativeScrollable ? styles.bodyFlex : styles.bodyShrink}
+            contentContainerStyle={[
+              bodyPadding && styles.bodyPadded,
+              { paddingBottom: reservedBottomPadding },
+            ]}
+          >
+            {children}
+          </ScrollView>
+        ) : (
+          <View
+            style={[
+              useNativeScrollable ? styles.bodyFlex : styles.bodyShrink,
+              bodyPadding && styles.bodyPadded,
+              { paddingBottom: reservedBottomPadding },
+            ]}
+          >
+            {children}
+          </View>
+        )}
+      </View>
+    </TrueSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: statusColors.overlayBackdrop,
-  },
-  sheet: {
+  headerOuter: {
     backgroundColor: colors.surface0,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    maxHeight: '90%',
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: colors.hairline,
-    overflow: 'hidden',
+    paddingTop: 22,
   },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.hairlineStrong,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
+  headerOuterSurface2: {
+    backgroundColor: colors.surface2,
+  },
+  headerBordered: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  titleBlock: {
+    flex: 1,
+    gap: 2,
   },
   title: {
     fontSize: typeScale.step2,
@@ -128,13 +328,48 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.ink,
     textAlign: 'left',
-    flex: 1,
+  },
+  subtitle: {
+    fontSize: typeScale.stepMinus1,
+    fontFamily: fontFamilies.body,
+    color: colors.ink3,
+    textAlign: 'left',
   },
   closeBtn: {
     padding: 6,
   },
-  body: {
+  closeBtnPill: {
+    width: 36,
+    height: 36,
+    padding: 0,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topGrabberClearance: {
+    paddingTop: 22,
+  },
+  bodyFlex: {
+    flex: 1,
+  },
+  bodyShrink: {
+    flexShrink: 1,
+  },
+  bodyPadded: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
+  },
+  footerWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    backgroundColor: colors.surface0,
+  },
+  footerWrapSurface1: {
+    backgroundColor: colors.surface1,
   },
 });

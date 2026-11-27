@@ -1,27 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { parseYouTubeUrl } from '@cookbook/core/youtube-url';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { Button, ConfirmDialog, PressableScale } from '@/components/ui';
+import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
+import { Button, ConfirmDialog, ModalSheet, PressableScale } from '@/components/ui';
 import { GameHostModal } from '@/games-host';
-import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import {
   RecipeImportService,
   type ExtractedRecipeData,
@@ -106,8 +93,6 @@ export function RecipeImportModal({
   onClose,
   onExtracted,
 }: RecipeImportModalProps) {
-  const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardVisible();
   const [mode, setMode] = useState<RecipeImportMode>(initialMode);
   const [images, setImages] = useState<ImportImageItem[]>([]);
   const [webUrl, setWebUrl] = useState('');
@@ -473,374 +458,345 @@ export function RecipeImportModal({
 
   return (
     <>
-      <Modal
+      <ModalSheet
         visible={showInputModal}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        navigationBarTranslucent
-        onRequestClose={() => deliverAndClose(null, null)}
+        onClose={() => deliverAndClose(null, null)}
+        testID="ai-import-modal"
+        title="ייבא מתכון"
+        scrollable={false}
+        bodyPadding={false}
+        footer={
+          <View style={styles.footer}>
+            <Button
+              label="ביטול"
+              variant="secondary"
+              onPress={() => deliverAndClose(null, null)}
+              style={styles.footerBtn}
+            />
+            <Button
+              testID="ai-extract-btn"
+              label={extractButtonLabel}
+              variant="primary"
+              disabled={!canExtract}
+              onPress={handleExtract}
+              style={styles.footerBtn}
+            />
+          </View>
+        }
       >
-        <KeyboardAvoidingView
-          behavior="padding"
-          enabled={Platform.OS === 'ios' || keyboardVisible}
-          style={styles.overlay}
-        >
-          <Pressable style={styles.backdrop} onPress={() => deliverAndClose(null, null)} />
-          <View
-            testID="ai-import-modal"
-            style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
+        {/* 3-Tab Switcher */}
+        <View style={styles.tabsRow}>
+          <PressableScale
+            testID="ai-tab-image"
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === 'image' }}
+            onPress={() => switchTab('image')}
+            style={[styles.tabBtn, mode === 'image' && styles.tabBtnActive]}
           >
-            <View style={styles.handle} />
-            <View style={styles.header}>
-              <Text style={styles.title}>ייבא מתכון</Text>
-              <PressableScale
-                variant="icon"
-                onPress={() => deliverAndClose(null, null)}
-                accessibilityLabel="סגור"
-                style={styles.closeBtn}
-              >
-                <Ionicons name="close" size={22} color={colors.ink2} />
-              </PressableScale>
-            </View>
-
-            {/* 3-Tab Switcher */}
-            <View style={styles.tabsRow}>
-              <PressableScale
-                testID="ai-tab-image"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: mode === 'image' }}
-                onPress={() => switchTab('image')}
-                style={[styles.tabBtn, mode === 'image' && styles.tabBtnActive]}
-              >
-                <Ionicons
-                  name="camera-outline"
-                  size={16}
-                  color={mode === 'image' ? colors.buttonColor : colors.ink2}
-                />
-                <Text
-                  style={[styles.tabLabel, mode === 'image' && styles.tabLabelActive]}
-                  numberOfLines={1}
-                  allowFontScaling={false}
-                >
-                  מתמונה
-                </Text>
-              </PressableScale>
-
-              <PressableScale
-                testID="ai-tab-url"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: mode === 'url' }}
-                onPress={() => switchTab('url')}
-                style={[styles.tabBtn, mode === 'url' && styles.tabBtnActive]}
-              >
-                <Ionicons
-                  name="link-outline"
-                  size={16}
-                  color={mode === 'url' ? colors.buttonColor : colors.ink2}
-                />
-                <Text
-                  style={[styles.tabLabel, mode === 'url' && styles.tabLabelActive]}
-                  numberOfLines={1}
-                  allowFontScaling={false}
-                >
-                  מכתובת URL
-                </Text>
-              </PressableScale>
-
-              <PressableScale
-                testID="ai-tab-youtube"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: mode === 'video' }}
-                onPress={() => switchTab('video')}
-                style={[styles.tabBtn, mode === 'video' && styles.tabBtnActive]}
-              >
-                <Ionicons
-                  name="logo-youtube"
-                  size={16}
-                  color={mode === 'video' ? colors.buttonColor : colors.ink2}
-                />
-                <Text
-                  style={[styles.tabLabel, mode === 'video' && styles.tabLabelActive]}
-                  numberOfLines={1}
-                  allowFontScaling={false}
-                >
-                  מסרטון YouTube
-                </Text>
-              </PressableScale>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              contentContainerStyle={styles.scrollBody}
+            <Ionicons
+              name="camera-outline"
+              size={16}
+              color={mode === 'image' ? colors.buttonColor : colors.ink2}
+            />
+            <Text
+              style={[styles.tabLabel, mode === 'image' && styles.tabLabelActive]}
+              numberOfLines={1}
+              allowFontScaling={false}
             >
-              {/* Inline Recoverable Error Banner */}
-              {errorMessage ? (
-                <View testID="ai-extract-error" style={styles.errorBanner}>
-                  <View style={styles.errorTopRow}>
-                    <Ionicons name="alert-circle" size={20} color={colors.secondary} />
-                    <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              מתמונה
+            </Text>
+          </PressableScale>
+
+          <PressableScale
+            testID="ai-tab-url"
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === 'url' }}
+            onPress={() => switchTab('url')}
+            style={[styles.tabBtn, mode === 'url' && styles.tabBtnActive]}
+          >
+            <Ionicons
+              name="link-outline"
+              size={16}
+              color={mode === 'url' ? colors.buttonColor : colors.ink2}
+            />
+            <Text
+              style={[styles.tabLabel, mode === 'url' && styles.tabLabelActive]}
+              numberOfLines={1}
+              allowFontScaling={false}
+            >
+              מכתובת URL
+            </Text>
+          </PressableScale>
+
+          <PressableScale
+            testID="ai-tab-youtube"
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === 'video' }}
+            onPress={() => switchTab('video')}
+            style={[styles.tabBtn, mode === 'video' && styles.tabBtnActive]}
+          >
+            <Ionicons
+              name="logo-youtube"
+              size={16}
+              color={mode === 'video' ? colors.buttonColor : colors.ink2}
+            />
+            <Text
+              style={[styles.tabLabel, mode === 'video' && styles.tabLabelActive]}
+              numberOfLines={1}
+              allowFontScaling={false}
+            >
+              מסרטון YouTube
+            </Text>
+          </PressableScale>
+        </View>
+
+        <ScrollView
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          style={styles.scrollArea}
+          contentContainerStyle={styles.scrollBody}
+        >
+          {/* Inline Recoverable Error Banner */}
+          {errorMessage ? (
+            <View testID="ai-extract-error" style={styles.errorBanner}>
+              <View style={styles.errorTopRow}>
+                <Ionicons name="alert-circle" size={20} color={colors.secondary} />
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              </View>
+              <Button
+                testID="ai-extract-retry-btn"
+                label="נסה שוב"
+                variant="secondary"
+                size="sm"
+                onPress={handleRetryFromError}
+              />
+            </View>
+          ) : null}
+
+          {limitNotice ? (
+            <View style={styles.warnBanner}>
+              <Text style={styles.warnBannerText}>{limitNotice}</Text>
+            </View>
+          ) : null}
+
+          {/* TAB 1: Images */}
+          {mode === 'image' ? (
+            <View style={styles.tabContent}>
+              {images.length === 0 ? (
+                <View style={styles.uploadBox}>
+                  <Ionicons name="images-outline" size={36} color={colors.primary} />
+                  <Text style={styles.uploadTitle}>
+                    צלמו או בחרו עד {MAX_IMPORT_IMAGES} תמונות של המתכון
+                  </Text>
+                  <Text style={styles.uploadHint}>
+                    מתכון מספר, צילום מסך או פתק בכתב יד — נעבד אותם אוטומטית.
+                  </Text>
+                  <View style={styles.pickerBtnRow}>
+                    <Button
+                      testID="ai-pick-gallery-btn"
+                      label="בחירה מהגלריה"
+                      variant="primary"
+                      size="sm"
+                      onPress={pickImagesFromLibrary}
+                      icon={<Ionicons name="images-outline" size={16} color={colors.buttonColor} />}
+                      style={styles.pickerBtn}
+                    />
+                    <Button
+                      testID="ai-pick-camera-btn"
+                      label="צילום במצלמה"
+                      variant="secondary"
+                      size="sm"
+                      onPress={capturePhotoWithCamera}
+                      icon={<Ionicons name="camera-outline" size={16} color={colors.ink} />}
+                      style={styles.pickerBtn}
+                    />
                   </View>
-                  <Button
-                    testID="ai-extract-retry-btn"
-                    label="נסה שוב"
-                    variant="secondary"
-                    size="sm"
-                    onPress={handleRetryFromError}
-                  />
                 </View>
-              ) : null}
+              ) : (
+                <View style={styles.imagesList}>
+                  {images.map((img, idx) => (
+                    <View key={img.id} style={styles.imageRow}>
+                      <View style={styles.thumbWrap}>
+                        <Image source={{ uri: img.uri }} style={styles.thumb} contentFit="cover" />
+                        {img.rotating ? (
+                          <View style={styles.thumbLoader}>
+                            <ActivityIndicator size="small" color={colors.buttonColor} />
+                          </View>
+                        ) : null}
+                        <View style={styles.indexBadge}>
+                          <Text style={styles.indexBadgeText}>{idx + 1}</Text>
+                        </View>
+                      </View>
 
-              {limitNotice ? (
-                <View style={styles.warnBanner}>
-                  <Text style={styles.warnBannerText}>{limitNotice}</Text>
-                </View>
-              ) : null}
-
-              {/* TAB 1: Images */}
-              {mode === 'image' ? (
-                <View style={styles.tabContent}>
-                  {images.length === 0 ? (
-                    <View style={styles.uploadBox}>
-                      <Ionicons name="images-outline" size={36} color={colors.primary} />
-                      <Text style={styles.uploadTitle}>
-                        צלמו או בחרו עד {MAX_IMPORT_IMAGES} תמונות של המתכון
-                      </Text>
-                      <Text style={styles.uploadHint}>
-                        מתכון מספר, צילום מסך או פתק בכתב יד — נעבד אותם אוטומטית.
-                      </Text>
-                      <View style={styles.pickerBtnRow}>
-                        <Button
-                          testID="ai-pick-gallery-btn"
-                          label="בחירה מהגלריה"
-                          variant="primary"
-                          size="sm"
-                          onPress={pickImagesFromLibrary}
-                          icon={
-                            <Ionicons name="images-outline" size={16} color={colors.buttonColor} />
-                          }
-                          style={styles.pickerBtn}
-                        />
-                        <Button
-                          testID="ai-pick-camera-btn"
-                          label="צילום במצלמה"
-                          variant="secondary"
-                          size="sm"
-                          onPress={capturePhotoWithCamera}
-                          icon={<Ionicons name="camera-outline" size={16} color={colors.ink} />}
-                          style={styles.pickerBtn}
-                        />
+                      <View style={styles.imageControls}>
+                        <PressableScale
+                          variant="icon"
+                          accessibilityLabel="סובב שמאלה"
+                          disabled={img.rotating}
+                          onPress={() => rotateImage(img.id, -90)}
+                          style={styles.iconControlBtn}
+                        >
+                          <Ionicons name="refresh-outline" size={18} color={colors.ink2} />
+                        </PressableScale>
+                        <PressableScale
+                          variant="icon"
+                          accessibilityLabel="סובב ימינה"
+                          disabled={img.rotating}
+                          onPress={() => rotateImage(img.id, 90)}
+                          style={styles.iconControlBtn}
+                        >
+                          <Ionicons name="reload-outline" size={18} color={colors.ink2} />
+                        </PressableScale>
+                        <PressableScale
+                          variant="icon"
+                          accessibilityLabel="הזז למעלה"
+                          disabled={idx === 0}
+                          onPress={() => moveImage(idx, -1)}
+                          style={[styles.iconControlBtn, idx === 0 && styles.controlDisabled]}
+                        >
+                          <Ionicons name="arrow-up" size={18} color={colors.ink2} />
+                        </PressableScale>
+                        <PressableScale
+                          variant="icon"
+                          accessibilityLabel="הזז למטה"
+                          disabled={idx === images.length - 1}
+                          onPress={() => moveImage(idx, 1)}
+                          style={[
+                            styles.iconControlBtn,
+                            idx === images.length - 1 && styles.controlDisabled,
+                          ]}
+                        >
+                          <Ionicons name="arrow-down" size={18} color={colors.ink2} />
+                        </PressableScale>
+                        <PressableScale
+                          variant="icon"
+                          accessibilityLabel="מחק תמונה"
+                          onPress={() => removeImage(idx)}
+                          style={styles.iconControlBtnDanger}
+                        >
+                          <Ionicons name="trash-outline" size={18} color={colors.secondary} />
+                        </PressableScale>
                       </View>
                     </View>
-                  ) : (
-                    <View style={styles.imagesList}>
-                      {images.map((img, idx) => (
-                        <View key={img.id} style={styles.imageRow}>
-                          <View style={styles.thumbWrap}>
-                            <Image
-                              source={{ uri: img.uri }}
-                              style={styles.thumb}
-                              contentFit="cover"
-                            />
-                            {img.rotating ? (
-                              <View style={styles.thumbLoader}>
-                                <ActivityIndicator size="small" color={colors.buttonColor} />
-                              </View>
-                            ) : null}
-                            <View style={styles.indexBadge}>
-                              <Text style={styles.indexBadgeText}>{idx + 1}</Text>
-                            </View>
-                          </View>
+                  ))}
 
-                          <View style={styles.imageControls}>
-                            <PressableScale
-                              variant="icon"
-                              accessibilityLabel="סובב שמאלה"
-                              disabled={img.rotating}
-                              onPress={() => rotateImage(img.id, -90)}
-                              style={styles.iconControlBtn}
-                            >
-                              <Ionicons name="refresh-outline" size={18} color={colors.ink2} />
-                            </PressableScale>
-                            <PressableScale
-                              variant="icon"
-                              accessibilityLabel="סובב ימינה"
-                              disabled={img.rotating}
-                              onPress={() => rotateImage(img.id, 90)}
-                              style={styles.iconControlBtn}
-                            >
-                              <Ionicons name="reload-outline" size={18} color={colors.ink2} />
-                            </PressableScale>
-                            <PressableScale
-                              variant="icon"
-                              accessibilityLabel="הזז למעלה"
-                              disabled={idx === 0}
-                              onPress={() => moveImage(idx, -1)}
-                              style={[styles.iconControlBtn, idx === 0 && styles.controlDisabled]}
-                            >
-                              <Ionicons name="arrow-up" size={18} color={colors.ink2} />
-                            </PressableScale>
-                            <PressableScale
-                              variant="icon"
-                              accessibilityLabel="הזז למטה"
-                              disabled={idx === images.length - 1}
-                              onPress={() => moveImage(idx, 1)}
-                              style={[
-                                styles.iconControlBtn,
-                                idx === images.length - 1 && styles.controlDisabled,
-                              ]}
-                            >
-                              <Ionicons name="arrow-down" size={18} color={colors.ink2} />
-                            </PressableScale>
-                            <PressableScale
-                              variant="icon"
-                              accessibilityLabel="מחק תמונה"
-                              onPress={() => removeImage(idx)}
-                              style={styles.iconControlBtnDanger}
-                            >
-                              <Ionicons name="trash-outline" size={18} color={colors.secondary} />
-                            </PressableScale>
-                          </View>
-                        </View>
-                      ))}
-
-                      {images.length < MAX_IMPORT_IMAGES ? (
-                        <View style={styles.pickerBtnRow}>
-                          <Button
-                            label="+ הוסף מהגלריה"
-                            variant="outline"
-                            size="sm"
-                            onPress={pickImagesFromLibrary}
-                            style={styles.pickerBtn}
-                          />
-                          <Button
-                            label="+ צלם נוספת"
-                            variant="secondary"
-                            size="sm"
-                            onPress={capturePhotoWithCamera}
-                            style={styles.pickerBtn}
-                          />
-                        </View>
-                      ) : null}
-                    </View>
-                  )}
-                </View>
-              ) : null}
-
-              {/* TAB 2 & 3: Web URL / YouTube Video */}
-              {mode === 'url' || mode === 'video' ? (
-                <View style={styles.tabContent}>
-                  <View style={styles.inputLabelRow}>
-                    <Text style={[styles.inputLabel, styles.inputLabelFlex]}>
-                      {mode === 'url' ? 'הכנס כתובת URL של מתכון:' : 'הכנס קישור לסרטון YouTube:'}
-                    </Text>
-                    <PressableScale
-                      testID="ai-paste-url-btn"
-                      onPress={() => void handlePasteUrl(mode)}
-                      accessibilityLabel="הדבק קישור מהלוח"
-                      style={styles.pastePillBtn}
-                    >
-                      <Ionicons name="clipboard-outline" size={14} color={colors.primaryDark} />
-                      <Text style={styles.pastePillText} allowFontScaling={false}>
-                        הדבק מהלוח
-                      </Text>
-                    </PressableScale>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.urlInputWrap,
-                      mode === 'video' && videoValidation.showError && styles.urlInputInvalid,
-                    ]}
-                  >
-                    <TextInput
-                      testID="ai-url-input"
-                      value={mode === 'url' ? webUrl : videoUrl}
-                      onChangeText={(text) => {
-                        if (mode === 'url') {
-                          setWebUrl(text);
-                        } else {
-                          setVideoUrl(text);
-                        }
-                        if (errorMessage) setErrorMessage(null);
-                        if (pasteNotice) setPasteNotice(null);
-                      }}
-                      placeholder={
-                        mode === 'url'
-                          ? 'https://example.com/recipe'
-                          : 'https://www.youtube.com/watch?v=...'
-                      }
-                      placeholderTextColor={colors.ink4}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="url"
-                      style={styles.urlInputField}
-                    />
-                    {(mode === 'url' ? webUrl : videoUrl).length > 0 ? (
-                      <PressableScale
-                        variant="icon"
-                        testID="ai-clear-url-btn"
-                        accessibilityLabel="נקה קישור"
-                        hitSlop={6}
-                        onPress={() => {
-                          if (mode === 'url') {
-                            setWebUrl('');
-                          } else {
-                            setVideoUrl('');
-                          }
-                          if (errorMessage) setErrorMessage(null);
-                          if (pasteNotice) setPasteNotice(null);
-                        }}
-                        style={styles.clearUrlBtn}
-                      >
-                        <Ionicons name="close-circle" size={18} color={colors.ink3} />
-                      </PressableScale>
-                    ) : null}
-                  </View>
-
-                  {pasteNotice ? (
-                    <View testID="ai-paste-notice" style={styles.warnBanner}>
-                      <Text style={styles.warnBannerText}>{pasteNotice}</Text>
+                  {images.length < MAX_IMPORT_IMAGES ? (
+                    <View style={styles.pickerBtnRow}>
+                      <Button
+                        label="+ הוסף מהגלריה"
+                        variant="outline"
+                        size="sm"
+                        onPress={pickImagesFromLibrary}
+                        style={styles.pickerBtn}
+                      />
+                      <Button
+                        label="+ צלם נוספת"
+                        variant="secondary"
+                        size="sm"
+                        onPress={capturePhotoWithCamera}
+                        style={styles.pickerBtn}
+                      />
                     </View>
                   ) : null}
-
-                  <Text style={styles.helpText}>
-                    {mode === 'url'
-                      ? 'הדבק קישור למתכון מאתר בישול כלשהו'
-                      : 'תמיכה בסרטונים רגילים וב-Shorts. קישורי youtu.be מתקבלים גם הם.'}
-                  </Text>
-
-                  {mode === 'video' && videoValidation.showError ? (
-                    <Text style={styles.inlineValidationError}>
-                      הקישור אינו סרטון YouTube תקין. הדבק קישור watch, Shorts או youtu.be.
-                    </Text>
-                  ) : null}
                 </View>
-              ) : null}
-            </ScrollView>
-
-            {/* Footer */}
-            <View style={styles.footer}>
-              <Button
-                label="ביטול"
-                variant="secondary"
-                onPress={() => deliverAndClose(null, null)}
-                style={styles.footerBtn}
-              />
-              <Button
-                testID="ai-extract-btn"
-                label={extractButtonLabel}
-                variant="primary"
-                disabled={!canExtract}
-                onPress={handleExtract}
-                style={styles.footerBtn}
-              />
+              )}
             </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          ) : null}
+
+          {/* TAB 2 & 3: Web URL / YouTube Video */}
+          {mode === 'url' || mode === 'video' ? (
+            <View style={styles.tabContent}>
+              <View style={styles.inputLabelRow}>
+                <Text style={[styles.inputLabel, styles.inputLabelFlex]}>
+                  {mode === 'url' ? 'הכנס כתובת URL של מתכון:' : 'הכנס קישור לסרטון YouTube:'}
+                </Text>
+                <PressableScale
+                  testID="ai-paste-url-btn"
+                  onPress={() => void handlePasteUrl(mode)}
+                  accessibilityLabel="הדבק קישור מהלוח"
+                  style={styles.pastePillBtn}
+                >
+                  <Ionicons name="clipboard-outline" size={14} color={colors.primaryDark} />
+                  <Text style={styles.pastePillText} allowFontScaling={false}>
+                    הדבק מהלוח
+                  </Text>
+                </PressableScale>
+              </View>
+
+              <View
+                style={[
+                  styles.urlInputWrap,
+                  mode === 'video' && videoValidation.showError && styles.urlInputInvalid,
+                ]}
+              >
+                <TextInput
+                  testID="ai-url-input"
+                  value={mode === 'url' ? webUrl : videoUrl}
+                  onChangeText={(text) => {
+                    if (mode === 'url') {
+                      setWebUrl(text);
+                    } else {
+                      setVideoUrl(text);
+                    }
+                    if (errorMessage) setErrorMessage(null);
+                    if (pasteNotice) setPasteNotice(null);
+                  }}
+                  placeholder={
+                    mode === 'url'
+                      ? 'https://example.com/recipe'
+                      : 'https://www.youtube.com/watch?v=...'
+                  }
+                  placeholderTextColor={colors.ink4}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  style={styles.urlInputField}
+                />
+                {(mode === 'url' ? webUrl : videoUrl).length > 0 ? (
+                  <PressableScale
+                    variant="icon"
+                    testID="ai-clear-url-btn"
+                    accessibilityLabel="נקה קישור"
+                    hitSlop={6}
+                    onPress={() => {
+                      if (mode === 'url') {
+                        setWebUrl('');
+                      } else {
+                        setVideoUrl('');
+                      }
+                      if (errorMessage) setErrorMessage(null);
+                      if (pasteNotice) setPasteNotice(null);
+                    }}
+                    style={styles.clearUrlBtn}
+                  >
+                    <Ionicons name="close-circle" size={18} color={colors.ink3} />
+                  </PressableScale>
+                ) : null}
+              </View>
+
+              {pasteNotice ? (
+                <View testID="ai-paste-notice" style={styles.warnBanner}>
+                  <Text style={styles.warnBannerText}>{pasteNotice}</Text>
+                </View>
+              ) : null}
+
+              <Text style={styles.helpText}>
+                {mode === 'url'
+                  ? 'הדבק קישור למתכון מאתר בישול כלשהו'
+                  : 'תמיכה בסרטונים רגילים וב-Shorts. קישורי youtu.be מתקבלים גם הם.'}
+              </Text>
+
+              {mode === 'video' && videoValidation.showError ? (
+                <Text style={styles.inlineValidationError}>
+                  הקישור אינו סרטון YouTube תקין. הדבק קישור watch, Shorts או youtu.be.
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </ScrollView>
+      </ModalSheet>
 
       {/* Filler Mini-Game Modal while Gemini extraction runs */}
       <GameHostModal
@@ -881,53 +837,6 @@ export function RecipeImportModal({
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: statusColors.overlayBackdrop,
-  },
-  sheet: {
-    backgroundColor: colors.surface0,
-    borderTopStartRadius: radii.xl,
-    borderTopEndRadius: radii.xl,
-    maxHeight: '90%',
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: colors.hairline,
-    overflow: 'hidden',
-    ...shadows.level3,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.hairlineStrong,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
-  title: {
-    fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
-    flex: 1,
-  },
-  closeBtn: {
-    padding: 6,
-  },
   tabsRow: {
     flexDirection: 'row',
     gap: spacing.xs,
@@ -961,6 +870,9 @@ const styles = StyleSheet.create({
   tabLabelActive: {
     color: colors.buttonColor,
     fontFamily: fontFamilies.bodyBold,
+  },
+  scrollArea: {
+    flexShrink: 1,
   },
   scrollBody: {
     paddingHorizontal: spacing.lg,
@@ -1188,10 +1100,6 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
   },
   footerBtn: {
     flex: 1,

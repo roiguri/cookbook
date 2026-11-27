@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -68,8 +67,6 @@ interface CountedOption {
   value: string;
   count: number;
 }
-
-const MAX_SCROLL_HEIGHT = Math.min(520, Math.round(Dimensions.get('window').height * 0.62));
 
 export function FilterSheet({
   visible,
@@ -267,6 +264,25 @@ export function FilterSheet({
       onClose={onClose}
       testID="filter-sheet"
       scrollable={false}
+      size="auto"
+      footer={
+        <View style={styles.footer}>
+          <Button
+            label="אפס הכל"
+            variant="secondary"
+            onPress={handleClear}
+            testID="filter-clear-btn"
+            style={styles.footerBtn}
+          />
+          <Button
+            label="הצג תוצאות"
+            variant="primary"
+            onPress={handleApply}
+            testID="filter-apply-btn"
+            style={styles.footerApplyBtn}
+          />
+        </View>
+      }
     >
       <View style={styles.counterBar}>
         <Text testID="filter-match-count" style={styles.counterText}>
@@ -637,24 +653,6 @@ export function FilterSheet({
           </View>
         ) : null}
       </ScrollView>
-
-      {/* Sticky Footer */}
-      <View style={styles.footer}>
-        <Button
-          label="אפס הכל"
-          variant="secondary"
-          onPress={handleClear}
-          testID="filter-clear-btn"
-          style={styles.footerBtn}
-        />
-        <Button
-          label="הצג תוצאות"
-          variant="primary"
-          onPress={handleApply}
-          testID="filter-apply-btn"
-          style={styles.footerApplyBtn}
-        />
-      </View>
     </ModalSheet>
   );
 }
@@ -674,7 +672,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   scrollArea: {
-    maxHeight: MAX_SCROLL_HEIGHT,
+    flexShrink: 1,
   },
   scrollContent: {
     gap: spacing.lg,
@@ -903,10 +901,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingTop: spacing.md,
-    marginTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
   },
   footerBtn: {
     flex: 1,

@@ -237,7 +237,11 @@ export function EasterEggProvider({ children }: { children: React.ReactNode }) {
     if (nextCount < TAP_TARGET) {
       setTapCount(nextCount);
       setGlowLevel(nextGlow);
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      if (nextCount >= 5) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      } else if (nextCount >= 3) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
       return;
     }
 

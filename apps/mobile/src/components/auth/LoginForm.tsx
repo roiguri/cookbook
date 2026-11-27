@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
@@ -11,6 +11,7 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ onSuccess, onForgotPress }: LoginFormProps) {
+  const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -66,11 +67,15 @@ export function LoginForm({ onSuccess, onForgotPress }: LoginFormProps) {
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={() => Keyboard.dismiss()}
+          autoComplete="email"
+          textContentType="emailAddress"
+          importantForAutofill="yes"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
           placeholder="name@example.com"
           placeholderTextColor={colors.ink4}
-          style={styles.input}
+          style={[styles.input, styles.ltrInput]}
         />
       </View>
 
@@ -78,13 +83,20 @@ export function LoginForm({ onSuccess, onForgotPress }: LoginFormProps) {
         <Text style={styles.label}>סיסמה</Text>
         <View style={styles.passwordWrap}>
           <TextInput
+            ref={passwordRef}
             testID="auth-password-input"
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
             autoCapitalize="none"
-            returnKeyType="done"
-            onSubmitEditing={() => Keyboard.dismiss()}
+            autoComplete="current-password"
+            textContentType="password"
+            importantForAutofill="yes"
+            returnKeyType="go"
+            onSubmitEditing={() => {
+              Keyboard.dismiss();
+              void handleLogin();
+            }}
             placeholder="הזן סיסמה"
             placeholderTextColor={colors.ink4}
             style={styles.passwordInput}
@@ -169,6 +181,10 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.body,
     color: colors.ink,
     textAlign: 'right',
+  },
+  ltrInput: {
+    textAlign: 'left',
+    writingDirection: 'ltr',
   },
   passwordWrap: {
     flexDirection: 'row',

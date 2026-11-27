@@ -5,7 +5,12 @@ export { Card } from './Card';
 export { Chip } from './Chip';
 export { ConfirmDialog } from './ConfirmDialog';
 export { EmptyState } from './EmptyState';
-export { ModalSheet } from './ModalSheet';
+export {
+  ModalSheet,
+  SHEET_SIZE_RATIOS,
+  type ModalSheetProps,
+  type ModalSheetSize,
+} from './ModalSheet';
 export { PressableScale, type PressScaleVariant } from './PressableScale';
 export { ScreenHeader } from './ScreenHeader';
 export { Skeleton } from './Skeleton';

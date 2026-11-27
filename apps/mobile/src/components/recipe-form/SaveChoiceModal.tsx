@@ -48,6 +48,8 @@ export function SaveChoiceModal({
       visible={visible}
       transparent
       animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={() => {
         if (!submitting) onCancel();
       }}

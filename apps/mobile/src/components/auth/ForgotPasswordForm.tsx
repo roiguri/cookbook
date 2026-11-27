@@ -34,7 +34,6 @@ export function ForgotPasswordForm({ onBack }: ForgotPasswordFormProps) {
 
   return (
     <View style={styles.form}>
-      <Text style={styles.heading}>איפוס סיסמה</Text>
       <Text style={styles.hint}>הזן את כתובת האימייל שלך ונשלח אליך קישור לאיפוס הסיסמה.</Text>
 
       {error ? (
@@ -62,11 +61,17 @@ export function ForgotPasswordForm({ onBack }: ForgotPasswordFormProps) {
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={() => Keyboard.dismiss()}
+          autoComplete="email"
+          textContentType="emailAddress"
+          importantForAutofill="yes"
+          returnKeyType="send"
+          onSubmitEditing={() => {
+            Keyboard.dismiss();
+            void handleSubmit();
+          }}
           placeholder="name@example.com"
           placeholderTextColor={colors.ink4}
-          style={styles.input}
+          style={[styles.input, styles.ltrInput]}
         />
       </View>
 
@@ -85,12 +90,6 @@ export function ForgotPasswordForm({ onBack }: ForgotPasswordFormProps) {
 const styles = StyleSheet.create({
   form: {
     gap: spacing.md,
-  },
-  heading: {
-    fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
   },
   hint: {
     fontSize: typeScale.stepMinus1,
@@ -141,5 +140,9 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.body,
     color: colors.ink,
     textAlign: 'right',
+  },
+  ltrInput: {
+    textAlign: 'left',
+    writingDirection: 'ltr',
   },
 });

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
-import { withAndroidManifest, withMainActivity } from 'expo/config-plugins';
+import { withAndroidManifest, withGradleProperties, withMainActivity } from 'expo/config-plugins';
 
 type AppVariant = 'e2e' | 'staging' | 'production';
 
@@ -274,10 +274,26 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     return mod;
   });
 
+  const withEdgeToEdgeProp = withGradleProperties(withShareManifest, (mod) => {
+    const existing = mod.modResults.find(
+      (item) => item.type === 'property' && item.key === 'edgeToEdgeEnabled',
+    );
+    if (existing && existing.type === 'property') {
+      existing.value = 'true';
+    } else {
+      mod.modResults.push({
+        type: 'property',
+        key: 'edgeToEdgeEnabled',
+        value: 'true',
+      });
+    }
+    return mod;
+  });
+
   // Normalize Android ACTION_SEND intents (shared URLs/images) into app-scheme deep links
   // AND fix RN 0.79 ReactActivityDelegate permission callback stalling when permissions
   // (such as CAMERA) are already granted without an Activity pause/resume cycle.
-  return withMainActivity(withShareManifest, (mod) => {
+  return withMainActivity(withEdgeToEdgeProp, (mod) => {
     let contents = mod.modResults.contents;
 
     const requiredImports = [

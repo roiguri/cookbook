@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
@@ -23,6 +23,9 @@ function getPasswordStrength(pw: string): { level: number; label: string } {
 }
 
 export function SignupForm({ onSuccess }: SignupFormProps) {
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmPasswordRef = useRef<TextInput>(null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,8 +95,12 @@ export function SignupForm({ onSuccess }: SignupFormProps) {
           testID="auth-fullname-input"
           value={fullName}
           onChangeText={setFullName}
-          returnKeyType="done"
-          onSubmitEditing={() => Keyboard.dismiss()}
+          autoComplete="name"
+          textContentType="name"
+          importantForAutofill="yes"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => emailRef.current?.focus()}
           placeholder="ישראל ישראלי"
           placeholderTextColor={colors.ink4}
           style={styles.input}
@@ -103,17 +110,22 @@ export function SignupForm({ onSuccess }: SignupFormProps) {
       <View style={styles.field}>
         <Text style={styles.label}>אימייל</Text>
         <TextInput
+          ref={emailRef}
           testID="auth-email-input"
           value={email}
           onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={() => Keyboard.dismiss()}
+          autoComplete="email"
+          textContentType="emailAddress"
+          importantForAutofill="yes"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
           placeholder="name@example.com"
           placeholderTextColor={colors.ink4}
-          style={styles.input}
+          style={[styles.input, styles.ltrInput]}
         />
       </View>
 
@@ -121,13 +133,18 @@ export function SignupForm({ onSuccess }: SignupFormProps) {
         <Text style={styles.label}>סיסמה</Text>
         <View style={styles.passwordWrap}>
           <TextInput
+            ref={passwordRef}
             testID="auth-password-input"
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
             autoCapitalize="none"
-            returnKeyType="done"
-            onSubmitEditing={() => Keyboard.dismiss()}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            importantForAutofill="yes"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => confirmPasswordRef.current?.focus()}
             placeholder="לפחות 6 תווים"
             placeholderTextColor={colors.ink4}
             style={styles.passwordInput}
@@ -170,13 +187,20 @@ export function SignupForm({ onSuccess }: SignupFormProps) {
       <View style={styles.field}>
         <Text style={styles.label}>אימות סיסמה</Text>
         <TextInput
+          ref={confirmPasswordRef}
           testID="auth-password-confirm-input"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry={!showPassword}
           autoCapitalize="none"
-          returnKeyType="done"
-          onSubmitEditing={() => Keyboard.dismiss()}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          importantForAutofill="yes"
+          returnKeyType="go"
+          onSubmitEditing={() => {
+            Keyboard.dismiss();
+            void handleSignup();
+          }}
           placeholder="הזן סיסמה שוב"
           placeholderTextColor={colors.ink4}
           style={styles.input}
@@ -239,6 +263,10 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.body,
     color: colors.ink,
     textAlign: 'right',
+  },
+  ltrInput: {
+    textAlign: 'left',
+    writingDirection: 'ltr',
   },
   passwordWrap: {
     flexDirection: 'row',

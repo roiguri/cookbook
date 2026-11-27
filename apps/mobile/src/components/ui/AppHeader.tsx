@@ -1,11 +1,11 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
-import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
+import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
 import { useSession } from '@/context/SessionContext';
 import { useEasterEgg } from '@/context/EasterEggContext';
 import { APP_VARIANT } from '@/services/dtu-health-service';
@@ -21,7 +21,16 @@ export function AppHeader() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const { user, profile, isApproved } = useSession();
-  const { registerLogoTap } = useEasterEgg();
+  const { registerLogoTap, glowLevel } = useEasterEgg();
+  const logoScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.spring(logoScale, {
+      toValue: glowLevel === 0 ? 1 : 1 + glowLevel * 0.06,
+      useNativeDriver: true,
+      bounciness: 10,
+    }).start();
+  }, [glowLevel, logoScale]);
 
   const displayName = profile?.fullName || user?.displayName || '';
   const initial = displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : '';
@@ -44,11 +53,21 @@ export function AppHeader() {
           accessibilityRole="button"
           accessibilityLabel="ספר המתכונים"
         >
-          <Image
-            source={APP_LOGO_BY_VARIANT[APP_VARIANT] || APP_LOGO_BY_VARIANT.staging}
-            style={styles.logoMark}
-            contentFit="contain"
-          />
+          <Animated.View
+            style={[
+              styles.logoWrap,
+              glowLevel === 1 && styles.logoGlow1,
+              glowLevel === 2 && styles.logoGlow2,
+              glowLevel === 3 && styles.logoGlow3,
+              { transform: [{ scale: logoScale }] },
+            ]}
+          >
+            <Image
+              source={APP_LOGO_BY_VARIANT[APP_VARIANT] || APP_LOGO_BY_VARIANT.staging}
+              style={styles.logoMark}
+              contentFit="contain"
+            />
+          </Animated.View>
           <Text style={styles.brandTitle} numberOfLines={1}>
             ספר המתכונים
           </Text>
@@ -140,6 +159,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     flexShrink: 1,
+  },
+  logoWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  logoGlow1: {
+    borderColor: colors.primaryBright,
+    backgroundColor: statusColors.approvedBg,
+  },
+  logoGlow2: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryBright,
+  },
+  logoGlow3: {
+    borderColor: colors.caution,
+    backgroundColor: colors.primaryBright,
   },
   logoMark: {
     width: 32,

@@ -21,7 +21,14 @@ export function AvatarUnsavedDialog({
   if (!visible) return null;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onKeepEditing}>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onKeepEditing}
+    >
       <View style={styles.overlay}>
         <Pressable
           style={styles.backdrop}

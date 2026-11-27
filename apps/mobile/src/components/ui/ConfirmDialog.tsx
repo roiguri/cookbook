@@ -1,6 +1,15 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { Button } from './Button';
 
 interface ConfirmDialogProps {
@@ -36,8 +45,14 @@ export function ConfirmDialog({
   cancelTestID,
   children,
 }: ConfirmDialogProps) {
+  const keyboardVisible = useKeyboardVisible();
+
   const overlay = (
-    <View style={styles.overlay}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      enabled={Platform.OS === 'ios' || keyboardVisible}
+      style={styles.overlay}
+    >
       <Pressable style={styles.backdrop} onPress={onCancel} />
       <View testID={testID} style={styles.dialog}>
         <Text style={styles.title}>{title}</Text>
@@ -61,7 +76,7 @@ export function ConfirmDialog({
           />
         </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 
   if (inline) {
