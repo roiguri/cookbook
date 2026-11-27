@@ -409,7 +409,7 @@ export function RecipeContent({
           <View style={styles.eyebrowRow}>
             {recipe.category ? (
               <View style={styles.categoryPill}>
-                <Text style={styles.categoryText} allowFontScaling={false}>
+                <Text style={styles.categoryText} maxFontSizeMultiplier={1.2}>
                   {getLocalizedCategoryName(recipe.category)}
                 </Text>
               </View>
@@ -446,10 +446,10 @@ export function RecipeContent({
               <Pressable
                 testID="recipe-description-toggle"
                 onPress={() => setDescExpanded((v) => !v)}
-                hitSlop={6}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
                 style={styles.showMoreBtn}
               >
-                <Text style={styles.showMoreText} allowFontScaling={false}>
+                <Text style={styles.showMoreText} maxFontSizeMultiplier={1.25}>
                   {descExpanded ? 'הצג פחות' : 'הצג עוד'}
                 </Text>
               </Pressable>
@@ -462,28 +462,28 @@ export function RecipeContent({
           <View style={[styles.metaStrip, shadows.level1]}>
             <View style={styles.metaCellsRow}>
               <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
-                <Text style={styles.metaKey} allowFontScaling={false}>
+                <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
                   זמן הכנה
                 </Text>
-                <Text style={styles.metaVal} numberOfLines={1} allowFontScaling={false}>
+                <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {formatCookingTime(recipe.prepTime || 0)}
                 </Text>
               </View>
 
               <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
-                <Text style={styles.metaKey} allowFontScaling={false}>
+                <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
                   זמן המתנה
                 </Text>
-                <Text style={styles.metaVal} numberOfLines={1} allowFontScaling={false}>
+                <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {formatCookingTime(recipe.waitTime || 0)}
                 </Text>
               </View>
 
               <View style={styles.metaCell}>
-                <Text style={styles.metaKey} allowFontScaling={false}>
+                <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
                   רמת קושי
                 </Text>
-                <Text style={styles.metaVal} numberOfLines={1} allowFontScaling={false}>
+                <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {recipe.difficulty || '—'}
                 </Text>
               </View>
@@ -491,7 +491,7 @@ export function RecipeContent({
 
             {recipe.attribution && recipe.attribution.trim() ? (
               <View style={styles.attributionRow}>
-                <Text style={styles.attributionLabel} allowFontScaling={false}>
+                <Text style={styles.attributionLabel} maxFontSizeMultiplier={1.2}>
                   מקור:
                 </Text>
                 <Text style={styles.attributionText} numberOfLines={1}>
@@ -534,9 +534,9 @@ export function RecipeContent({
               <Pressable
                 testID={`${servingsTestIDPrefix}servings-reset-btn`}
                 onPress={() => applyServings(baseServings)}
-                hitSlop={6}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
               >
-                <Text style={styles.resetServingsLink} allowFontScaling={false}>
+                <Text style={styles.resetServingsLink} maxFontSizeMultiplier={1.25}>
                   {`איפוס למקור (${baseServings})`}
                 </Text>
               </Pressable>
@@ -544,7 +544,7 @@ export function RecipeContent({
           </View>
 
           <View style={styles.servingsGroup}>
-            <Text style={styles.servingsUnitLabel} allowFontScaling={false}>
+            <Text style={styles.servingsUnitLabel} maxFontSizeMultiplier={1.2}>
               {recipe.servingsUnit || 'מנות'}
             </Text>
             <View style={styles.stepperPill}>
@@ -633,7 +633,6 @@ export function RecipeContent({
                           <Text
                             testID={`ingredient-amount-${ing.globalIndex}`}
                             style={[styles.amountText, isChecked && styles.textChecked]}
-                            allowFontScaling={false}
                           >
                             {ing.amount}
                           </Text>
@@ -679,7 +678,7 @@ export function RecipeContent({
                     collapsable={false}
                     style={styles.stageHeaderRow}
                   >
-                    <Text style={styles.stageNumLabel} allowFontScaling={false}>
+                    <Text style={styles.stageNumLabel} maxFontSizeMultiplier={1.25}>
                       {`שלב ${String(stage.stageIndex + 1).padStart(2, '0')}`}
                     </Text>
                     <Text style={styles.stageTitle}>{stage.title}</Text>
@@ -759,7 +758,7 @@ export function RecipeContent({
                       </View>
                       <View style={styles.mediaTypePill}>
                         <Ionicons name="videocam-outline" size={12} color={colors.buttonColor} />
-                        <Text style={styles.mediaTypeText} allowFontScaling={false}>
+                        <Text style={styles.mediaTypeText} maxFontSizeMultiplier={1.2}>
                           סרטון
                         </Text>
                       </View>

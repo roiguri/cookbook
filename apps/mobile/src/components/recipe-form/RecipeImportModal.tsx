@@ -501,7 +501,7 @@ export function RecipeImportModal({
             <Text
               style={[styles.tabLabel, mode === 'image' && styles.tabLabelActive]}
               numberOfLines={1}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               מתמונה
             </Text>
@@ -522,7 +522,7 @@ export function RecipeImportModal({
             <Text
               style={[styles.tabLabel, mode === 'url' && styles.tabLabelActive]}
               numberOfLines={1}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               מכתובת URL
             </Text>
@@ -543,7 +543,7 @@ export function RecipeImportModal({
             <Text
               style={[styles.tabLabel, mode === 'video' && styles.tabLabelActive]}
               numberOfLines={1}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               מסרטון YouTube
             </Text>
@@ -716,10 +716,11 @@ export function RecipeImportModal({
                   testID="ai-paste-url-btn"
                   onPress={() => void handlePasteUrl(mode)}
                   accessibilityLabel="הדבק קישור מהלוח"
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   style={styles.pastePillBtn}
                 >
                   <Ionicons name="clipboard-outline" size={14} color={colors.primaryDark} />
-                  <Text style={styles.pastePillText} allowFontScaling={false}>
+                  <Text style={styles.pastePillText} maxFontSizeMultiplier={1.2}>
                     הדבק מהלוח
                   </Text>
                 </PressableScale>
@@ -759,7 +760,7 @@ export function RecipeImportModal({
                     variant="icon"
                     testID="ai-clear-url-btn"
                     accessibilityLabel="נקה קישור"
-                    hitSlop={6}
+                    hitSlop={8}
                     onPress={() => {
                       if (mode === 'url') {
                         setWebUrl('');

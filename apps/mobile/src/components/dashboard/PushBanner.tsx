@@ -145,7 +145,7 @@ export function PushBanner({ uid }: PushBannerProps) {
           <PressableScale
             testID="push-opt-out-btn"
             disabled={busy}
-            hitSlop={6}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
             onPress={() => {
               void handleOptOut();
             }}
@@ -156,7 +156,7 @@ export function PushBanner({ uid }: PushBannerProps) {
             {busy ? (
               <ActivityIndicator size="small" color={colors.primaryDark} />
             ) : (
-              <Text style={styles.optOutLinkText} allowFontScaling={false}>
+              <Text style={styles.optOutLinkText} maxFontSizeMultiplier={1.2}>
                 כבה
               </Text>
             )}

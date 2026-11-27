@@ -161,10 +161,10 @@ export function TocDrawer({
             style={[styles.header, { paddingTop: Math.max(insets.top + spacing.sm, spacing.lg) }]}
           >
             <View style={styles.headerTitleCol}>
-              <Text style={styles.headerTitle} allowFontScaling={false}>
+              <Text style={styles.headerTitle} maxFontSizeMultiplier={1.25}>
                 תוכן עניינים
               </Text>
-              <Text style={styles.headerMeta} allowFontScaling={false}>
+              <Text style={styles.headerMeta} maxFontSizeMultiplier={1.2}>
                 {`${sections.length} פרקים · ${totalPages} עמודים`}
               </Text>
             </View>
@@ -198,6 +198,7 @@ export function TocDrawer({
               {searchQuery.length > 0 ? (
                 <PressableScale
                   variant="icon"
+                  hitSlop={11}
                   onPress={() => setSearchQuery('')}
                   accessibilityRole="button"
                   accessibilityLabel="נקה חיפוש"
@@ -241,6 +242,7 @@ export function TocDrawer({
                       {hasRecipes ? (
                         <PressableScale
                           variant="icon"
+                          hitSlop={7}
                           onPress={() => toggleCategoryCollapse(section.name)}
                           accessibilityRole="button"
                           accessibilityLabel={isExpanded ? 'כווץ קטגוריה' : 'הרחב קטגוריה'}
@@ -278,7 +280,7 @@ export function TocDrawer({
                         >
                           <Text
                             style={[styles.rangeText, isActiveCategory && styles.rangeTextActive]}
-                            allowFontScaling={false}
+                            maxFontSizeMultiplier={1.2}
                           >
                             {`${section.startPage}–${section.endPage}`}
                           </Text>
@@ -317,7 +319,7 @@ export function TocDrawer({
                                     styles.pageBadgeText,
                                     isActiveRecipe && styles.pageBadgeTextActive,
                                   ]}
-                                  allowFontScaling={false}
+                                  maxFontSizeMultiplier={1.2}
                                 >
                                   {String(recipe.page)}
                                 </Text>

@@ -717,7 +717,7 @@ export default function RecipeDetailScreen() {
               <View style={styles.notFoundIconCircle}>
                 <Ionicons name="restaurant-outline" size={34} color={colors.primaryDark} />
               </View>
-              <Text style={styles.notFoundEyebrow} allowFontScaling={false}>
+              <Text style={styles.notFoundEyebrow} maxFontSizeMultiplier={1.25}>
                 מתכון לא נמצא
               </Text>
               <Text style={styles.notFoundTitle}>המתכון הזה לא זמין</Text>

@@ -314,12 +314,13 @@ export function ShareFamilyModal({
             <PressableScale
               testID="share-family-send-link-btn"
               onPress={handleSendLink}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
               style={styles.sendLinkBtn}
               accessibilityRole="button"
               accessibilityLabel="שליחת קישור"
             >
               <Ionicons name="link-outline" size={15} color={colors.buttonColor} />
-              <Text allowFontScaling={false} style={styles.sendLinkText}>
+              <Text maxFontSizeMultiplier={1.2} style={styles.sendLinkText}>
                 שליחת קישור
               </Text>
             </PressableScale>
@@ -416,6 +417,7 @@ export function ShareFamilyModal({
                               <PressableScale
                                 testID={`share-family-remove-${person.uid}`}
                                 disabled={isRemoving}
+                                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                                 onPress={() => handleRemove(person.uid)}
                                 accessibilityRole="button"
                                 accessibilityLabel={`הסרת הגישה של ${person.name}`}
@@ -424,7 +426,7 @@ export function ShareFamilyModal({
                                 {isRemoving ? (
                                   <ActivityIndicator size="small" color={colors.secondaryDark} />
                                 ) : (
-                                  <Text allowFontScaling={false} style={styles.removeBtnText}>
+                                  <Text maxFontSizeMultiplier={1.2} style={styles.removeBtnText}>
                                     הסרה
                                   </Text>
                                 )}
@@ -465,7 +467,7 @@ export function ShareFamilyModal({
                           <Pressable
                             onPress={() => setSearchQuery('')}
                             accessibilityLabel="נקה חיפוש"
-                            hitSlop={8}
+                            hitSlop={11}
                           >
                             <Ionicons name="close-circle" size={16} color={colors.ink3} />
                           </Pressable>

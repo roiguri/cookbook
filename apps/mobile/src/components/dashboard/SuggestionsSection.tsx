@@ -340,7 +340,7 @@ export function SuggestionsSection({
                           </Text>
                         </View>
                         <View style={styles.reviewPill}>
-                          <Text style={styles.reviewPillText} allowFontScaling={false}>
+                          <Text style={styles.reviewPillText} maxFontSizeMultiplier={1.2}>
                             הצג
                           </Text>
                         </View>

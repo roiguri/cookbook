@@ -280,7 +280,7 @@ export default function DashboardScreen() {
             ) : (
               <Ionicons name="refresh" size={16} color={colors.primaryDark} />
             )}
-            <Text style={styles.masterRefreshLabel} allowFontScaling={false}>
+            <Text style={styles.masterRefreshLabel} maxFontSizeMultiplier={1.2}>
               רענן הכל
             </Text>
           </PressableScale>

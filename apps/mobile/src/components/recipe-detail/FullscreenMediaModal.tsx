@@ -389,7 +389,7 @@ export function FullscreenMediaModal({
 
             {hasMultiple ? (
               <View style={styles.counterPill}>
-                <Text style={styles.counterText} allowFontScaling={false}>
+                <Text style={styles.counterText} maxFontSizeMultiplier={1.2}>
                   {`\u2066${activeIndex + 1} / ${items.length}\u2069`}
                 </Text>
               </View>
@@ -473,7 +473,7 @@ export function FullscreenMediaModal({
             {currentItem?.caption ? (
               <Text style={styles.captionText}>{currentItem.caption}</Text>
             ) : currentItem?.type === 'image' ? (
-              <Text style={styles.hintText} allowFontScaling={false}>
+              <Text style={styles.hintText} maxFontSizeMultiplier={1.25}>
                 הקישו פעמיים או צבטו כדי להגדיל
               </Text>
             ) : null}
@@ -486,10 +486,11 @@ export function FullscreenMediaModal({
                   onPress={handlePrev}
                   accessibilityRole="button"
                   accessibilityLabel="הקודם"
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                   style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
                 >
                   <Ionicons name="chevron-forward" size={18} color={colors.buttonColor} />
-                  <Text style={styles.navBtnText} allowFontScaling={false}>
+                  <Text style={styles.navBtnText} maxFontSizeMultiplier={1.2}>
                     הקודם
                   </Text>
                 </PressableScale>
@@ -509,9 +510,10 @@ export function FullscreenMediaModal({
                   onPress={handleNext}
                   accessibilityRole="button"
                   accessibilityLabel="הבא"
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                   style={[styles.navBtn, activeIndex >= items.length - 1 && styles.navBtnDisabled]}
                 >
-                  <Text style={styles.navBtnText} allowFontScaling={false}>
+                  <Text style={styles.navBtnText} maxFontSizeMultiplier={1.2}>
                     הבא
                   </Text>
                   <Ionicons name="chevron-back" size={18} color={colors.buttonColor} />

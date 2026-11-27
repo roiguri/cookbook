@@ -349,7 +349,7 @@ export function ZoomablePage({
               <View pointerEvents="none" style={styles.spinnerOverlay}>
                 <View style={styles.spinnerBadge}>
                   <ActivityIndicator size="small" color={colors.primaryDark} />
-                  <Text style={styles.spinnerText} allowFontScaling={false}>
+                  <Text style={styles.spinnerText} maxFontSizeMultiplier={1.25}>
                     {`טוען עמוד ${pageNumber}...`}
                   </Text>
                 </View>

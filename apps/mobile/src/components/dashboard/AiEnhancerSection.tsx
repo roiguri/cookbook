@@ -552,7 +552,7 @@ export function AiEnhancerSection({
                       style={styles.comparePane}
                     >
                       <View style={styles.paneLabelPill}>
-                        <Text style={styles.paneLabelText} allowFontScaling={false}>
+                        <Text style={styles.paneLabelText} maxFontSizeMultiplier={1.2}>
                           לפני
                         </Text>
                       </View>
@@ -580,7 +580,7 @@ export function AiEnhancerSection({
                       style={styles.comparePane}
                     >
                       <View style={styles.paneLabelPill}>
-                        <Text style={styles.paneLabelText} allowFontScaling={false}>
+                        <Text style={styles.paneLabelText} maxFontSizeMultiplier={1.2}>
                           אחרי
                         </Text>
                       </View>

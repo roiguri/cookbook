@@ -58,12 +58,17 @@ export function StackHeader({
 
         <View style={styles.textCol}>
           {title ? (
-            <Text testID={titleTestID} style={styles.title} numberOfLines={1}>
+            <Text
+              testID={titleTestID}
+              style={styles.title}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.25}
+            >
               {title}
             </Text>
           ) : null}
           {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
+            <Text style={styles.subtitle} numberOfLines={1} maxFontSizeMultiplier={1.25}>
               {subtitle}
             </Text>
           ) : null}

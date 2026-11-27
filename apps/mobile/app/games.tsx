@@ -28,7 +28,7 @@ export default function GamesScreen() {
       <View style={styles.topRow}>
         <View style={styles.badgePill}>
           <Ionicons name="sparkles" size={14} color={colors.primaryDark} />
-          <Text style={styles.badgeText} allowFontScaling={false}>
+          <Text style={styles.badgeText} maxFontSizeMultiplier={1.2}>
             סוד המטבח
           </Text>
         </View>
@@ -89,7 +89,7 @@ export default function GamesScreen() {
                       styles.orientationChipText,
                       isLandscape && styles.orientationChipTextLandscape,
                     ]}
-                    allowFontScaling={false}
+                    maxFontSizeMultiplier={1.2}
                   >
                     {orientationHint}
                   </Text>

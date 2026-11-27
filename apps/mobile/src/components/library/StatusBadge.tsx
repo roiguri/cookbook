@@ -122,7 +122,7 @@ export function StatusBadge({
       <Text
         numberOfLines={1}
         ellipsizeMode="tail"
-        allowFontScaling={false}
+        maxFontSizeMultiplier={1.2}
         style={[styles.label, tone.label]}
       >
         {label}

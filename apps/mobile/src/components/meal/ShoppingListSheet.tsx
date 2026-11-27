@@ -317,7 +317,7 @@ export function ShoppingListSheet({
               size={18}
               color={colors.buttonColor}
             />
-            <Text style={styles.footerPrimaryLabel} allowFontScaling={false}>
+            <Text style={styles.footerPrimaryLabel} maxFontSizeMultiplier={1.25}>
               {copiedFeedback ? 'הועתק!' : 'העתק ללוח'}
             </Text>
           </PressableScale>
@@ -330,7 +330,7 @@ export function ShoppingListSheet({
             style={styles.footerSecondaryBtn}
           >
             <Ionicons name="share-social-outline" size={18} color={colors.primaryDark} />
-            <Text style={styles.footerSecondaryLabel} allowFontScaling={false}>
+            <Text style={styles.footerSecondaryLabel} maxFontSizeMultiplier={1.25}>
               שתף
             </Text>
           </PressableScale>
@@ -348,11 +348,12 @@ export function ShoppingListSheet({
             onPress={() => setView('all')}
             accessibilityRole="button"
             accessibilityState={{ selected: view === 'all' }}
+            hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
             style={[styles.segmentBtn, view === 'all' && styles.segmentBtnActive]}
           >
             <Text
               style={[styles.segmentLabel, view === 'all' && styles.segmentLabelActive]}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               כל המצרכים
             </Text>
@@ -363,11 +364,12 @@ export function ShoppingListSheet({
             onPress={() => setView('current')}
             accessibilityRole="button"
             accessibilityState={{ selected: view === 'current' }}
+            hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
             style={[styles.segmentBtn, view === 'current' && styles.segmentBtnActive]}
           >
             <Text
               style={[styles.segmentLabel, view === 'current' && styles.segmentLabelActive]}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               מתכון נוכחי
             </Text>
@@ -379,9 +381,10 @@ export function ShoppingListSheet({
             testID="shopping-select-all-btn"
             onPress={() => onBulkSelectRecipes(true, visibleRecipeIds)}
             accessibilityRole="button"
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
             style={styles.bulkBtn}
           >
-            <Text style={styles.bulkText} allowFontScaling={false}>
+            <Text style={styles.bulkText} maxFontSizeMultiplier={1.25}>
               בחר הכל
             </Text>
           </PressableScale>
@@ -392,9 +395,10 @@ export function ShoppingListSheet({
             testID="shopping-deselect-all-btn"
             onPress={() => onBulkSelectRecipes(false, visibleRecipeIds)}
             accessibilityRole="button"
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
             style={styles.bulkBtn}
           >
-            <Text style={styles.bulkText} allowFontScaling={false}>
+            <Text style={styles.bulkText} maxFontSizeMultiplier={1.25}>
               בטל הכל
             </Text>
           </PressableScale>
@@ -461,7 +465,7 @@ export function ShoppingListSheet({
                     {recipe.name}
                   </Text>
                   <View style={styles.servingsPill}>
-                    <Text style={styles.servingsPillText} allowFontScaling={false}>
+                    <Text style={styles.servingsPillText} maxFontSizeMultiplier={1.2}>
                       {`${targetServings} ${recipe.servingsUnit || 'מנות'}`}
                     </Text>
                   </View>

@@ -113,12 +113,13 @@ const MealTabsBar = React.memo(function MealTabsBar({
               onPress={() => onSelectTab(item.id)}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
               style={styles.tabSelectArea}
             >
               <Text
                 style={[styles.tabLabel, isActive && styles.tabLabelActive]}
                 numberOfLines={1}
-                allowFontScaling={false}
+                maxFontSizeMultiplier={1.2}
               >
                 {item.name}
               </Text>
@@ -130,7 +131,7 @@ const MealTabsBar = React.memo(function MealTabsBar({
               onPress={() => onRequestRemove(item.id)}
               accessibilityRole="button"
               accessibilityLabel={`הסר ${item.name} מהארוחה`}
-              hitSlop={6}
+              hitSlop={9}
               style={[styles.tabRemoveBtn, isActive && styles.tabRemoveBtnActive]}
             >
               <Ionicons
@@ -550,10 +551,11 @@ export default function MyMealScreen() {
                 onPress={() => setShoppingSheetOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="רשימת מצרכים"
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 style={styles.shoppingBtn}
               >
                 <Ionicons name="clipboard-outline" size={16} color={colors.buttonColor} />
-                <Text style={styles.shoppingBtnLabel} allowFontScaling={false}>
+                <Text style={styles.shoppingBtnLabel} maxFontSizeMultiplier={1.2}>
                   מצרכים
                 </Text>
                 {selectedShoppingCount > 0 ? (

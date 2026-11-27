@@ -520,7 +520,7 @@ function FormSectionHeader({
           endAction
         ) : optional ? (
           <View style={styles.optionalPill}>
-            <Text style={styles.optionalPillText} allowFontScaling={false}>
+            <Text style={styles.optionalPillText} maxFontSizeMultiplier={1.2}>
               אופציונלי
             </Text>
           </View>
@@ -628,6 +628,7 @@ function IngredientRowEditor({
             variant="icon"
             disabled={disabled}
             accessibilityLabel="בחר יחידת מידה"
+            hitSlop={{ top: 4, bottom: 4, left: 7, right: 7 }}
             onPress={onOpenUnitPicker}
             style={styles.unitQuickBtn}
           >
@@ -2001,7 +2002,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                         >
                           <Text
                             style={[styles.diffPillText, selected && styles.diffPillTextSelected]}
-                            allowFontScaling={false}
+                            maxFontSizeMultiplier={1.2}
                           >
                             {diff}
                           </Text>
@@ -2030,6 +2031,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                     <PressableScale
                       testID="recipe-form-sectioned-toggle"
                       disabled={disabled || submitting}
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                       onPress={toggleSectionedIngredients}
                       style={[
                         styles.modeTogglePill,
@@ -2048,7 +2050,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                           styles.modeTogglePillText,
                           state.isSectionedIngredients && styles.modeToggleTextActive,
                         ]}
-                        allowFontScaling={false}
+                        maxFontSizeMultiplier={1.2}
                       >
                         {state.isSectionedIngredients ? 'רשימה פשוטה' : 'קבץ לקטגוריות'}
                       </Text>
@@ -2338,6 +2340,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                     <PressableScale
                       testID="recipe-form-staged-toggle"
                       disabled={disabled || submitting}
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                       onPress={toggleStagedInstructions}
                       style={[
                         styles.modeTogglePill,
@@ -2354,7 +2357,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                           styles.modeTogglePillText,
                           state.isStagedInstructions && styles.modeToggleTextActive,
                         ]}
-                        allowFontScaling={false}
+                        maxFontSizeMultiplier={1.2}
                       >
                         {state.isStagedInstructions ? 'רשימה פשוטה' : 'חלק לשלבים'}
                       </Text>
@@ -2676,7 +2679,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                         )}
                         {img.isPrimary ? (
                           <View style={styles.primaryTag}>
-                            <Text style={styles.primaryTagText} allowFontScaling={false}>
+                            <Text style={styles.primaryTagText} maxFontSizeMultiplier={1.2}>
                               ראשית
                             </Text>
                           </View>
@@ -2687,10 +2690,11 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                         {!img.isPrimary ? (
                           <PressableScale
                             disabled={disabled || submitting}
+                            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                             onPress={() => setPrimaryPhoto(img.id)}
                             style={styles.photoSmallAction}
                           >
-                            <Text style={styles.photoSmallActionText} allowFontScaling={false}>
+                            <Text style={styles.photoSmallActionText} maxFontSizeMultiplier={1.2}>
                               הגדר כראשית
                             </Text>
                           </PressableScale>
@@ -2698,6 +2702,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                         <PressableScale
                           variant="icon"
                           disabled={disabled || submitting || idx === 0}
+                          hitSlop={7}
                           onPress={() => movePhoto(idx, -1)}
                           accessibilityLabel="הזז קדימה"
                           style={[styles.miniIconBtn, idx === 0 && styles.controlDisabled]}
@@ -2707,6 +2712,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                         <PressableScale
                           variant="icon"
                           disabled={disabled || submitting || idx === state.images.length - 1}
+                          hitSlop={7}
                           onPress={() => movePhoto(idx, 1)}
                           accessibilityLabel="הזז אחורה"
                           style={[
@@ -2719,6 +2725,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                         <PressableScale
                           variant="icon"
                           disabled={disabled || submitting}
+                          hitSlop={7}
                           onPress={() => removePhoto(idx)}
                           accessibilityLabel="הסר תמונה"
                           style={styles.miniIconBtnDanger}
@@ -2793,6 +2800,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                     <PressableScale
                       variant="icon"
                       disabled={disabled || submitting || idx === 0}
+                      hitSlop={7}
                       onPress={() => moveMediaItem(idx, -1)}
                       accessibilityLabel="הזז מדיה למעלה"
                       style={[styles.miniIconBtn, idx === 0 && styles.controlDisabled]}
@@ -2802,6 +2810,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                     <PressableScale
                       variant="icon"
                       disabled={disabled || submitting || idx === state.mediaItems.length - 1}
+                      hitSlop={7}
                       onPress={() => moveMediaItem(idx, 1)}
                       accessibilityLabel="הזז מדיה למטה"
                       style={[
@@ -2814,6 +2823,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                     <PressableScale
                       variant="icon"
                       disabled={disabled || submitting}
+                      hitSlop={7}
                       onPress={() => removeMediaItem(idx)}
                       accessibilityLabel="הסר מדיה"
                       style={styles.miniIconBtnDanger}

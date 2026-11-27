@@ -291,7 +291,7 @@ export function GameHostModal({
             style={[styles.closeBtn, isCompactLandscape && styles.closeBtnCompact]}
           >
             <Ionicons name="arrow-forward" size={16} color={colors.ink2} />
-            <Text style={styles.closeBtnText} numberOfLines={1} allowFontScaling={false}>
+            <Text style={styles.closeBtnText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
               {resolvedCloseLabel}
             </Text>
           </PressableScale>
@@ -317,7 +317,7 @@ export function GameHostModal({
                     styles.orientationBadge,
                     orientationBadge === 'landscape' && styles.orientationBadgeLandscape,
                   ]}
-                  allowFontScaling={false}
+                  maxFontSizeMultiplier={1.2}
                   numberOfLines={1}
                 >
                   {orientationBadge}
@@ -332,7 +332,7 @@ export function GameHostModal({
                     status === 'complete' && styles.statusBadgeSuccess,
                     status === 'error' && styles.statusBadgeError,
                   ]}
-                  allowFontScaling={false}
+                  maxFontSizeMultiplier={1.2}
                   numberOfLines={1}
                 >
                   {statusIndicatorText}
@@ -361,7 +361,7 @@ export function GameHostModal({
                 styles.orientationBadge,
                 orientationBadge === 'landscape' && styles.orientationBadgeLandscape,
               ]}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
               numberOfLines={1}
             >
               {orientationBadge}
@@ -376,7 +376,7 @@ export function GameHostModal({
                 status === 'complete' && styles.statusBadgeSuccess,
                 status === 'error' && styles.statusBadgeError,
               ]}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
               numberOfLines={1}
             >
               {statusIndicatorText}

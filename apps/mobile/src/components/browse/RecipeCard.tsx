@@ -230,7 +230,7 @@ export function RecipeCard({
 
       <View style={[styles.body, isCompactMode && styles.bodyCompact, dense && styles.bodyDense]}>
         {categoryLabel ? (
-          <Text style={styles.categoryText} numberOfLines={1} allowFontScaling={false}>
+          <Text style={styles.categoryText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
             {categoryLabel}
           </Text>
         ) : null}
@@ -245,7 +245,7 @@ export function RecipeCard({
           {timeText ? (
             <View style={styles.metaItem}>
               <Ionicons name="time-outline" size={13} color={colors.ink3} />
-              <Text style={styles.metaText} numberOfLines={1} allowFontScaling={false}>
+              <Text style={styles.metaText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                 {timeText}
               </Text>
             </View>
@@ -255,7 +255,7 @@ export function RecipeCard({
             <Text
               style={[styles.difficultyText, { color: getDifficultyColor(recipe.difficulty) }]}
               numberOfLines={1}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               {recipe.difficulty}
             </Text>

@@ -115,7 +115,12 @@ export function LoginForm({ onSuccess, onForgotPress }: LoginFormProps) {
         </View>
       </View>
 
-      <Pressable testID="auth-forgot-link" onPress={onForgotPress} style={styles.forgotLink}>
+      <Pressable
+        testID="auth-forgot-link"
+        onPress={onForgotPress}
+        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+        style={styles.forgotLink}
+      >
         <Text style={styles.forgotText}>שכחת סיסמה?</Text>
       </Pressable>
 
@@ -204,8 +209,10 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   eyeBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   forgotLink: {
     alignSelf: 'flex-start',

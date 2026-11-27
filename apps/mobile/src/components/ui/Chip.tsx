@@ -17,10 +17,11 @@ export function Chip({ label, selected = false, onPress, testID, style }: ChipPr
       testID={testID}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       onPress={onPress}
       style={[styles.chip, selected && styles.selected, style]}
     >
-      <Text style={[styles.label, selected && styles.labelSelected]} allowFontScaling={false}>
+      <Text style={[styles.label, selected && styles.labelSelected]} maxFontSizeMultiplier={1.25}>
         {label}
       </Text>
     </PressableScale>

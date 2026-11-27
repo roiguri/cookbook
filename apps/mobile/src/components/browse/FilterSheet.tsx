@@ -371,7 +371,7 @@ export function FilterSheet({
                     onPress={handleClearMainIngredient}
                     accessibilityRole="button"
                     accessibilityLabel="נקה מרכיב עיקרי"
-                    hitSlop={8}
+                    hitSlop={11}
                     style={styles.inlineClearBtn}
                   >
                     <Ionicons name="close-circle" size={18} color={colors.ink3} />
@@ -402,7 +402,7 @@ export function FilterSheet({
                     {ingredientSearch.length > 0 ? (
                       <Pressable
                         onPress={() => setIngredientSearch('')}
-                        hitSlop={8}
+                        hitSlop={11}
                         accessibilityLabel="נקה חיפוש מרכיב"
                       >
                         <Ionicons name="close-circle" size={16} color={colors.ink3} />
@@ -491,8 +491,11 @@ export function FilterSheet({
                 תגיות{draft.tags.length > 0 ? ` (${draft.tags.length} נבחרו)` : ''}
               </Text>
               {draft.tags.length > 0 ? (
-                <Pressable onPress={() => setDraft((prev) => ({ ...prev, tags: [] }))} hitSlop={6}>
-                  <Text style={styles.clearInlineLink} allowFontScaling={false}>
+                <Pressable
+                  onPress={() => setDraft((prev) => ({ ...prev, tags: [] }))}
+                  hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                >
+                  <Text style={styles.clearInlineLink} maxFontSizeMultiplier={1.25}>
                     נקה תגיות
                   </Text>
                 </Pressable>
@@ -509,10 +512,11 @@ export function FilterSheet({
                     testID={`filter-selected-tag-${tag}`}
                     accessibilityRole="button"
                     accessibilityLabel={`הסר תגית ${tag}`}
+                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                     onPress={() => handleRemoveTag(tag)}
                     style={styles.selectedTagPill}
                   >
-                    <Text style={styles.selectedTagText} allowFontScaling={false}>
+                    <Text style={styles.selectedTagText} maxFontSizeMultiplier={1.2}>
                       {tag}
                     </Text>
                     <Ionicons name="close" size={14} color={colors.buttonColor} />
@@ -551,7 +555,7 @@ export function FilterSheet({
               {tagSearch.length > 0 ? (
                 <Pressable
                   onPress={() => setTagSearch('')}
-                  hitSlop={8}
+                  hitSlop={11}
                   accessibilityLabel="נקה חיפוש תגית"
                 >
                   <Ionicons name="close-circle" size={17} color={colors.ink3} />
@@ -566,7 +570,7 @@ export function FilterSheet({
                     return next;
                   });
                 }}
-                hitSlop={8}
+                hitSlop={11}
                 accessibilityRole="button"
                 accessibilityLabel={showTagsDropdown ? 'סגור רשימת תגיות' : 'פתח רשימת תגיות'}
                 style={styles.dropdownChevronBtn}

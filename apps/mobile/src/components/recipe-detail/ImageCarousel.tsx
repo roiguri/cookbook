@@ -249,7 +249,7 @@ export function ImageCarousel({
 
       {multiple ? (
         <View style={styles.counterBadge} pointerEvents="none">
-          <Text style={styles.counterText} allowFontScaling={false}>
+          <Text style={styles.counterText} maxFontSizeMultiplier={1.2}>
             {`\u2066${clampedActive + 1} / ${slides.length}\u2069`}
           </Text>
         </View>
@@ -269,7 +269,7 @@ export function ImageCarousel({
                 onPress={() => handleSelectDot(idx)}
                 accessibilityRole="button"
                 accessibilityLabel={`תמונה ${idx + 1}`}
-                hitSlop={8}
+                hitSlop={{ top: 14, bottom: 14, left: 6, right: 6 }}
                 style={[styles.dot, isActive && styles.dotActive]}
               />
             );

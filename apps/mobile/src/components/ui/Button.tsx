@@ -42,6 +42,7 @@ export function Button({
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
+      hitSlop={size === 'sm' ? { top: 4, bottom: 4, left: 4, right: 4 } : undefined}
       onPress={onPress}
       style={[
         styles.base,
@@ -62,7 +63,10 @@ export function Button({
       ) : (
         <>
           {icon}
-          <Text style={[styles.label, styles[`label_${variant}`], styles[`labelSize_${size}`]]}>
+          <Text
+            maxFontSizeMultiplier={1.3}
+            style={[styles.label, styles[`label_${variant}`], styles[`labelSize_${size}`]]}
+          >
             {label}
           </Text>
         </>

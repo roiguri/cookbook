@@ -225,7 +225,7 @@ export default function HomeScreen() {
         <Card testID="home-hero" style={styles.heroCard}>
           <View style={styles.heroKickerRow}>
             <Ionicons name="sparkles-outline" size={14} color={colors.primaryDark} />
-            <Text style={styles.heroKicker} allowFontScaling={false}>
+            <Text style={styles.heroKicker} maxFontSizeMultiplier={1.25}>
               המטבח המשפחתי
             </Text>
           </View>
@@ -314,10 +314,11 @@ export default function HomeScreen() {
             <PressableScale
               variant="button"
               testID="home-browse-all-btn"
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               onPress={() => router.navigate('/(tabs)/categories')}
               style={styles.sectionLink}
             >
-              <Text style={styles.sectionLinkText} allowFontScaling={false}>
+              <Text style={styles.sectionLinkText} maxFontSizeMultiplier={1.25}>
                 לכל המתכונים
               </Text>
               <Ionicons name="chevron-back" size={15} color={colors.primaryDark} />
@@ -357,7 +358,11 @@ export default function HomeScreen() {
                       <Ionicons name="restaurant-outline" size={26} color={colors.ink3} />
                     )}
                   </View>
-                  <Text style={styles.categoryTileLabel} numberOfLines={2} allowFontScaling={false}>
+                  <Text
+                    style={styles.categoryTileLabel}
+                    numberOfLines={2}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {CATEGORY_MAP[catId] || catId}
                   </Text>
                 </PressableScale>
@@ -375,6 +380,7 @@ export default function HomeScreen() {
                 <PressableScale
                   variant="button"
                   testID="home-next-all-link"
+                  hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
                   onPress={() =>
                     router.push({
                       pathname: '/(tabs)/my-recipes',
@@ -383,7 +389,7 @@ export default function HomeScreen() {
                   }
                   style={styles.sectionLink}
                 >
-                  <Text style={styles.sectionLinkText} allowFontScaling={false}>
+                  <Text style={styles.sectionLinkText} maxFontSizeMultiplier={1.25}>
                     הכל
                   </Text>
                   <Ionicons name="chevron-back" size={15} color={colors.primaryDark} />
@@ -438,10 +444,11 @@ export default function HomeScreen() {
             <PressableScale
               variant="button"
               testID="home-featured-all-link"
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               onPress={() => router.navigate('/(tabs)/categories')}
               style={styles.sectionLink}
             >
-              <Text style={styles.sectionLinkText} allowFontScaling={false}>
+              <Text style={styles.sectionLinkText} maxFontSizeMultiplier={1.25}>
                 כל המתכונים
               </Text>
               <Ionicons name="chevron-back" size={15} color={colors.primaryDark} />

@@ -157,7 +157,7 @@ export function CookModePanel({
           <View style={styles.bannerTopRow}>
             <View testID="cook-mode-wake-lock-badge" collapsable={false} style={styles.wakeBadge}>
               <Ionicons name="sunny-outline" size={14} color={colors.primaryDark} />
-              <Text style={styles.wakeBadgeText} allowFontScaling={false}>
+              <Text style={styles.wakeBadgeText} maxFontSizeMultiplier={1.2}>
                 המסך יישאר דלוק
               </Text>
             </View>
@@ -168,6 +168,7 @@ export function CookModePanel({
                 onPress={() => setPeekOpen((prev) => !prev)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: peekOpen }}
+                hitSlop={{ top: 7, bottom: 7, left: 4, right: 4 }}
                 style={[styles.peekToggleBtn, peekOpen && styles.peekToggleBtnOpen]}
               >
                 <Ionicons
@@ -175,7 +176,7 @@ export function CookModePanel({
                   size={15}
                   color={colors.primaryDark}
                 />
-                <Text style={styles.peekToggleText} allowFontScaling={false}>
+                <Text style={styles.peekToggleText} maxFontSizeMultiplier={1.2}>
                   {peekOpen ? 'הסתר מצרכים' : 'הצצה במצרכים'}
                 </Text>
               </PressableScale>
@@ -209,11 +210,11 @@ export function CookModePanel({
           {currentStep ? (
             <View style={styles.stepFocusBox}>
               <View style={styles.stepMetaRow}>
-                <Text style={styles.stepCounter} allowFontScaling={false}>
+                <Text style={styles.stepCounter} maxFontSizeMultiplier={1.25}>
                   {`שלב ${safeIndex + 1} מתוך ${totalSteps}`}
                 </Text>
                 {currentStep.stageTitle ? (
-                  <Text style={styles.stagePillText} numberOfLines={1} allowFontScaling={false}>
+                  <Text style={styles.stagePillText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                     {currentStep.stageTitle}
                   </Text>
                 ) : null}
@@ -235,7 +236,7 @@ export function CookModePanel({
                   ]}
                 >
                   <Ionicons name="chevron-forward" size={18} color={colors.ink} />
-                  <Text style={styles.stepNavSecondaryText} allowFontScaling={false}>
+                  <Text style={styles.stepNavSecondaryText} maxFontSizeMultiplier={1.25}>
                     שלב קודם
                   </Text>
                 </PressableScale>
@@ -252,7 +253,7 @@ export function CookModePanel({
                     !canGoNext && styles.stepNavBtnDisabled,
                   ]}
                 >
-                  <Text style={styles.stepNavPrimaryText} allowFontScaling={false}>
+                  <Text style={styles.stepNavPrimaryText} maxFontSizeMultiplier={1.25}>
                     שלב הבא
                   </Text>
                   <Ionicons name="chevron-back" size={18} color={colors.buttonColor} />

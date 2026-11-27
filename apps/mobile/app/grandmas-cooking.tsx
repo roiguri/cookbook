@@ -257,13 +257,14 @@ export default function GrandmasCookingScreen() {
           <PressableScale
             variant="button"
             testID="grandma-toc-btn"
+            hitSlop={4}
             onPress={() => setTocOpen(true)}
             accessibilityRole="button"
             accessibilityLabel="פתח תוכן עניינים"
             style={styles.tocBtn}
           >
             <Ionicons name="list-outline" size={18} color={colors.primaryDark} />
-            <Text style={styles.tocBtnText} allowFontScaling={false}>
+            <Text style={styles.tocBtnText} maxFontSizeMultiplier={1.2}>
               תוכן עניינים
             </Text>
           </PressableScale>
@@ -278,7 +279,7 @@ export default function GrandmasCookingScreen() {
             size={14}
             color={colors.ink3}
           />
-          <Text style={styles.toolsHintText} numberOfLines={1} allowFontScaling={false}>
+          <Text style={styles.toolsHintText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
             {isZoomed ? `מוגדל ${zoomScale.toFixed(1)}x · גררו להזזה` : 'צבוט או הקש פעמיים להגדלה'}
           </Text>
         </View>
@@ -287,6 +288,7 @@ export default function GrandmasCookingScreen() {
           <PressableScale
             variant="button"
             testID="grandma-zoom-reset-btn"
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             onPress={handleToggleZoom}
             accessibilityRole="button"
             accessibilityLabel={isZoomed ? 'איפוס זום' : 'הגדלת עמוד'}
@@ -299,7 +301,7 @@ export default function GrandmasCookingScreen() {
             />
             <Text
               style={[styles.toolPillText, isZoomed && styles.toolPillTextActive]}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               {isZoomed ? 'איפוס 1x' : 'זום 2.5x'}
             </Text>
@@ -359,6 +361,7 @@ export default function GrandmasCookingScreen() {
           variant="button"
           testID="grandma-prev-btn"
           disabled={!canGoPrev}
+          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           onPress={handlePrevPage}
           accessibilityRole="button"
           accessibilityLabel="עמוד קודם"
@@ -372,7 +375,7 @@ export default function GrandmasCookingScreen() {
           />
           <Text
             style={[styles.navBtnText, !canGoPrev && styles.navBtnTextDisabled]}
-            allowFontScaling={false}
+            maxFontSizeMultiplier={1.2}
           >
             הקודם
           </Text>
@@ -382,7 +385,7 @@ export default function GrandmasCookingScreen() {
           <Text
             testID="grandma-page-indicator"
             style={styles.pageIndicatorText}
-            allowFontScaling={false}
+            maxFontSizeMultiplier={1.2}
           >
             {pageIndicatorLabel}
           </Text>
@@ -392,6 +395,7 @@ export default function GrandmasCookingScreen() {
           variant="button"
           testID="grandma-next-btn"
           disabled={!canGoNext}
+          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           onPress={handleNextPage}
           accessibilityRole="button"
           accessibilityLabel="עמוד הבא"
@@ -400,7 +404,7 @@ export default function GrandmasCookingScreen() {
         >
           <Text
             style={[styles.navBtnText, !canGoNext && styles.navBtnTextDisabled]}
-            allowFontScaling={false}
+            maxFontSizeMultiplier={1.2}
           >
             הבא
           </Text>
@@ -448,7 +452,7 @@ export default function GrandmasCookingScreen() {
             </PressableScale>
 
             <View style={styles.fullscreenIndicatorPill}>
-              <Text style={styles.fullscreenIndicatorText} allowFontScaling={false}>
+              <Text style={styles.fullscreenIndicatorText} maxFontSizeMultiplier={1.2}>
                 {pageIndicatorLabel}
               </Text>
             </View>
@@ -456,6 +460,7 @@ export default function GrandmasCookingScreen() {
             <PressableScale
               variant="button"
               testID="grandma-fullscreen-zoom-btn"
+              hitSlop={4}
               onPress={handleToggleZoom}
               accessibilityRole="button"
               accessibilityLabel={isZoomed ? 'איפוס זום' : 'הגדלת עמוד'}
@@ -466,7 +471,7 @@ export default function GrandmasCookingScreen() {
                 size={16}
                 color={colors.buttonColor}
               />
-              <Text style={styles.fullscreenZoomText} allowFontScaling={false}>
+              <Text style={styles.fullscreenZoomText} maxFontSizeMultiplier={1.2}>
                 {isZoomed ? '1x' : '2.5x'}
               </Text>
             </PressableScale>
@@ -506,7 +511,7 @@ export default function GrandmasCookingScreen() {
               style={[styles.fullscreenNavBtn, !canGoPrev && styles.fullscreenNavBtnDisabled]}
             >
               <Ionicons name="chevron-forward" size={18} color={colors.buttonColor} />
-              <Text style={styles.fullscreenNavText} allowFontScaling={false}>
+              <Text style={styles.fullscreenNavText} maxFontSizeMultiplier={1.2}>
                 הקודם
               </Text>
             </PressableScale>
@@ -519,7 +524,7 @@ export default function GrandmasCookingScreen() {
               accessibilityLabel="עמוד הבא"
               style={[styles.fullscreenNavBtn, !canGoNext && styles.fullscreenNavBtnDisabled]}
             >
-              <Text style={styles.fullscreenNavText} allowFontScaling={false}>
+              <Text style={styles.fullscreenNavText} maxFontSizeMultiplier={1.2}>
                 הבא
               </Text>
               <Ionicons name="chevron-back" size={18} color={colors.buttonColor} />

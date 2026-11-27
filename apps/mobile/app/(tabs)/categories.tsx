@@ -438,7 +438,7 @@ export default function CategoriesScreen() {
         <Text style={styles.compactHeaderTitle} numberOfLines={1}>
           {screenTitle}
         </Text>
-        <Text style={styles.compactHeaderCount} allowFontScaling={false}>
+        <Text style={styles.compactHeaderCount} maxFontSizeMultiplier={1.2}>
           {screenSubtitle}
         </Text>
       </View>
@@ -464,7 +464,7 @@ export default function CategoriesScreen() {
                 testID="categories-search-clear"
                 accessibilityRole="button"
                 accessibilityLabel="נקה חיפוש"
-                hitSlop={8}
+                hitSlop={11}
                 onPress={handleClearSearch}
                 style={styles.clearSearchBtn}
               >
@@ -478,6 +478,7 @@ export default function CategoriesScreen() {
             testID="filter-open-btn"
             accessibilityRole="button"
             accessibilityLabel="עוד מסננים"
+            hitSlop={2}
             onPress={() => setFilterSheetVisible(true)}
             style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
           >
@@ -488,7 +489,7 @@ export default function CategoriesScreen() {
             />
             <Text
               style={[styles.filterBtnText, activeFilterCount > 0 && styles.filterBtnTextActive]}
-              allowFontScaling={false}
+              maxFontSizeMultiplier={1.2}
             >
               עוד מסננים
             </Text>

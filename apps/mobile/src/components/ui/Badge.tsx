@@ -14,7 +14,7 @@ interface BadgeProps {
 export function Badge({ label, tone = 'neutral', testID, style }: BadgeProps) {
   return (
     <View testID={testID} style={[styles.badge, styles[`tone_${tone}`], style]}>
-      <Text style={[styles.text, styles[`text_${tone}`]]} allowFontScaling={false}>
+      <Text style={[styles.text, styles[`text_${tone}`]]} maxFontSizeMultiplier={1.2}>
         {label}
       </Text>
     </View>

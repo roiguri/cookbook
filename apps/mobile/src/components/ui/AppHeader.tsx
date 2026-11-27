@@ -127,7 +127,7 @@ export function AppHeader() {
             >
               <View style={styles.guestPill}>
                 <Ionicons name="person-outline" size={15} color={colors.primaryDark} />
-                <Text style={styles.guestLabel} allowFontScaling={false}>
+                <Text style={styles.guestLabel} maxFontSizeMultiplier={1.2}>
                   התחברות
                 </Text>
               </View>

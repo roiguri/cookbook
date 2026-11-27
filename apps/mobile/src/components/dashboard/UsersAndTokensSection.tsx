@@ -406,7 +406,7 @@ export function UsersAndTokensSection({
                               accessibilityLabel={`בחירת תפקיד עבור ${u.fullName || u.email || u.id}`}
                               style={styles.roleSelectTrigger}
                             >
-                              <Text style={styles.roleSelectText} allowFontScaling={false}>
+                              <Text style={styles.roleSelectText} maxFontSizeMultiplier={1.2}>
                                 {ROLE_LABELS[draftRole] || draftRole}
                               </Text>
                               <Ionicons name="chevron-down" size={16} color={colors.ink3} />

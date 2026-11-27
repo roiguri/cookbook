@@ -31,6 +31,7 @@ export function PressableScale({
   haptic = true,
   style,
   disabled,
+  hitSlop,
   onPressIn,
   onPressOut,
   onPress,
@@ -39,6 +40,7 @@ export function PressableScale({
 }: PressableScaleProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const targetScale = SCALE_MAP[variant] ?? press.scale;
+  const resolvedHitSlop = hitSlop ?? (variant === 'icon' ? 6 : undefined);
 
   const handlePressIn: PressableProps['onPressIn'] = (e) => {
     Animated.spring(scaleAnim, {
@@ -70,6 +72,7 @@ export function PressableScale({
   return (
     <AnimatedPressable
       disabled={disabled}
+      hitSlop={resolvedHitSlop}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onPress={handlePress}

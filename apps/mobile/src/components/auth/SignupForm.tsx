@@ -286,8 +286,10 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   eyeBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   strengthRow: {
     flexDirection: 'row',

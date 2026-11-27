@@ -54,9 +54,10 @@ export function ActiveFilterChipsBar({
           onPress={() => onChangeFilters((prev) => ({ ...prev, favoritesOnly: false }))}
           accessibilityRole="button"
           accessibilityLabel="הסר סינון מועדפים"
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
           style={styles.pill}
         >
-          <Text allowFontScaling={false} style={styles.pillText}>
+          <Text maxFontSizeMultiplier={1.2} style={styles.pillText}>
             מועדפים
           </Text>
           <Ionicons name="close" size={14} color={colors.primaryDark} />
@@ -69,9 +70,10 @@ export function ActiveFilterChipsBar({
           onPress={() => onChangeFilters((prev) => ({ ...prev, cookingTime: '' }))}
           accessibilityRole="button"
           accessibilityLabel="הסר סינון זמן הכנה"
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
           style={styles.pill}
         >
-          <Text allowFontScaling={false} style={styles.pillText}>
+          <Text maxFontSizeMultiplier={1.2} style={styles.pillText}>
             {getCookingTimeLabel(filters.cookingTime)}
           </Text>
           <Ionicons name="close" size={14} color={colors.primaryDark} />
@@ -84,9 +86,10 @@ export function ActiveFilterChipsBar({
           onPress={() => onChangeFilters((prev) => ({ ...prev, difficulty: '' }))}
           accessibilityRole="button"
           accessibilityLabel={`הסר סינון ${filters.difficulty}`}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
           style={styles.pill}
         >
-          <Text allowFontScaling={false} style={styles.pillText}>
+          <Text maxFontSizeMultiplier={1.2} style={styles.pillText}>
             {filters.difficulty}
           </Text>
           <Ionicons name="close" size={14} color={colors.primaryDark} />
@@ -99,9 +102,10 @@ export function ActiveFilterChipsBar({
           onPress={() => onChangeFilters((prev) => ({ ...prev, mainIngredient: '' }))}
           accessibilityRole="button"
           accessibilityLabel={`הסר סינון ${filters.mainIngredient}`}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
           style={styles.pill}
         >
-          <Text allowFontScaling={false} style={styles.pillText}>
+          <Text maxFontSizeMultiplier={1.2} style={styles.pillText}>
             {filters.mainIngredient}
           </Text>
           <Ionicons name="close" size={14} color={colors.primaryDark} />
@@ -120,9 +124,10 @@ export function ActiveFilterChipsBar({
           }
           accessibilityRole="button"
           accessibilityLabel={`הסר תגית ${tag}`}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
           style={styles.pill}
         >
-          <Text allowFontScaling={false} style={styles.pillText}>
+          <Text maxFontSizeMultiplier={1.2} style={styles.pillText}>
             #{tag}
           </Text>
           <Ionicons name="close" size={14} color={colors.primaryDark} />
@@ -135,9 +140,10 @@ export function ActiveFilterChipsBar({
         onPress={onClearAll}
         accessibilityRole="button"
         accessibilityLabel="נקה הכל"
+        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
         style={styles.clearChip}
       >
-        <Text allowFontScaling={false} style={styles.clearChipText}>
+        <Text maxFontSizeMultiplier={1.2} style={styles.clearChipText}>
           נקה הכל
         </Text>
       </PressableScale>

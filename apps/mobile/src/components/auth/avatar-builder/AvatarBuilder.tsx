@@ -556,7 +556,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
           טעינת עורך האווטאר נכשלה. בדוק את החיבור ונסה שנית.
         </Text>
         <PressableScale onPress={loadModule} style={styles.retryBtn}>
-          <Text style={styles.retryBtnText} allowFontScaling={false}>
+          <Text style={styles.retryBtnText} maxFontSizeMultiplier={1.25}>
             נסה שוב
           </Text>
         </PressableScale>
@@ -616,7 +616,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
             ) : (
               <Ionicons name="checkmark-circle-outline" size={18} color={colors.buttonColor} />
             )}
-            <Text style={styles.saveBtnLabel} allowFontScaling={false}>
+            <Text style={styles.saveBtnLabel} maxFontSizeMultiplier={1.25}>
               {saving ? 'שומר…' : 'שמירת האווטאר'}
             </Text>
           </PressableScale>
@@ -632,7 +632,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
               style={[styles.secondaryBtn, saving && styles.btnDisabled]}
             >
               <Ionicons name="dice-outline" size={16} color={colors.ink} />
-              <Text style={styles.secondaryBtnLabel} allowFontScaling={false}>
+              <Text style={styles.secondaryBtnLabel} maxFontSizeMultiplier={1.2}>
                 הפתע אותי
               </Text>
             </PressableScale>
@@ -647,7 +647,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
               style={[styles.secondaryBtn, undoDisabled && styles.btnDisabled]}
             >
               <Ionicons name="arrow-undo-outline" size={16} color={colors.ink} />
-              <Text style={styles.secondaryBtnLabel} allowFontScaling={false}>
+              <Text style={styles.secondaryBtnLabel} maxFontSizeMultiplier={1.2}>
                 ביטול השינויים
               </Text>
             </PressableScale>
@@ -688,12 +688,13 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={tab.label}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               onPress={() => setActiveTab(tab.key)}
               style={[styles.tabPill, selected && styles.tabPillSelected]}
             >
               <Text
                 style={[styles.tabPillText, selected && styles.tabPillTextSelected]}
-                allowFontScaling={false}
+                maxFontSizeMultiplier={1.2}
               >
                 {tab.label}
               </Text>

@@ -465,6 +465,7 @@ export default function MyRecipesScreen() {
                 <PressableScale
                   testID={`card-mark-tested-${item.id}`}
                   disabled={isMarkingThis}
+                  hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
                   onPress={(e) => {
                     e.stopPropagation?.();
                     void handleMarkTested(item.id);
@@ -478,7 +479,7 @@ export default function MyRecipesScreen() {
                   ) : (
                     <>
                       <Ionicons name="checkmark" size={15} color={colors.primaryDark} />
-                      <Text allowFontScaling={false} style={styles.markTestedText}>
+                      <Text maxFontSizeMultiplier={1.2} style={styles.markTestedText}>
                         סימון כנבדק
                       </Text>
                     </>
@@ -549,6 +550,7 @@ export default function MyRecipesScreen() {
                 testID={cfg.testID}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 onPress={() => handleSelectView(viewId)}
                 style={[
                   styles.scopeChip,
@@ -557,7 +559,7 @@ export default function MyRecipesScreen() {
                 ]}
               >
                 <Text
-                  allowFontScaling={false}
+                  maxFontSizeMultiplier={1.2}
                   style={[styles.scopeChipLabel, selected && styles.scopeChipLabelSelected]}
                 >
                   {cfg.label}
@@ -610,7 +612,7 @@ export default function MyRecipesScreen() {
                 <Pressable
                   onPress={() => setSearchQuery('')}
                   accessibilityLabel="נקה חיפוש"
-                  hitSlop={8}
+                  hitSlop={11}
                 >
                   <Ionicons name="close-circle" size={17} color={colors.ink3} />
                 </Pressable>
@@ -622,6 +624,7 @@ export default function MyRecipesScreen() {
               testID="library-filter-open-btn"
               accessibilityRole="button"
               accessibilityLabel="עוד מסננים"
+              hitSlop={2}
               onPress={() => setFilterSheetVisible(true)}
               style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
             >
@@ -632,7 +635,7 @@ export default function MyRecipesScreen() {
               />
               <Text
                 style={[styles.filterBtnText, activeFilterCount > 0 && styles.filterBtnTextActive]}
-                allowFontScaling={false}
+                maxFontSizeMultiplier={1.2}
               >
                 סינון
               </Text>
@@ -656,13 +659,14 @@ export default function MyRecipesScreen() {
                 onPress={() => setSelectedCategory('all')}
                 accessibilityRole="button"
                 accessibilityState={{ selected: selectedCategory === 'all' }}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                 style={[
                   styles.categoryChip,
                   selectedCategory === 'all' && styles.categoryChipSelected,
                 ]}
               >
                 <Text
-                  allowFontScaling={false}
+                  maxFontSizeMultiplier={1.2}
                   style={[
                     styles.categoryChipText,
                     selectedCategory === 'all' && styles.categoryChipTextSelected,
@@ -680,10 +684,11 @@ export default function MyRecipesScreen() {
                     onPress={() => setSelectedCategory(catId)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
+                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                     style={[styles.categoryChip, isSelected && styles.categoryChipSelected]}
                   >
                     <Text
-                      allowFontScaling={false}
+                      maxFontSizeMultiplier={1.2}
                       style={[
                         styles.categoryChipText,
                         isSelected && styles.categoryChipTextSelected,
