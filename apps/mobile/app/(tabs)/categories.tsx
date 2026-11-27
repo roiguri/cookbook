@@ -10,17 +10,16 @@ import {
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { CATEGORY_IDS, CATEGORY_MAP } from '@cookbook/core/recipe-model';
-import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
+import { colors, fontStyles, spacing, typeScale } from '@/theme';
 import {
   Button,
   Chip,
   ConfirmDialog,
   EmptyState,
+  FloatingActionButton,
   HorizontalFadeScroll,
-  PressableScale,
   useToast,
 } from '@/components/ui';
 import {
@@ -29,6 +28,7 @@ import {
   FilterSheet,
   RecipeCard,
   RecipeCardSkeleton,
+  SearchFilterBar,
   countActiveFilters,
   type RecipeFilters,
 } from '@/components/browse';
@@ -58,7 +58,7 @@ export default function CategoriesScreen() {
     focusSearch?: string | string[];
   }>();
 
-  const { user, role, isAuthenticated } = useSession();
+  const { user, role, isAuthenticated, isApproved } = useSession();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
 
@@ -463,61 +463,18 @@ export default function CategoriesScreen() {
     >
       {/* Search + Compact Filter Controls */}
       <View style={styles.controlsWrap}>
-        <View style={styles.searchRow}>
-          <View style={styles.searchBox}>
-            <Ionicons name="search-outline" size={18} color={colors.ink3} />
-            <TextInput
-              ref={searchInputRef}
-              testID="categories-search-input"
-              value={searchInput}
-              onChangeText={setSearchInput}
-              placeholder="חיפוש מתכונים או תגיות..."
-              placeholderTextColor={colors.ink4}
-              returnKeyType="search"
-              style={styles.searchInput}
-            />
-            {searchInput.length > 0 ? (
-              <PressableScale
-                variant="icon"
-                testID="categories-search-clear"
-                accessibilityRole="button"
-                accessibilityLabel="נקה חיפוש"
-                hitSlop={11}
-                onPress={handleClearSearch}
-                style={styles.clearSearchBtn}
-              >
-                <Ionicons name="close-circle" size={18} color={colors.ink3} />
-              </PressableScale>
-            ) : null}
-          </View>
-
-          <PressableScale
-            variant="icon"
-            testID="filter-open-btn"
-            accessibilityRole="button"
-            accessibilityLabel={
-              activeFilterCount > 0
-                ? `סינון מתכונים (${activeFilterCount} פעילים)`
-                : 'סינון מתכונים'
-            }
-            hitSlop={4}
-            onPress={() => setFilterSheetVisible(true)}
-            style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
-          >
-            <Ionicons
-              name="options-outline"
-              size={20}
-              color={activeFilterCount > 0 ? colors.buttonColor : colors.primaryDark}
-            />
-            {activeFilterCount > 0 ? (
-              <View style={styles.filterCountBadge}>
-                <Text style={styles.filterCountText} allowFontScaling={false}>
-                  {activeFilterCount}
-                </Text>
-              </View>
-            ) : null}
-          </PressableScale>
-        </View>
+        <SearchFilterBar
+          ref={searchInputRef}
+          value={searchInput}
+          onChangeText={setSearchInput}
+          onClear={handleClearSearch}
+          placeholder="חיפוש מתכונים או תגיות..."
+          activeFilterCount={activeFilterCount}
+          onOpenFilters={() => setFilterSheetVisible(true)}
+          searchTestID="categories-search-input"
+          clearTestID="categories-search-clear"
+          filterTestID="filter-open-btn"
+        />
 
         {/* Single-Line Horizontal RTL Category Filter Chips */}
         <HorizontalFadeScroll
@@ -606,7 +563,7 @@ export default function CategoriesScreen() {
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={styles.gridRow}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, isAuthenticated && styles.listContentWithFab]}
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -625,6 +582,14 @@ export default function CategoriesScreen() {
           />
         }
       />
+
+      {isAuthenticated ? (
+        <FloatingActionButton
+          testID="categories-new-recipe-btn"
+          accessibilityLabel={isApproved ? 'מתכון חדש' : 'הצעת מתכון'}
+          onPress={() => router.push('/propose-recipe')}
+        />
+      ) : null}
 
       <FilterSheet
         visible={filterSheetVisible}
@@ -664,71 +629,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-  },
-  searchBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    backgroundColor: colors.surface1,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    paddingHorizontal: spacing.md,
-    minHeight: 44,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: typeScale.step0,
-    ...fontStyles.body,
-    color: colors.ink,
-    paddingVertical: 8,
-    textAlign: 'right',
-    writingDirection: 'rtl',
-  },
-  clearSearchBtn: {
-    padding: 2,
-  },
-  filterBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  filterBtnActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  filterCountBadge: {
-    position: 'absolute',
-    top: -4,
-    end: -4,
-    minWidth: 19,
-    height: 19,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryDark,
-    borderWidth: 1.5,
-    borderColor: colors.surface0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  filterCountText: {
-    fontSize: 10.5,
-    ...fontStyles.bodyBold,
-    color: colors.buttonColor,
-    includeFontPadding: false,
-  },
   categoryChipsScroll: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -749,6 +649,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingBottom: spacing['2xl'],
     flexGrow: 1,
+  },
+  listContentWithFab: {
+    paddingBottom: 92,
   },
   gridRow: {
     gap: spacing.sm,

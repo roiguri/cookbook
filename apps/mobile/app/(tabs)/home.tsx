@@ -20,6 +20,7 @@ import {
   Badge,
   Card,
   ConfirmDialog,
+  FloatingActionButton,
   HorizontalFadeScroll,
   PressableScale,
   useToast,
@@ -666,16 +667,11 @@ export default function HomeScreen() {
 
       {/* Thumb-Reachable Bottom FAB for Creating / Proposing a Recipe */}
       {isAuthenticated ? (
-        <PressableScale
-          variant="button"
+        <FloatingActionButton
           testID="header-add-recipe-btn"
-          accessibilityRole="button"
           accessibilityLabel={isApproved ? 'מתכון חדש' : 'הצעת מתכון'}
           onPress={() => router.push('/propose-recipe')}
-          style={styles.fab}
-        >
-          <Ionicons name="add" size={28} color={colors.buttonColor} />
-        </PressableScale>
+        />
       ) : null}
 
       <ConfirmDialog
@@ -1000,19 +996,6 @@ const styles = StyleSheet.create({
     color: colors.ink3,
     textAlign: 'center',
     lineHeight: 18,
-  },
-  fab: {
-    position: 'absolute',
-    bottom: spacing.lg,
-    end: spacing.lg,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.primaryDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow:
-      '0px 10px 24px -4px rgba(31, 29, 24, 0.34), 0px 4px 10px -2px rgba(45, 79, 28, 0.30), 0px 1px 3px 0px rgba(31, 29, 24, 0.22)',
   },
   e2eBar: {
     backgroundColor: colors.surface2,
