@@ -177,7 +177,11 @@ export const NotificationService = {
       if (!granted) {
         const status = await this.getStatus(uid);
         notifyStatusListeners();
-        return { ok: false, status, reason: status };
+        return {
+          ok: false,
+          status,
+          reason: status === 'denied' ? 'denied' : 'not-granted',
+        };
       }
 
       const token = await getNativeDevicePushToken(uid);

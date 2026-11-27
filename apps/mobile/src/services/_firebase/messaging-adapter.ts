@@ -114,8 +114,15 @@ export async function getCurrentPushPermissionStatus(): Promise<
 > {
   try {
     const res = await Notifications.getPermissionsAsync();
-    if (res.status === 'granted' || res.status === 'denied') {
-      return res.status;
+    if (res.status === 'granted') {
+      return 'granted';
+    }
+    if (res.status === 'denied') {
+      // On Android 13+ (API 33+), expo-notifications returns status='denied' with
+      // canAskAgain=true BEFORE POST_NOTIFICATIONS has ever been requested (because
+      // NotificationManagerCompat.areNotificationsEnabled() is false until granted).
+      // Only treat as permanently 'denied' when the OS can no longer show the prompt.
+      return res.canAskAgain === false ? 'denied' : 'undetermined';
     }
     return 'undetermined';
   } catch {

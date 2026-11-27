@@ -1,5 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  AppState,
+  type AppStateStatus,
+  Linking,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Button, PressableScale, useToast } from '@/components/ui';
@@ -18,6 +26,8 @@ export function PushBanner({ uid }: PushBannerProps) {
   const [status, setStatus] = useState<PushPermissionStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const pendingAutoEnableAfterSettingsRef = useRef(false);
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
 
   const loadStatus = useCallback(async () => {
     if (!uid) {
@@ -46,6 +56,8 @@ export function PushBanner({ uid }: PushBannerProps) {
         showToast('התראות הופעלו במכשיר זה', 'success');
       } else if (result.reason === 'denied') {
         showToast('המכשיר חסם את ההתראות. ניתן לאפשר אותן בהגדרות המכשיר.', 'error', 4200);
+      } else if (result.reason === 'not-granted') {
+        showToast('הרשאת ההתראות לא אושרה. ניתן לנסות שוב בכל עת.', 'info', 3500);
       } else {
         showToast('הפעלת ההתראות נכשלה. נסו שוב.', 'error');
       }
@@ -53,6 +65,47 @@ export function PushBanner({ uid }: PushBannerProps) {
       setBusy(false);
     }
   }, [uid, busy, showToast]);
+
+  const handleEnableRef = useRef(handleEnable);
+  handleEnableRef.current = handleEnable;
+
+  const handleOpenSettings = useCallback(async () => {
+    if (busy) return;
+    pendingAutoEnableAfterSettingsRef.current = true;
+    try {
+      await Linking.openSettings();
+    } catch {
+      pendingAutoEnableAfterSettingsRef.current = false;
+      showToast('לא ניתן לפתוח את הגדרות המכשיר. פתחו אותן ידנית.', 'error');
+    }
+  }, [busy, showToast]);
+
+  useEffect(() => {
+    let active = true;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prevState === 'active' || nextState !== 'active' || !uid) {
+        return;
+      }
+
+      void NotificationService.getStatus(uid).then((next) => {
+        if (!active) return;
+        setStatus(next);
+        if (pendingAutoEnableAfterSettingsRef.current) {
+          pendingAutoEnableAfterSettingsRef.current = false;
+          if (next === 'granted-unregistered') {
+            void handleEnableRef.current();
+          }
+        }
+      });
+    });
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [uid]);
 
   const handleOptOut = useCallback(async () => {
     if (!uid || busy) return;
@@ -82,28 +135,32 @@ export function PushBanner({ uid }: PushBannerProps) {
       <View
         testID="dashboard-push-banner"
         collapsable={false}
-        style={[styles.banner, styles.bannerActive]}
+        style={[styles.banner, styles.bannerActiveCompact]}
       >
-        <View style={styles.topRow}>
-          <View style={[styles.iconWrap, styles.iconWrapActive]}>
-            <Ionicons name="notifications" size={20} color={colors.primaryDark} />
-          </View>
-          <View style={styles.textCol}>
-            <Text testID="push-permission-status" style={styles.activeTitle}>
-              {PUSH_STATUS_ACTIVE_LABEL}
-            </Text>
-            <Text style={styles.subtitle}>קבל התראה מיידית כשמתכון חדש ממתין לאישור</Text>
-          </View>
-          <Button
+        <View style={styles.compactRow}>
+          <Ionicons name="notifications" size={16} color={colors.primaryDark} />
+          <Text testID="push-permission-status" style={styles.activeTitleCompact} numberOfLines={1}>
+            {PUSH_STATUS_ACTIVE_LABEL}
+          </Text>
+          <PressableScale
             testID="push-opt-out-btn"
-            label="כבה התראות"
-            variant="secondary"
-            size="sm"
-            loading={busy}
+            disabled={busy}
+            hitSlop={6}
             onPress={() => {
               void handleOptOut();
             }}
-          />
+            accessibilityRole="button"
+            accessibilityLabel="כבה התראות"
+            style={styles.optOutLink}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.primaryDark} />
+            ) : (
+              <Text style={styles.optOutLinkText} allowFontScaling={false}>
+                כבה
+              </Text>
+            )}
+          </PressableScale>
         </View>
       </View>
     );
@@ -118,7 +175,7 @@ export function PushBanner({ uid }: PushBannerProps) {
       >
         <View style={styles.topRow}>
           <View style={styles.iconWrap}>
-            <Ionicons name="notifications-off-outline" size={20} color={colors.ink3} />
+            <Ionicons name="notifications-off-outline" size={18} color={colors.ink3} />
           </View>
           <View style={styles.textCol}>
             <Text testID="push-permission-status" style={styles.title}>
@@ -128,15 +185,28 @@ export function PushBanner({ uid }: PushBannerProps) {
               כדי לקבל התראה מיידית כשמתכון חדש ממתין לאישור, אפשרו התראות בהגדרות המכשיר.
             </Text>
           </View>
-          <PressableScale
+        </View>
+
+        <View style={styles.actionsRow}>
+          <Button
             testID="dashboard-push-dismiss-btn"
-            variant="icon"
+            label="סגור"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
             onPress={() => setDismissed(true)}
-            accessibilityLabel="סגור"
-            style={styles.dismissIconBtn}
-          >
-            <Ionicons name="close" size={18} color={colors.ink3} />
-          </PressableScale>
+          />
+          <Button
+            testID="dashboard-push-settings-btn"
+            label="פתח הגדרות"
+            variant="secondary"
+            size="sm"
+            loading={busy}
+            onPress={() => {
+              void handleOpenSettings();
+            }}
+            style={styles.enableBtn}
+          />
         </View>
       </View>
     );
@@ -147,7 +217,7 @@ export function PushBanner({ uid }: PushBannerProps) {
     <View testID="dashboard-push-banner" collapsable={false} style={styles.banner}>
       <View style={styles.topRow}>
         <View style={styles.iconWrap}>
-          <Ionicons name="notifications-outline" size={20} color={colors.primaryDark} />
+          <Ionicons name="notifications-outline" size={18} color={colors.primaryDark} />
         </View>
         <View style={styles.textCol}>
           <Text style={styles.title}>קבל התראה מיידית כשמתכון חדש ממתין לאישור</Text>
@@ -159,6 +229,14 @@ export function PushBanner({ uid }: PushBannerProps) {
 
       <View style={styles.actionsRow}>
         <Button
+          testID="dashboard-push-dismiss-btn"
+          label="סגור"
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onPress={() => setDismissed(true)}
+        />
+        <Button
           testID="dashboard-push-enable-btn"
           label={busy ? 'מפעיל...' : 'הפעל התראות במכשיר זה'}
           variant="primary"
@@ -168,14 +246,6 @@ export function PushBanner({ uid }: PushBannerProps) {
             void handleEnable();
           }}
           style={styles.enableBtn}
-        />
-        <Button
-          testID="dashboard-push-dismiss-btn"
-          label="סגור"
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onPress={() => setDismissed(true)}
         />
       </View>
     </View>
@@ -188,37 +258,39 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    borderStartWidth: 4,
-    borderStartColor: colors.primary,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: 10,
     gap: 6,
     ...shadows.level1,
   },
-  bannerActive: {
+  bannerActiveCompact: {
+    paddingVertical: 8,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
     backgroundColor: statusColors.approvedBg,
     borderColor: colors.primary,
   },
   bannerMuted: {
     backgroundColor: colors.surface2,
-    borderStartColor: colors.ink4,
+  },
+  compactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   iconWrap: {
-    width: 38,
-    height: 38,
+    width: 32,
+    height: 32,
     borderRadius: radii.pill,
     backgroundColor: colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-  },
-  iconWrapActive: {
-    backgroundColor: colors.surface1,
   },
   textCol: {
     flex: 1,
@@ -231,11 +303,27 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
   },
-  activeTitle: {
+  activeTitleCompact: {
+    flex: 1,
     fontFamily: fontFamilies.bodyBold,
-    fontSize: typeScale.step0,
+    fontSize: typeScale.stepMinus1,
     color: statusColors.approvedText,
     textAlign: 'left',
+    includeFontPadding: false,
+  },
+  optOutLink: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    flexShrink: 0,
+  },
+  optOutLinkText: {
+    fontFamily: fontFamilies.bodyMedium,
+    fontSize: 12,
+    color: colors.ink2,
     includeFontPadding: false,
   },
   subtitle: {
@@ -260,14 +348,5 @@ const styles = StyleSheet.create({
   },
   enableBtn: {
     flex: 1,
-  },
-  dismissIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
 });

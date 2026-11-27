@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -21,9 +21,7 @@ export interface SuggestionsSectionProps {
   suggestions: RecipeEditSuggestionDoc[];
   allRecipesById: Record<string, RecipeDoc>;
   loading: boolean;
-  refreshing: boolean;
   managerUid: string;
-  onRefresh: () => void | Promise<void>;
   onApproved: () => void | Promise<void>;
   onRejected: () => void | Promise<void>;
 }
@@ -67,16 +65,23 @@ export function SuggestionsSection({
   suggestions,
   allRecipesById,
   loading,
-  refreshing,
   managerUid,
-  onRefresh,
   onApproved,
   onRejected,
 }: SuggestionsSectionProps) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => suggestions.length > 0);
+  const autoExpandedRef = useRef(suggestions.length > 0);
+  const userToggledRef = useRef(false);
+
+  useEffect(() => {
+    if (suggestions.length > 0 && !autoExpandedRef.current && !userToggledRef.current) {
+      autoExpandedRef.current = true;
+      setExpanded(true);
+    }
+  }, [suggestions.length]);
   const [activeSuggestion, setActiveSuggestion] = useState<RecipeEditSuggestionDoc | null>(null);
   const [liveRecipe, setLiveRecipe] = useState<RecipeDoc | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
@@ -268,7 +273,10 @@ export function SuggestionsSection({
           <PressableScale
             testID="dashboard-section-suggestions"
             variant="button"
-            onPress={() => setExpanded((prev) => !prev)}
+            onPress={() => {
+              userToggledRef.current = true;
+              setExpanded((prev) => !prev);
+            }}
             accessibilityRole="button"
             accessibilityState={{ expanded }}
             style={styles.sectionToggle}
@@ -286,23 +294,6 @@ export function SuggestionsSection({
               size={18}
               color={colors.ink3}
             />
-          </PressableScale>
-
-          <PressableScale
-            testID="dashboard-section-suggestions-refresh"
-            variant="icon"
-            disabled={refreshing}
-            onPress={() => {
-              void onRefresh();
-            }}
-            accessibilityLabel="רענן הצעות עריכה"
-            style={styles.refreshBtn}
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="refresh" size={18} color={colors.ink2} />
-            )}
           </PressableScale>
         </View>
 
@@ -816,15 +807,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
-  },
-  refreshBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   sectionBody: {
     borderTopWidth: 1,

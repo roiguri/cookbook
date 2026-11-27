@@ -40,18 +40,14 @@ const SEARCH_DEBOUNCE_MS = 150;
 export interface AllRecipesSectionProps {
   recipes: RecipeDoc[];
   loading: boolean;
-  refreshing: boolean;
   managerUid: string;
-  onRefresh: () => void | Promise<void>;
   onMutated: () => void | Promise<void>;
 }
 
 export function AllRecipesSection({
   recipes,
   loading,
-  refreshing,
   managerUid,
-  onRefresh,
   onMutated,
 }: AllRecipesSectionProps) {
   const insets = useSafeAreaInsets();
@@ -227,23 +223,6 @@ export function AllRecipesSection({
               size={18}
               color={colors.ink3}
             />
-          </PressableScale>
-
-          <PressableScale
-            testID="dashboard-section-all-recipes-refresh"
-            variant="icon"
-            disabled={refreshing}
-            onPress={() => {
-              void onRefresh();
-            }}
-            accessibilityLabel="רענן את כל המתכונים"
-            style={styles.refreshBtn}
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="refresh" size={18} color={colors.ink2} />
-            )}
           </PressableScale>
         </View>
 
@@ -492,15 +471,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
-  },
-  refreshBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   sectionBody: {
     borderTopWidth: 1,

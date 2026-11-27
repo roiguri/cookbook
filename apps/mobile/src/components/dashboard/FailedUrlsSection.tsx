@@ -27,8 +27,6 @@ const MONO_FONT = Platform.select({
 export interface FailedUrlsSectionProps {
   items: FailedUrlExtractionDoc[];
   loading: boolean;
-  refreshing: boolean;
-  onRefresh: () => void | Promise<void>;
   onDeleted: () => void | Promise<void>;
 }
 
@@ -48,13 +46,7 @@ function formatAttemptDate(ts: any): string {
   return `${dd}.${mm} ${hh}:${mi}`;
 }
 
-export function FailedUrlsSection({
-  items,
-  loading,
-  refreshing,
-  onRefresh,
-  onDeleted,
-}: FailedUrlsSectionProps) {
+export function FailedUrlsSection({ items, loading, onDeleted }: FailedUrlsSectionProps) {
   const { showToast } = useToast();
 
   const [expanded, setExpanded] = useState(false);
@@ -138,23 +130,6 @@ export function FailedUrlsSection({
               size={18}
               color={colors.ink3}
             />
-          </PressableScale>
-
-          <PressableScale
-            testID="dashboard-section-failed-urls-refresh"
-            variant="icon"
-            disabled={refreshing}
-            onPress={() => {
-              void onRefresh();
-            }}
-            accessibilityLabel="רענן כתובות שנכשלו"
-            style={styles.refreshBtn}
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="refresh" size={18} color={colors.ink2} />
-            )}
           </PressableScale>
         </View>
 
@@ -340,15 +315,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
-  },
-  refreshBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   sectionBody: {
     borderTopWidth: 1,

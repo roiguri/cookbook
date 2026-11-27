@@ -85,10 +85,8 @@ export interface UsersAndTokensSectionProps {
   maxTokensPerUser: number;
   tokensLoadError: boolean;
   loadingUsers: boolean;
-  refreshingUsers: boolean;
   refreshingTokens: boolean;
   currentManagerUid: string;
-  onRefreshUsers: () => void | Promise<void>;
   onRefreshTokens: () => void | Promise<void>;
   onUserRoleUpdated: (uid: string, role: ManageableRole) => void;
   onTokensChanged: (nextTokens: ApiTokenRecord[]) => void;
@@ -101,10 +99,8 @@ export function UsersAndTokensSection({
   maxTokensPerUser,
   tokensLoadError,
   loadingUsers,
-  refreshingUsers,
   refreshingTokens,
   currentManagerUid,
-  onRefreshUsers,
   onRefreshTokens,
   onUserRoleUpdated,
   onTokensChanged,
@@ -217,7 +213,9 @@ export function UsersAndTokensSection({
 
   const handleSaveRolePress = useCallback(
     (u: UserProfileDoc) => {
-      const nextRole = draftRoles[u.id] || (u.role as ManageableRole) || 'user';
+      const persistedRole = (u.role || 'user') as ManageableRole;
+      const nextRole = draftRoles[u.id] || persistedRole;
+      if (nextRole === persistedRole) return;
       if (u.id === currentManagerUid && nextRole !== 'manager') {
         setSelfDemoteConfirm({ uid: u.id, role: nextRole });
         return;
@@ -347,23 +345,6 @@ export function UsersAndTokensSection({
                   color={colors.ink3}
                 />
               </PressableScale>
-
-              <PressableScale
-                testID="dashboard-section-users-refresh"
-                variant="icon"
-                disabled={refreshingUsers}
-                onPress={() => {
-                  void onRefreshUsers();
-                }}
-                accessibilityLabel="רענן רשימת משתמשים"
-                style={styles.refreshBtn}
-              >
-                {refreshingUsers ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Ionicons name="refresh" size={18} color={colors.ink2} />
-                )}
-              </PressableScale>
             </View>
 
             {usersExpanded ? (
@@ -380,6 +361,7 @@ export function UsersAndTokensSection({
                     {users.map((u) => {
                       const persistedRole = (u.role || 'user') as ManageableRole;
                       const draftRole = draftRoles[u.id] || persistedRole;
+                      const hasRoleChange = draftRole !== persistedRole;
                       const isSaving = savingUid === u.id;
                       const isSelf = u.id === currentManagerUid;
                       const userTokenCount = tokenCountByUid[u.id] || 0;
@@ -433,10 +415,10 @@ export function UsersAndTokensSection({
                             <Button
                               testID={`user-role-save-${u.id}`}
                               label="שמור"
-                              variant="primary"
+                              variant={hasRoleChange ? 'primary' : 'secondary'}
                               size="sm"
                               loading={isSaving}
-                              disabled={Boolean(savingUid && !isSaving)}
+                              disabled={!hasRoleChange || Boolean(savingUid && !isSaving)}
                               onPress={() => handleSaveRolePress(u)}
                             />
                           </View>
@@ -474,23 +456,6 @@ export function UsersAndTokensSection({
                   size={18}
                   color={colors.ink3}
                 />
-              </PressableScale>
-
-              <PressableScale
-                testID="dashboard-section-api-tokens-refresh"
-                variant="icon"
-                disabled={refreshingTokens}
-                onPress={() => {
-                  void onRefreshTokens();
-                }}
-                accessibilityLabel="רענן טוקנים"
-                style={styles.refreshBtn}
-              >
-                {refreshingTokens ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Ionicons name="refresh" size={18} color={colors.ink2} />
-                )}
               </PressableScale>
             </View>
 
@@ -668,6 +633,7 @@ export function UsersAndTokensSection({
                                 variant="primary"
                                 size="sm"
                                 loading={creatingToken}
+                                disabled={creatingToken || !tokenName.trim() || !selectedOwnerUid}
                                 onPress={() => {
                                   void handleCreateToken();
                                 }}
@@ -784,6 +750,8 @@ export function UsersAndTokensSection({
         visible={Boolean(secretModal)}
         transparent
         animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={handleCloseSecretModal}
       >
         <View style={styles.secretOverlay}>
@@ -877,15 +845,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
-  },
-  refreshBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   sectionBody: {
     borderTopWidth: 1,

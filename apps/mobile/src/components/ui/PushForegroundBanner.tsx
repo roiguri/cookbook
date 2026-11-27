@@ -137,8 +137,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    borderStartWidth: 4,
-    borderStartColor: colors.primary,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
   },

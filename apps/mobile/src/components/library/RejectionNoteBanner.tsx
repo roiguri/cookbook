@@ -172,8 +172,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.secondaryLight,
-    borderStartWidth: 4,
-    borderStartColor: colors.secondary,
     padding: spacing.md,
     gap: spacing.sm,
   },

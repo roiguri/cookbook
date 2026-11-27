@@ -33,9 +33,7 @@ const INITIAL_RECIPE_LIMIT = 20;
 export interface AiEnhancerSectionProps {
   recipes: RecipeDoc[];
   loading: boolean;
-  refreshing: boolean;
   managerUid: string;
-  onRefresh: () => void | Promise<void>;
   onImageSaved: (recipeId: string) => void | Promise<void>;
 }
 
@@ -131,9 +129,7 @@ async function prepareSourceImagePayload(
 export function AiEnhancerSection({
   recipes,
   loading,
-  refreshing,
   managerUid,
-  onRefresh,
   onImageSaved,
 }: AiEnhancerSectionProps) {
   const { showToast } = useToast();
@@ -427,23 +423,6 @@ export function AiEnhancerSection({
               color={colors.ink3}
             />
           </PressableScale>
-
-          <PressableScale
-            testID="dashboard-section-enhancer-refresh"
-            variant="icon"
-            disabled={refreshing}
-            onPress={() => {
-              void onRefresh();
-            }}
-            accessibilityLabel="רענן תמונות לשיפור"
-            style={styles.refreshBtn}
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="refresh" size={18} color={colors.ink2} />
-            )}
-          </PressableScale>
         </View>
 
         {expanded ? (
@@ -457,32 +436,108 @@ export function AiEnhancerSection({
               <Text style={styles.emptyText}>אין מתכונים עם תמונות להצגה</Text>
             ) : (
               <>
-                {/* Compact Horizontal Recipe Picker Chips */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.axisChips}
-                >
-                  {filteredRecipes.slice(0, INITIAL_RECIPE_LIMIT).map((recipe) => {
-                    const isSelected = selectedRecipe?.id === recipe.id;
-                    return (
-                      <Chip
-                        key={recipe.id}
-                        testID={`enhancer-recipe-${recipe.id}`}
-                        label={recipe.name}
-                        selected={isSelected}
-                        onPress={() => {
-                          setSelectedRecipeId(recipe.id);
-                          const primary =
-                            recipe.images?.find((i) => i.isPrimary) || recipe.images?.[0];
-                          if (primary) selectImageForEnhance(primary);
-                        }}
-                      />
-                    );
-                  })}
-                </ScrollView>
+                {/* 1. Recipe Search Filter (at top for quick discovery) */}
+                <View style={styles.searchWrap}>
+                  <Ionicons name="search-outline" size={18} color={colors.ink3} />
+                  <TextInput
+                    testID="enhancer-search-input"
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    placeholder="חיפוש מתכון..."
+                    placeholderTextColor={colors.ink4}
+                    style={styles.searchInput}
+                  />
+                  {searchQuery.length > 0 ? (
+                    <PressableScale
+                      variant="icon"
+                      onPress={() => setSearchQuery('')}
+                      accessibilityLabel="נקה חיפוש"
+                    >
+                      <Ionicons name="close-circle" size={18} color={colors.ink3} />
+                    </PressableScale>
+                  ) : null}
+                </View>
 
-                {/* Inline AI Enhancer Studio */}
+                {/* 2. Compact Horizontal Recipe Picker Chips */}
+                {filteredRecipes.length === 0 ? (
+                  <Text style={styles.emptyText}>לא נמצאו מתכונים תואמים לחיפוש</Text>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.axisChips}
+                  >
+                    {filteredRecipes.slice(0, INITIAL_RECIPE_LIMIT).map((recipe) => {
+                      const isSelected = selectedRecipe?.id === recipe.id;
+                      return (
+                        <Chip
+                          key={recipe.id}
+                          testID={`enhancer-recipe-${recipe.id}`}
+                          label={recipe.name}
+                          selected={isSelected}
+                          onPress={() => {
+                            setSelectedRecipeId(recipe.id);
+                            const primary =
+                              recipe.images?.find((i) => i.isPrimary) || recipe.images?.[0];
+                            if (primary) selectImageForEnhance(primary);
+                          }}
+                        />
+                      );
+                    })}
+                  </ScrollView>
+                )}
+
+                {/* 3. Photo Selector Strip when selected recipe has multiple images */}
+                {selectedRecipe && selectedRecipe.images && selectedRecipe.images.length > 1 ? (
+                  <View style={styles.stripWrap}>
+                    <Text style={styles.stripTitle} numberOfLines={1}>
+                      תמונות נוספות של {selectedRecipe.name}
+                    </Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.stripRow}
+                    >
+                      {selectedRecipe.images.map((img, idx) => {
+                        const key = img.id || String(idx);
+                        const thumbUrl = stripUrls[key];
+                        const aiEnhanced = Boolean((img as Record<string, any>).aiEnhanced);
+                        const isTileSelected =
+                          activeImage?.id === img.id || (!activeImage?.id && activeImage === img);
+
+                        return (
+                          <PressableScale
+                            key={key}
+                            testID={`enhancer-image-${img.id || idx}`}
+                            variant="card"
+                            onPress={() => selectImageForEnhance(img)}
+                            accessibilityLabel={`שפר תמונה ${idx + 1} של ${selectedRecipe.name}`}
+                            style={[styles.imageTile, isTileSelected && styles.imageTileSelected]}
+                          >
+                            {thumbUrl ? (
+                              <Image
+                                source={{ uri: thumbUrl }}
+                                style={styles.tileImg}
+                                contentFit="cover"
+                                transition={120}
+                              />
+                            ) : (
+                              <View style={styles.tilePlaceholder}>
+                                <ActivityIndicator size="small" color={colors.primary} />
+                              </View>
+                            )}
+                            <View style={styles.tileBadges}>
+                              {img.isPrimary ? <Badge label="ראשית" tone="primary" /> : null}
+                              {aiEnhanced ? <Badge label="AI" tone="success" /> : null}
+                            </View>
+                          </PressableScale>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                ) : null}
+
+                {/* 4. Inline AI Enhancer Studio */}
                 <View testID="enhancer-modal" collapsable={false} style={styles.paramsCard}>
                   {/* Before / After Comparison */}
                   <View
@@ -549,7 +604,7 @@ export function AiEnhancerSection({
                     </PressableScale>
                   </View>
 
-                  {/* Free-text Instruction Input (immediately visible above fold) */}
+                  {/* Free-text Instruction Input */}
                   <View style={styles.instructionBlock}>
                     <View style={styles.instructionHeader}>
                       <Text style={styles.axisLabel}>הנחיה נוספת (אופציונלי)</Text>
@@ -652,76 +707,6 @@ export function AiEnhancerSection({
                     );
                   })}
                 </View>
-
-                {/* Photo Selector Strip when recipe has multiple images */}
-                {selectedRecipe && selectedRecipe.images && selectedRecipe.images.length > 1 ? (
-                  <View style={styles.stripWrap}>
-                    <Text style={styles.stripTitle} numberOfLines={1}>
-                      תמונות נוספות של {selectedRecipe.name}
-                    </Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.stripRow}
-                    >
-                      {selectedRecipe.images.map((img, idx) => {
-                        const key = img.id || String(idx);
-                        const thumbUrl = stripUrls[key];
-                        const aiEnhanced = Boolean((img as Record<string, any>).aiEnhanced);
-
-                        return (
-                          <PressableScale
-                            key={key}
-                            testID={`enhancer-image-${img.id || idx}`}
-                            variant="card"
-                            onPress={() => selectImageForEnhance(img)}
-                            accessibilityLabel={`שפר תמונה ${idx + 1} של ${selectedRecipe.name}`}
-                            style={styles.imageTile}
-                          >
-                            {thumbUrl ? (
-                              <Image
-                                source={{ uri: thumbUrl }}
-                                style={styles.tileImg}
-                                contentFit="cover"
-                                transition={120}
-                              />
-                            ) : (
-                              <View style={styles.tilePlaceholder}>
-                                <ActivityIndicator size="small" color={colors.primary} />
-                              </View>
-                            )}
-                            <View style={styles.tileBadges}>
-                              {img.isPrimary ? <Badge label="ראשית" tone="primary" /> : null}
-                              {aiEnhanced ? <Badge label="AI" tone="success" /> : null}
-                            </View>
-                          </PressableScale>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                ) : null}
-
-                {/* Recipe Search Filter */}
-                <View style={styles.searchWrap}>
-                  <Ionicons name="search-outline" size={18} color={colors.ink3} />
-                  <TextInput
-                    testID="enhancer-search-input"
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    placeholder="חיפוש מתכון..."
-                    placeholderTextColor={colors.ink4}
-                    style={styles.searchInput}
-                  />
-                  {searchQuery.length > 0 ? (
-                    <PressableScale
-                      variant="icon"
-                      onPress={() => setSearchQuery('')}
-                      accessibilityLabel="נקה חיפוש"
-                    >
-                      <Ionicons name="close-circle" size={18} color={colors.ink3} />
-                    </PressableScale>
-                  ) : null}
-                </View>
               </>
             )}
           </View>
@@ -785,15 +770,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
-  },
-  refreshBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   sectionBody: {
     borderTopWidth: 1,
@@ -886,6 +862,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface2,
     overflow: 'hidden',
     position: 'relative',
+  },
+  imageTileSelected: {
+    borderColor: colors.primary,
+    borderWidth: 2,
   },
   tileImg: {
     width: '100%',

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -35,9 +35,7 @@ export interface SubmissionsSectionProps {
   items: PendingSubmissionRow[];
   usersById: Record<string, UserProfileDoc>;
   loading: boolean;
-  refreshing: boolean;
   managerUid: string;
-  onRefresh: () => void | Promise<void>;
   onMutated: () => void | Promise<void>;
 }
 
@@ -75,15 +73,22 @@ export function SubmissionsSection({
   items,
   usersById,
   loading,
-  refreshing,
   managerUid,
-  onRefresh,
   onMutated,
 }: SubmissionsSectionProps) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => items.length > 0);
+  const autoExpandedRef = useRef(items.length > 0);
+  const userToggledRef = useRef(false);
+
+  useEffect(() => {
+    if (items.length > 0 && !autoExpandedRef.current && !userToggledRef.current) {
+      autoExpandedRef.current = true;
+      setExpanded(true);
+    }
+  }, [items.length]);
   const [extraAuthors, setExtraAuthors] = useState<Record<string, UserProfileDoc | null>>({});
   const [busyRecipeId, setBusyRecipeId] = useState<string | null>(null);
 
@@ -301,7 +306,10 @@ export function SubmissionsSection({
           <PressableScale
             testID="dashboard-section-submissions"
             variant="button"
-            onPress={() => setExpanded((prev) => !prev)}
+            onPress={() => {
+              userToggledRef.current = true;
+              setExpanded((prev) => !prev);
+            }}
             accessibilityRole="button"
             accessibilityState={{ expanded }}
             style={styles.sectionToggle}
@@ -316,23 +324,6 @@ export function SubmissionsSection({
               size={18}
               color={colors.ink3}
             />
-          </PressableScale>
-
-          <PressableScale
-            testID="dashboard-section-submissions-refresh"
-            variant="icon"
-            disabled={refreshing}
-            onPress={() => {
-              void onRefresh();
-            }}
-            accessibilityLabel="רענן מתכונים ממתינים"
-            style={styles.refreshBtn}
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="refresh" size={18} color={colors.ink2} />
-            )}
           </PressableScale>
         </View>
 
@@ -700,15 +691,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
     flexShrink: 1,
-  },
-  refreshBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   sectionBody: {
     borderTopWidth: 1,

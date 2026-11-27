@@ -64,15 +64,10 @@ export default function DashboardScreen() {
   const [tokensLoadError, setTokensLoadError] = useState(false);
   const [failedUrls, setFailedUrls] = useState<FailedUrlExtractionDoc[]>([]);
 
-  // Initial & per-section refresh states
+  // Initial & refresh states
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
-  const [refreshingSubmissions, setRefreshingSubmissions] = useState(false);
-  const [refreshingSuggestions, setRefreshingSuggestions] = useState(false);
-  const [refreshingRecipes, setRefreshingRecipes] = useState(false);
-  const [refreshingUsers, setRefreshingUsers] = useState(false);
   const [refreshingTokens, setRefreshingTokens] = useState(false);
-  const [refreshingFailedUrls, setRefreshingFailedUrls] = useState(false);
 
   const hasLoadedOnceRef = useRef(false);
 
@@ -86,7 +81,6 @@ export default function DashboardScreen() {
 
   const loadSubmissions = useCallback(async () => {
     if (!canAccessRef.current) return;
-    setRefreshingSubmissions(true);
     try {
       const list = await RecipeSubmissionService.listPending();
       if (canAccessRef.current) {
@@ -94,14 +88,11 @@ export default function DashboardScreen() {
       }
     } catch (err) {
       captureError(err, { service: 'dashboard', op: 'loadSubmissions' });
-    } finally {
-      if (canAccessRef.current) setRefreshingSubmissions(false);
     }
   }, []);
 
   const loadSuggestions = useCallback(async () => {
     if (!canAccessRef.current) return;
-    setRefreshingSuggestions(true);
     try {
       const list = await RecipeEditSuggestionService.listPending();
       if (canAccessRef.current) {
@@ -109,14 +100,11 @@ export default function DashboardScreen() {
       }
     } catch (err) {
       captureError(err, { service: 'dashboard', op: 'loadSuggestions' });
-    } finally {
-      if (canAccessRef.current) setRefreshingSuggestions(false);
     }
   }, []);
 
   const loadPublishedRecipes = useCallback(async () => {
     if (!canAccessRef.current) return;
-    setRefreshingRecipes(true);
     try {
       const list = await RecipeService.listPublished();
       if (canAccessRef.current) {
@@ -124,14 +112,11 @@ export default function DashboardScreen() {
       }
     } catch (err) {
       captureError(err, { service: 'dashboard', op: 'loadPublishedRecipes' });
-    } finally {
-      if (canAccessRef.current) setRefreshingRecipes(false);
     }
   }, []);
 
   const loadUsers = useCallback(async () => {
     if (!canAccessRef.current) return;
-    setRefreshingUsers(true);
     try {
       const list = await UserService.listAll();
       if (canAccessRef.current) {
@@ -139,8 +124,6 @@ export default function DashboardScreen() {
       }
     } catch (err) {
       captureError(err, { service: 'dashboard', op: 'loadUsers' });
-    } finally {
-      if (canAccessRef.current) setRefreshingUsers(false);
     }
   }, []);
 
@@ -166,7 +149,6 @@ export default function DashboardScreen() {
 
   const loadFailedUrls = useCallback(async () => {
     if (!canAccessRef.current) return;
-    setRefreshingFailedUrls(true);
     try {
       const list = await FailedUrlExtractionService.list();
       if (canAccessRef.current) {
@@ -174,8 +156,6 @@ export default function DashboardScreen() {
       }
     } catch (err) {
       captureError(err, { service: 'dashboard', op: 'loadFailedUrls' });
-    } finally {
-      if (canAccessRef.current) setRefreshingFailedUrls(false);
     }
   }, []);
 
@@ -329,34 +309,28 @@ export default function DashboardScreen() {
         {/* Manager Push Notification Opt-In Banner */}
         <PushBanner uid={managerUid} />
 
-        {/* All 7 Dashboard Sections Stacked Vertically as Collapsed Accordions */}
+        {/* All Dashboard Sections (Pending queues auto-expand when non-empty) */}
         <SubmissionsSection
           items={submissions}
           usersById={usersById}
-          loading={isInitialLoading && refreshingSubmissions}
-          refreshing={refreshingSubmissions}
+          loading={isInitialLoading}
           managerUid={managerUid}
-          onRefresh={loadSubmissions}
           onMutated={handleRecipesAndQueueMutated}
         />
 
         <SuggestionsSection
           suggestions={suggestions}
           allRecipesById={allRecipesById}
-          loading={isInitialLoading && refreshingSuggestions}
-          refreshing={refreshingSuggestions}
+          loading={isInitialLoading}
           managerUid={managerUid}
-          onRefresh={loadSuggestions}
           onApproved={handleSuggestionApproved}
           onRejected={handleSuggestionRejected}
         />
 
         <AllRecipesSection
           recipes={publishedRecipes}
-          loading={isInitialLoading && refreshingRecipes}
-          refreshing={refreshingRecipes}
+          loading={isInitialLoading}
           managerUid={managerUid}
-          onRefresh={loadPublishedRecipes}
           onMutated={handleRecipesAndQueueMutated}
         />
 
@@ -366,11 +340,9 @@ export default function DashboardScreen() {
           tokens={apiTokens}
           maxTokensPerUser={maxTokensPerUser}
           tokensLoadError={tokensLoadError}
-          loadingUsers={isInitialLoading && refreshingUsers}
-          refreshingUsers={refreshingUsers}
+          loadingUsers={isInitialLoading}
           refreshingTokens={refreshingTokens}
           currentManagerUid={managerUid}
-          onRefreshUsers={loadUsers}
           onRefreshTokens={loadApiTokens}
           onUserRoleUpdated={handleUserRoleUpdated}
           onTokensChanged={setApiTokens}
@@ -378,18 +350,14 @@ export default function DashboardScreen() {
 
         <AiEnhancerSection
           recipes={publishedRecipes}
-          loading={isInitialLoading && refreshingRecipes}
-          refreshing={refreshingRecipes}
+          loading={isInitialLoading}
           managerUid={managerUid}
-          onRefresh={loadPublishedRecipes}
           onImageSaved={handleImageEnhancedSaved}
         />
 
         <FailedUrlsSection
           items={failedUrls}
-          loading={isInitialLoading && refreshingFailedUrls}
-          refreshing={refreshingFailedUrls}
-          onRefresh={loadFailedUrls}
+          loading={isInitialLoading}
           onDeleted={loadFailedUrls}
         />
       </ScrollView>
