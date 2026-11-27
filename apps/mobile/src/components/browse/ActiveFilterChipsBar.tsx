@@ -1,8 +1,8 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles, radii, spacing, statusColors } from '@/theme';
-import { PressableScale } from '@/components/ui';
+import { HorizontalFadeScroll, PressableScale } from '@/components/ui';
 import type { RecipeFilters } from './FilterSheet';
 
 export interface ActiveFilterChipsBarProps {
@@ -42,9 +42,8 @@ export function ActiveFilterChipsBar({
   if (!hasAny) return null;
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
+    <HorizontalFadeScroll
+      fadeWidth={24}
       contentContainerStyle={[styles.row, contentContainerStyle]}
     >
       {hasFavorites ? (
@@ -147,7 +146,7 @@ export function ActiveFilterChipsBar({
           נקה הכל
         </Text>
       </PressableScale>
-    </ScrollView>
+    </HorizontalFadeScroll>
   );
 }
 

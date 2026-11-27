@@ -13,9 +13,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { CATEGORY_IDS, CATEGORY_MAP } from '@cookbook/core/recipe-model';
-import { getLocalizedCategoryName } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
-import { Button, Chip, ConfirmDialog, EmptyState, PressableScale, useToast } from '@/components/ui';
+import {
+  Button,
+  Chip,
+  ConfirmDialog,
+  EmptyState,
+  HorizontalFadeScroll,
+  PressableScale,
+  useToast,
+} from '@/components/ui';
 import {
   ActiveFilterChipsBar,
   EMPTY_FILTERS,
@@ -77,6 +84,12 @@ export default function CategoriesScreen() {
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
   const searchInputRef = useRef<TextInput>(null);
+  const categoryScrollRef = useRef<ScrollView>(null);
+  const chipLayoutsRef = useRef<Record<string, { x: number; width: number }>>({});
+  const chipViewportWidthRef = useRef<number>(0);
+  const chipContentWidthRef = useRef<number>(0);
+  const favoriteIdsRef = useRef<string[]>([]);
+  favoriteIdsRef.current = favoriteIds;
   const requestSeqRef = useRef<number>(0);
   const prevAuthRef = useRef<boolean>(isAuthenticated);
   const prevUidRef = useRef<string | null>(user?.uid || null);
@@ -309,39 +322,61 @@ export default function CategoriesScreen() {
     router.setParams({ category: '', q: '', favorites: '' });
   }, []);
 
+  const scrollSelectedChipIntoView = useCallback((catId: string, animated = true) => {
+    const layout = chipLayoutsRef.current[catId];
+    const viewportW = chipViewportWidthRef.current;
+    const contentW = chipContentWidthRef.current;
+    if (!layout || viewportW <= 0 || contentW <= viewportW) return;
+    const maxScroll = Math.max(0, contentW - viewportW);
+    const targetX = Math.max(0, Math.min(maxScroll, layout.x - (viewportW - layout.width) / 2));
+    categoryScrollRef.current?.scrollTo({ x: targetX, animated });
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      scrollSelectedChipIntoView(selectedCategory, true);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [selectedCategory, scrollSelectedChipIntoView]);
+
+  const handlePressRecipe = useCallback((recipe: RecipeDoc) => {
+    router.push(`/recipe/${recipe.id}`);
+  }, []);
+
   const handleToggleFavorite = useCallback(
-    async (recipe: RecipeDoc) => {
+    (recipe: RecipeDoc) => {
       if (!isAuthenticated || !user?.uid) {
         setLoginPromptVisible(true);
         return;
       }
-      try {
-        await FavoritesService.toggleFavorite(user.uid, recipe.id, favoriteIds);
-      } catch {
-        showToast('לא ניתן לעדכן מועדפים כרגע. נסה שוב.', 'error');
-      }
+      void FavoritesService.toggleFavorite(user.uid, recipe.id, favoriteIdsRef.current).catch(
+        () => {
+          showToast('לא ניתן לעדכן מועדפים כרגע. נסה שוב.', 'error');
+        },
+      );
     },
-    [isAuthenticated, user?.uid, favoriteIds, showToast],
+    [isAuthenticated, user?.uid, showToast],
   );
 
   const handleAddToMeal = useCallback(
-    async (recipe: RecipeDoc) => {
+    (recipe: RecipeDoc) => {
       if (!isAuthenticated || !user?.uid) {
         setLoginPromptVisible(true);
         return;
       }
-      try {
-        const res = await ActiveMealService.addToMeal(user.uid, recipe.id);
-        if (res.success) {
-          showToast('המתכון נוסף לארוחה שלך בהצלחה', 'success');
-        } else if (res.reason === 'duplicate') {
-          showToast('המתכון כבר נמצא בארוחה שלך', 'info');
-        } else {
+      void ActiveMealService.addToMeal(user.uid, recipe.id)
+        .then((res) => {
+          if (res.success) {
+            showToast('המתכון נוסף לארוחה שלך בהצלחה', 'success');
+          } else if (res.reason === 'duplicate') {
+            showToast('המתכון כבר נמצא בארוחה שלך', 'info');
+          } else {
+            showToast('שגיאה בהוספת המתכון לארוחה', 'error');
+          }
+        })
+        .catch(() => {
           showToast('שגיאה בהוספת המתכון לארוחה', 'error');
-        }
-      } catch {
-        showToast('שגיאה בהוספת המתכון לארוחה', 'error');
-      }
+        });
     },
     [isAuthenticated, user?.uid, showToast],
   );
@@ -352,15 +387,6 @@ export default function CategoriesScreen() {
     }
   }, [visibleCount, filteredRecipes.length]);
 
-  const screenTitle = useMemo(() => {
-    if (filters.favoritesOnly && isAuthenticated) return 'מתכונים ששמרתי';
-    if (debouncedQuery.trim()) return `תוצאות חיפוש: "${debouncedQuery.trim()}"`;
-    if (selectedCategory !== 'all') return getLocalizedCategoryName(selectedCategory);
-    return 'מתכונים';
-  }, [filters.favoritesOnly, isAuthenticated, debouncedQuery, selectedCategory]);
-
-  const screenSubtitle = loading ? 'טוען מתכונים...' : `${filteredRecipes.length} מתכונים`;
-
   const renderRecipeItem = useCallback(
     ({ item }: { item: RecipeDoc }) => (
       <View style={styles.gridCell}>
@@ -369,18 +395,14 @@ export default function CategoriesScreen() {
           isFavorite={favoriteSet.has(item.id)}
           showFavorite
           showAddToMeal={isAuthenticated}
-          onPress={(recipe) => router.push(`/recipe/${recipe.id}`)}
-          onToggleFavorite={(recipe) => {
-            void handleToggleFavorite(recipe);
-          }}
-          onAddToMeal={(recipe) => {
-            void handleAddToMeal(recipe);
-          }}
+          onPress={handlePressRecipe}
+          onToggleFavorite={handleToggleFavorite}
+          onAddToMeal={handleAddToMeal}
           style={styles.cardFill}
         />
       </View>
     ),
-    [favoriteSet, isAuthenticated, handleToggleFavorite, handleAddToMeal],
+    [favoriteSet, isAuthenticated, handlePressRecipe, handleToggleFavorite, handleAddToMeal],
   );
 
   const renderFooter = () => {
@@ -437,18 +459,9 @@ export default function CategoriesScreen() {
   return (
     <View
       testID="categories-screen"
-      style={[styles.screen, { paddingTop: Math.max(insets.top, spacing.sm) }]}
+      style={[styles.screen, { paddingTop: Math.max(insets.top, spacing.sm) + spacing.xs }]}
     >
-      <View style={styles.compactHeader}>
-        <Text style={styles.compactHeaderTitle} numberOfLines={1}>
-          {screenTitle}
-        </Text>
-        <Text style={styles.compactHeaderCount} maxFontSizeMultiplier={1.2}>
-          {screenSubtitle}
-        </Text>
-      </View>
-
-      {/* Search + Multi-Facet Filter Controls */}
+      {/* Search + Compact Filter Controls */}
       <View style={styles.controlsWrap}>
         <View style={styles.searchRow}>
           <View style={styles.searchBox}>
@@ -479,27 +492,25 @@ export default function CategoriesScreen() {
           </View>
 
           <PressableScale
-            variant="button"
+            variant="icon"
             testID="filter-open-btn"
             accessibilityRole="button"
-            accessibilityLabel="עוד מסננים"
-            hitSlop={2}
+            accessibilityLabel={
+              activeFilterCount > 0
+                ? `סינון מתכונים (${activeFilterCount} פעילים)`
+                : 'סינון מתכונים'
+            }
+            hitSlop={4}
             onPress={() => setFilterSheetVisible(true)}
             style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
           >
             <Ionicons
               name="options-outline"
-              size={17}
+              size={20}
               color={activeFilterCount > 0 ? colors.buttonColor : colors.primaryDark}
             />
-            <Text
-              style={[styles.filterBtnText, activeFilterCount > 0 && styles.filterBtnTextActive]}
-              maxFontSizeMultiplier={1.2}
-            >
-              עוד מסננים
-            </Text>
             {activeFilterCount > 0 ? (
-              <View style={styles.filterCountPill}>
+              <View style={styles.filterCountBadge}>
                 <Text style={styles.filterCountText} allowFontScaling={false}>
                   {activeFilterCount}
                 </Text>
@@ -509,30 +520,61 @@ export default function CategoriesScreen() {
         </View>
 
         {/* Single-Line Horizontal RTL Category Filter Chips */}
-        <ScrollView
+        <HorizontalFadeScroll
+          ref={categoryScrollRef}
           testID="category-chips-scroll"
-          horizontal
-          showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categoryChipsScroll}
+          onLayout={(e) => {
+            chipViewportWidthRef.current = e.nativeEvent.layout.width;
+            scrollSelectedChipIntoView(selectedCategory, false);
+          }}
+          onContentSizeChange={(w) => {
+            chipContentWidthRef.current = w;
+            scrollSelectedChipIntoView(selectedCategory, false);
+          }}
         >
-          <Chip
-            label="כל הקטגוריות"
-            selected={selectedCategory === 'all'}
-            onPress={() => handleSelectCategory('all')}
-            testID="category-chip-all"
-            style={styles.compactCategoryChip}
-          />
-          {CATEGORY_IDS.map((catId) => (
+          <View
+            onLayout={(e) => {
+              chipLayoutsRef.current.all = {
+                x: e.nativeEvent.layout.x,
+                width: e.nativeEvent.layout.width,
+              };
+              if (selectedCategory === 'all') {
+                scrollSelectedChipIntoView('all', false);
+              }
+            }}
+          >
             <Chip
-              key={catId}
-              label={CATEGORY_MAP[catId] || catId}
-              selected={selectedCategory === catId}
-              onPress={() => handleSelectCategory(catId)}
-              testID={`category-chip-${catId}`}
+              label="כל הקטגוריות"
+              selected={selectedCategory === 'all'}
+              onPress={() => handleSelectCategory('all')}
+              testID="category-chip-all"
               style={styles.compactCategoryChip}
             />
+          </View>
+          {CATEGORY_IDS.map((catId) => (
+            <View
+              key={catId}
+              onLayout={(e) => {
+                chipLayoutsRef.current[catId] = {
+                  x: e.nativeEvent.layout.x,
+                  width: e.nativeEvent.layout.width,
+                };
+                if (selectedCategory === catId) {
+                  scrollSelectedChipIntoView(catId, false);
+                }
+              }}
+            >
+              <Chip
+                label={CATEGORY_MAP[catId] || catId}
+                selected={selectedCategory === catId}
+                onPress={() => handleSelectCategory(catId)}
+                testID={`category-chip-${catId}`}
+                style={styles.compactCategoryChip}
+              />
+            </View>
           ))}
-        </ScrollView>
+        </HorizontalFadeScroll>
 
         <ActiveFilterChipsBar
           filters={filters}
@@ -566,6 +608,8 @@ export default function CategoriesScreen() {
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         onEndReached={handleLoadMore}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={renderEmpty}
@@ -614,31 +658,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface0,
   },
-  compactHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-    paddingBottom: 4,
-    gap: spacing.sm,
-  },
-  compactHeaderTitle: {
-    flex: 1,
-    fontSize: typeScale.step2,
-    ...fontStyles.heading,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  compactHeaderCount: {
-    fontSize: 12,
-    ...fontStyles.bodyMedium,
-    color: colors.ink3,
-    includeFontPadding: false,
-  },
   controlsWrap: {
-    gap: 6,
-    paddingBottom: 6,
+    gap: 8,
+    paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
@@ -658,7 +680,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     paddingHorizontal: spacing.md,
-    minHeight: 42,
+    minHeight: 44,
   },
   searchInput: {
     flex: 1,
@@ -673,40 +695,36 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   filterBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.surface1,
+    width: 44,
+    height: 44,
     borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
     borderWidth: 1,
-    borderColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    minHeight: 42,
+    borderColor: colors.hairlineStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
   filterBtnActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
-  filterBtnText: {
-    fontSize: typeScale.stepMinus1,
-    ...fontStyles.bodyBold,
-    color: colors.primaryDark,
-    includeFontPadding: false,
-  },
-  filterBtnTextActive: {
-    color: colors.buttonColor,
-  },
-  filterCountPill: {
-    minWidth: 20,
-    height: 20,
+  filterCountBadge: {
+    position: 'absolute',
+    top: -4,
+    end: -4,
+    minWidth: 19,
+    height: 19,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryDark,
+    borderWidth: 1.5,
+    borderColor: colors.surface0,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
   },
   filterCountText: {
-    fontSize: 11,
+    fontSize: 10.5,
     ...fontStyles.bodyBold,
     color: colors.buttonColor,
     includeFontPadding: false,

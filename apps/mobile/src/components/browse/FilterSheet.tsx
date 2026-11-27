@@ -59,7 +59,7 @@ export interface FilterSheetProps {
   isAuthenticated: boolean;
   showFavoritesToggle?: boolean;
   onApply: (filters: RecipeFilters) => void;
-  onClear: () => void;
+  onClear?: () => void;
   onClose: () => void;
 }
 
@@ -76,7 +76,6 @@ export function FilterSheet({
   isAuthenticated,
   showFavoritesToggle = true,
   onApply,
-  onClear,
   onClose,
 }: FilterSheetProps) {
   const allowFavorites = isAuthenticated && showFavoritesToggle;
@@ -243,7 +242,6 @@ export function FilterSheet({
     setIngredientSearch('');
     setTagsDropdownOpen(false);
     setTagSearch('');
-    onClear();
   };
 
   const handleApply = () => {
@@ -256,6 +254,7 @@ export function FilterSheet({
   };
 
   const showTagsDropdown = tagsDropdownOpen || tagSearch.trim().length > 0;
+  const applyLabel = matchingCount === 1 ? 'הצג מתכון אחד' : `הצג ${matchingCount} מתכונים`;
 
   return (
     <ModalSheet
@@ -275,7 +274,7 @@ export function FilterSheet({
             style={styles.footerBtn}
           />
           <Button
-            label="הצג תוצאות"
+            label={applyLabel}
             variant="primary"
             onPress={handleApply}
             testID="filter-apply-btn"
@@ -284,12 +283,6 @@ export function FilterSheet({
         </View>
       }
     >
-      <View style={styles.counterBar}>
-        <Text testID="filter-match-count" style={styles.counterText}>
-          {matchingCount} מתכונים תואמים
-        </Text>
-      </View>
-
       <ScrollView
         ref={scrollRef}
         style={styles.scrollArea}
@@ -662,19 +655,6 @@ export function FilterSheet({
 }
 
 const styles = StyleSheet.create({
-  counterBar: {
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    marginBottom: spacing.sm,
-  },
-  counterText: {
-    fontSize: typeScale.stepMinus1,
-    ...fontStyles.bodyMedium,
-    color: colors.ink3,
-    textAlign: 'left',
-    includeFontPadding: false,
-  },
   scrollArea: {
     flexShrink: 1,
   },
