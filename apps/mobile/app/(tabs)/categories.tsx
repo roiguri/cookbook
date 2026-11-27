@@ -14,19 +14,13 @@ import { FilterUtils } from '@cookbook/core/filter-utils';
 import { CATEGORY_IDS, CATEGORY_MAP } from '@cookbook/core/recipe-model';
 import { getLocalizedCategoryName } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import { colors, fontFamilies, radii, spacing, typeScale } from '@/theme';
+import { Button, Chip, ConfirmDialog, EmptyState, PressableScale, useToast } from '@/components/ui';
 import {
-  Button,
-  Chip,
-  ConfirmDialog,
-  EmptyState,
-  PressableScale,
-  Skeleton,
-  useToast,
-} from '@/components/ui';
-import {
+  ActiveFilterChipsBar,
   EMPTY_FILTERS,
   FilterSheet,
   RecipeCard,
+  RecipeCardSkeleton,
   countActiveFilters,
   type RecipeFilters,
 } from '@/components/browse';
@@ -415,13 +409,8 @@ export default function CategoriesScreen() {
           {[0, 1].map((row) => (
             <View key={row} style={styles.skeletonRow}>
               {[0, 1].map((col) => (
-                <View key={col} style={styles.skeletonCard}>
-                  <Skeleton height={158} radius={radii.md} />
-                  <View style={styles.skeletonBody}>
-                    <Skeleton width="45%" height={12} />
-                    <Skeleton width="85%" height={16} />
-                    <Skeleton width="60%" height={12} />
-                  </View>
+                <View key={col} style={styles.gridCell}>
+                  <RecipeCardSkeleton style={styles.cardFill} />
                 </View>
               ))}
             </View>
@@ -538,6 +527,27 @@ export default function CategoriesScreen() {
             />
           ))}
         </ScrollView>
+
+        <ActiveFilterChipsBar
+          filters={filters}
+          showFavoritesPill={isAuthenticated}
+          onChangeFilters={(updater) =>
+            setFilters((prev) => {
+              const next = updater(prev);
+              if (prev.favoritesOnly && !next.favoritesOnly) {
+                prevParamsRef.current.favorites = '';
+                router.setParams({ favorites: '' });
+              }
+              return next;
+            })
+          }
+          onClearAll={() => {
+            setFilters({ ...EMPTY_FILTERS, tags: [] });
+            prevParamsRef.current.favorites = '';
+            router.setParams({ favorites: '' });
+          }}
+          contentContainerStyle={styles.activeFiltersScroll}
+        />
       </View>
 
       {/* Virtualized Recipe Grid */}
@@ -706,6 +716,9 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 10,
   },
+  activeFiltersScroll: {
+    paddingHorizontal: spacing.lg,
+  },
   listContent: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
@@ -737,23 +750,11 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   skeletonGrid: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   skeletonRow: {
     flexDirection: 'row',
-    gap: spacing.md,
-  },
-  skeletonCard: {
-    flex: 1,
-    backgroundColor: colors.surface1,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    overflow: 'hidden',
-    padding: spacing.xs,
-  },
-  skeletonBody: {
-    padding: spacing.sm,
     gap: spacing.sm,
+    justifyContent: 'space-between',
   },
 });

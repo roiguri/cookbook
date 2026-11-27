@@ -5,7 +5,7 @@ import { STAGE, VISIBILITY } from '@cookbook/core/recipe-model';
 import { getRecipeStatus, RECIPE_STATUS } from '@cookbook/core/recipe-utils/recipe-status';
 import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
 import { ModalSheet, PressableScale } from '@/components/ui';
-import { RejectionNoteBanner, StatusBadge } from '@/components/library';
+import { StatusBadge } from '@/components/library';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
 import type { RecipeSubmission } from '@/services/recipes/recipe-submission-service';
 
@@ -20,12 +20,9 @@ export interface OwnerActionsSheetProps {
   onMarkTested: () => void;
   onMarkToTry: () => void;
   onEdit: () => void;
-  onResubmit: () => void;
   onShareFamily: () => void;
   onSubmitForApproval: () => void;
-  onCancelSubmission: () => void;
   onSuggestEdit: () => void;
-  onAddToMeal: () => void;
   onDelete: () => void;
 }
 
@@ -147,12 +144,9 @@ export function OwnerActionsSheet({
   onMarkTested,
   onMarkToTry,
   onEdit,
-  onResubmit,
   onShareFamily,
   onSubmitForApproval,
-  onCancelSubmission,
   onSuggestEdit,
-  onAddToMeal,
   onDelete,
 }: OwnerActionsSheetProps) {
   if (!recipe || !isAuthenticated) return null;
@@ -164,8 +158,6 @@ export function OwnerActionsSheet({
     ? getRecipeStatus({ ...recipe, submissionStatus, ownView: true })
     : null;
   const statusSubtitle = buildOwnerStatusSubtitle(ownerStatus, recipe, submission);
-  const isRejected = isOwner && isPrivate && submissionStatus === 'rejected';
-  const hasRejectionReason = Boolean(submission?.rejectionReason?.trim());
 
   return (
     <ModalSheet
@@ -186,21 +178,6 @@ export function OwnerActionsSheet({
                 </Text>
               ) : null}
             </View>
-
-            {ownerStatus === RECIPE_STATUS.PENDING ? (
-              <Text style={styles.pendingCopy}>
-                מחכה לאישור מנהל. בינתיים המתכון נשאר פרטי ואפשר להמשיך לערוך — המנהל יראה את הגרסה
-                העדכנית.
-              </Text>
-            ) : null}
-
-            {isRejected && hasRejectionReason ? (
-              <RejectionNoteBanner
-                rejectionReason={submission?.rejectionReason || ''}
-                onResubmit={onResubmit}
-                resubmitting={busyAction === 'resubmit'}
-              />
-            ) : null}
           </View>
         ) : null}
 
@@ -247,33 +224,12 @@ export function OwnerActionsSheet({
             />
           ) : null}
 
-          {isOwner && isPrivate && submissionStatus === 'pending' ? (
-            <ActionRow
-              testID="cancel-submission-btn"
-              label="ביטול השליחה"
-              icon="close-circle-outline"
-              busy={busyAction === 'cancel-submit'}
-              onPress={onCancelSubmission}
-            />
-          ) : null}
-
-          {isOwner && isPrivate && submissionStatus !== 'rejected' ? (
+          {isOwner && isPrivate ? (
             <ActionRow
               testID="recipe-edit-btn"
               label="עריכה"
               icon="create-outline"
               onPress={onEdit}
-            />
-          ) : null}
-
-          {isRejected && !hasRejectionReason ? (
-            <ActionRow
-              testID="resubmit-recipe-btn"
-              label="עריכה ושליחה מחדש"
-              icon="refresh-outline"
-              tone="primary"
-              busy={busyAction === 'resubmit'}
-              onPress={onResubmit}
             />
           ) : null}
 
@@ -285,14 +241,6 @@ export function OwnerActionsSheet({
               onPress={onSuggestEdit}
             />
           ) : null}
-
-          <ActionRow
-            testID="owner-sheet-add-to-meal-btn"
-            label="הוסף לארוחה שלי"
-            icon="restaurant-outline"
-            busy={busyAction === 'meal'}
-            onPress={onAddToMeal}
-          />
 
           {isOwner && isPrivate ? (
             <View style={styles.dangerSection}>
@@ -336,13 +284,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: fontFamilies.body,
     color: colors.ink3,
-    textAlign: 'left',
-  },
-  pendingCopy: {
-    fontSize: 13,
-    fontFamily: fontFamilies.body,
-    color: colors.ink2,
-    lineHeight: 20,
     textAlign: 'left',
   },
   actionsList: {

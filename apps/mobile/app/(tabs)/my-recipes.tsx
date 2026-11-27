@@ -15,12 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { CATEGORY_IDS } from '@cookbook/core/recipe-model';
 import { buildLibraryViews, LIBRARY_VIEW } from '@cookbook/core/recipe-utils/library-views';
-import {
-  calculateTotalTime,
-  formatCookingTime,
-  getLocalizedCategoryName,
-} from '@cookbook/core/recipe-utils/recipe-data-utils';
-import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { getLocalizedCategoryName } from '@cookbook/core/recipe-utils/recipe-data-utils';
+import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
 import {
   Button,
   EmptyState,
@@ -30,9 +26,11 @@ import {
   useToast,
 } from '@/components/ui';
 import {
+  ActiveFilterChipsBar,
   EMPTY_FILTERS,
   FilterSheet,
-  RecipePhoto,
+  RecipeCard,
+  RecipeCardSkeleton,
   countActiveFilters,
   type RecipeFilters,
 } from '@/components/browse';
@@ -40,7 +38,7 @@ import { StatusBadge } from '@/components/library';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
-import { RecipeService } from '@/services/recipes/recipe-service';
+import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
 import { RecipeShareService } from '@/services/recipes/recipe-share-service';
 import { RecipeSubmissionService } from '@/services/recipes/recipe-submission-service';
 import { FavoritesService } from '@/services/users/favorites-service';
@@ -155,6 +153,7 @@ export default function MyRecipesScreen() {
   );
   const [filters, setFilters] = useState<RecipeFilters>({ ...EMPTY_FILTERS, tags: [] });
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
 
   const [views, setViews] = useState<Record<LibraryViewId, LibraryRecipe[]>>({
     all: [],
@@ -169,6 +168,12 @@ export default function MyRecipesScreen() {
   const [addingMealId, setAddingMealId] = useState<string | null>(null);
 
   const loadSeqRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
+
+  // Reset initial-load tracker on account switch
+  useEffect(() => {
+    hasLoadedOnceRef.current = false;
+  }, [uid]);
 
   // Redirect signed-out visitors back to home
   useEffect(() => {
@@ -197,6 +202,7 @@ export default function MyRecipesScreen() {
       }
 
       try {
+        let fetchedFavIds: string[] = [];
         const [mineResult, savedResult, sharedResult] = await Promise.all([
           hasOwnRecipes
             ? (async () => {
@@ -218,8 +224,9 @@ export default function MyRecipesScreen() {
 
           (async () => {
             const favIds = await FavoritesService.getFavoriteIds(uid).catch(() => []);
+            fetchedFavIds = favIds || [];
             const fetched = await Promise.all(
-              (favIds || []).map((id: string) => RecipeService.getById(id).catch(() => null)),
+              fetchedFavIds.map((id: string) => RecipeService.getById(id).catch(() => null)),
             );
             return fetched.filter(Boolean) as LibraryRecipe[];
           })(),
@@ -252,6 +259,7 @@ export default function MyRecipesScreen() {
 
         if (seq !== loadSeqRef.current) return;
 
+        setFavoriteIds(fetchedFavIds);
         const computed = computeLibraryViews(mineResult, savedResult, sharedResult);
         setViews(computed);
       } catch (err) {
@@ -259,6 +267,7 @@ export default function MyRecipesScreen() {
         showToast('לא הצלחנו לטעון את הספרייה. נסו שוב.', 'error');
       } finally {
         if (seq === loadSeqRef.current) {
+          hasLoadedOnceRef.current = true;
           setInitialLoading(false);
           setRefreshing(false);
         }
@@ -271,17 +280,26 @@ export default function MyRecipesScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!isAuthenticated || !uid) return;
-      void loadLibrary({ silent: !initialLoading });
-    }, [isAuthenticated, uid, loadLibrary, initialLoading]),
+      void loadLibrary({ silent: hasLoadedOnceRef.current });
+    }, [isAuthenticated, uid, loadLibrary]),
   );
 
   // Live updates when favorites change elsewhere in the app
   useEffect(() => {
     if (!isAuthenticated || !uid) return;
     if (typeof FavoritesService?.subscribeFavoriteChanges !== 'function') return;
-    const unsubscribe = FavoritesService.subscribeFavoriteChanges(() => {
-      void loadLibrary({ silent: true });
-    });
+    const unsubscribe = FavoritesService.subscribeFavoriteChanges(
+      ({ recipeId, isFavorite, userId }) => {
+        if (userId !== uid) return;
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          if (isFavorite) next.add(recipeId);
+          else next.delete(recipeId);
+          return Array.from(next);
+        });
+        void loadLibrary({ silent: true });
+      },
+    );
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
@@ -393,6 +411,21 @@ export default function MyRecipesScreen() {
     [uid, addingMealId, showToast],
   );
 
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const handleToggleFavorite = useCallback(
+    async (recipe: RecipeDoc) => {
+      if (!uid || !recipe?.id) return;
+      try {
+        await FavoritesService.toggleFavorite(uid, recipe.id, favoriteIds);
+      } catch (err) {
+        captureError(err, { service: 'myRecipes', op: 'toggleFavorite', recipeId: recipe.id });
+        showToast('לא ניתן לעדכן מועדפים כרגע. נסה שוב.', 'error');
+      }
+    },
+    [uid, favoriteIds, showToast],
+  );
+
   const handleOpenRecipe = useCallback((recipeId: string) => {
     router.push(`/recipe/${recipeId}`);
   }, []);
@@ -402,77 +435,40 @@ export default function MyRecipesScreen() {
 
   const renderRecipeCard = useCallback(
     ({ item }: { item: LibraryRecipe }) => {
-      const totalMinutes = calculateTotalTime(item.prepTime, item.waitTime);
-      const categoryLabel = item.category ? getLocalizedCategoryName(item.category) : '';
       const canMarkTested = showMarkTested && item.ownView && item.stage === 'to-try';
       const isMarkingThis = markingId === item.id;
       const isAddingThis = addingMealId === item.id;
+      const cardRecipe = {
+        ...item,
+        name: item.name || 'מתכון ללא שם',
+        category: item.category || '',
+      } as RecipeDoc;
 
       return (
         <View style={styles.cardColumn}>
-          <PressableScale
-            variant="card"
-            testID={`recipe-card-${item.id}`}
-            onPress={() => handleOpenRecipe(item.id)}
-            style={styles.card}
-          >
-            <View style={styles.photoWrap}>
-              <RecipePhoto recipe={item} size="thumb" fallbackIconSize={26} />
-
-              <View style={styles.badgeOverlay} pointerEvents="none">
-                <StatusBadge recipe={item} recipeId={item.id} />
-              </View>
-
-              <PressableScale
-                variant="icon"
-                testID={`card-add-to-meal-${item.id}`}
-                accessibilityRole="button"
-                accessibilityLabel="הוסף לארוחה שלי"
-                disabled={isAddingThis}
-                onPress={() => handleAddToMeal(item.id)}
-                style={styles.addMealBtn}
-              >
-                {isAddingThis ? (
-                  <ActivityIndicator size="small" color={colors.primaryDark} />
-                ) : (
-                  <Ionicons name="add" size={18} color={colors.primaryDark} />
-                )}
-              </PressableScale>
-            </View>
-
-            <View style={styles.cardBody}>
-              <Text numberOfLines={2} style={styles.cardTitle}>
-                {item.name || 'מתכון ללא שם'}
-              </Text>
-
-              <View style={styles.metaRow}>
-                {categoryLabel ? (
-                  <View style={styles.metaPill}>
-                    <Text allowFontScaling={false} numberOfLines={1} style={styles.metaPillText}>
-                      {categoryLabel}
-                    </Text>
-                  </View>
-                ) : null}
-                {totalMinutes > 0 ? (
-                  <View style={styles.metaItem}>
-                    <Ionicons name="time-outline" size={12} color={colors.ink3} />
-                    <Text allowFontScaling={false} style={styles.metaText}>
-                      {formatCookingTime(totalMinutes)}
-                    </Text>
-                  </View>
-                ) : null}
-                {item.difficulty ? (
-                  <Text allowFontScaling={false} style={styles.metaText}>
-                    {item.difficulty}
-                  </Text>
-                ) : null}
-              </View>
-
-              {canMarkTested ? (
+          <RecipeCard
+            recipe={cardRecipe}
+            isFavorite={favoriteSet.has(item.id)}
+            showFavorite
+            showAddToMeal
+            addToMealBusy={isAddingThis}
+            statusBadge={<StatusBadge recipe={item} recipeId={item.id} />}
+            onPress={(rec) => handleOpenRecipe(rec.id)}
+            onToggleFavorite={(rec) => {
+              void handleToggleFavorite(rec);
+            }}
+            onAddToMeal={(rec) => {
+              void handleAddToMeal(rec.id);
+            }}
+            footerSlot={
+              canMarkTested ? (
                 <PressableScale
                   testID={`card-mark-tested-${item.id}`}
                   disabled={isMarkingThis}
-                  onPress={() => handleMarkTested(item.id)}
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    void handleMarkTested(item.id);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel="סימון כנבדק"
                   style={styles.markTestedBtn}
@@ -488,13 +484,23 @@ export default function MyRecipesScreen() {
                     </>
                   )}
                 </PressableScale>
-              ) : null}
-            </View>
-          </PressableScale>
+              ) : undefined
+            }
+            style={styles.cardFill}
+          />
         </View>
       );
     },
-    [showMarkTested, markingId, addingMealId, handleOpenRecipe, handleAddToMeal, handleMarkTested],
+    [
+      showMarkTested,
+      markingId,
+      addingMealId,
+      favoriteSet,
+      handleOpenRecipe,
+      handleToggleFavorite,
+      handleAddToMeal,
+      handleMarkTested,
+    ],
   );
 
   if (!isAuthenticated) {
@@ -561,7 +567,7 @@ export default function MyRecipesScreen() {
                     allowFontScaling={false}
                     style={[styles.countText, selected && styles.countTextSelected]}
                   >
-                    {String(count)}
+                    {initialLoading ? '–' : String(count)}
                   </Text>
                 </View>
               </PressableScale>
@@ -570,7 +576,22 @@ export default function MyRecipesScreen() {
         </ScrollView>
       ) : null}
 
-      {!initialLoading && recipesInView.length > 0 ? (
+      {initialLoading ? (
+        <View style={styles.filterBlock}>
+          <View style={styles.searchRow}>
+            <View style={styles.searchSkeletonFlex}>
+              <Skeleton height={42} radius={radii.md} />
+            </View>
+            <Skeleton width={82} height={42} radius={radii.md} />
+          </View>
+          <View style={[styles.categoryChipsRow, styles.skeletonChipsRow]}>
+            <Skeleton width={84} height={32} radius={radii.pill} />
+            <Skeleton width={68} height={32} radius={radii.pill} />
+            <Skeleton width={76} height={32} radius={radii.pill} />
+            <Skeleton width={62} height={32} radius={radii.pill} />
+          </View>
+        </View>
+      ) : recipesInView.length > 0 ? (
         <View style={styles.filterBlock}>
           <View style={styles.searchRow}>
             <View style={styles.searchWrap}>
@@ -676,109 +697,25 @@ export default function MyRecipesScreen() {
             </ScrollView>
           ) : null}
 
-          {activeFilterCount > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.activeFiltersRow}
-            >
-              {filters.cookingTime ? (
-                <PressableScale
-                  variant="button"
-                  onPress={() => setFilters((prev) => ({ ...prev, cookingTime: '' }))}
-                  accessibilityRole="button"
-                  accessibilityLabel="הסר סינון זמן הכנה"
-                  style={styles.activeFilterPill}
-                >
-                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
-                    {filters.cookingTime === '0-30'
-                      ? '0-30 דקות'
-                      : filters.cookingTime === '31-60'
-                        ? '31-60 דקות'
-                        : 'מעל שעה'}
-                  </Text>
-                  <Ionicons name="close" size={14} color={colors.primaryDark} />
-                </PressableScale>
-              ) : null}
-
-              {filters.difficulty ? (
-                <PressableScale
-                  variant="button"
-                  onPress={() => setFilters((prev) => ({ ...prev, difficulty: '' }))}
-                  accessibilityRole="button"
-                  accessibilityLabel={`הסר סינון ${filters.difficulty}`}
-                  style={styles.activeFilterPill}
-                >
-                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
-                    {filters.difficulty}
-                  </Text>
-                  <Ionicons name="close" size={14} color={colors.primaryDark} />
-                </PressableScale>
-              ) : null}
-
-              {filters.mainIngredient ? (
-                <PressableScale
-                  variant="button"
-                  onPress={() => setFilters((prev) => ({ ...prev, mainIngredient: '' }))}
-                  accessibilityRole="button"
-                  accessibilityLabel={`הסר סינון ${filters.mainIngredient}`}
-                  style={styles.activeFilterPill}
-                >
-                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
-                    {filters.mainIngredient}
-                  </Text>
-                  <Ionicons name="close" size={14} color={colors.primaryDark} />
-                </PressableScale>
-              ) : null}
-
-              {filters.tags.map((tag) => (
-                <PressableScale
-                  key={tag}
-                  variant="button"
-                  onPress={() =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      tags: prev.tags.filter((t) => t !== tag),
-                    }))
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={`הסר תגית ${tag}`}
-                  style={styles.activeFilterPill}
-                >
-                  <Text allowFontScaling={false} style={styles.activeFilterPillText}>
-                    #{tag}
-                  </Text>
-                  <Ionicons name="close" size={14} color={colors.primaryDark} />
-                </PressableScale>
-              ))}
-
-              <PressableScale
-                variant="button"
-                onPress={() => setFilters({ ...EMPTY_FILTERS, tags: [] })}
-                accessibilityRole="button"
-                accessibilityLabel="נקה הכל"
-                style={styles.clearFiltersChip}
-              >
-                <Text allowFontScaling={false} style={styles.clearFiltersChipText}>
-                  נקה הכל
-                </Text>
-              </PressableScale>
-            </ScrollView>
-          ) : null}
+          <ActiveFilterChipsBar
+            filters={filters}
+            onChangeFilters={setFilters}
+            onClearAll={() => setFilters({ ...EMPTY_FILTERS, tags: [] })}
+          />
         </View>
       ) : null}
     </View>
   );
 
   const emptyComponent = initialLoading ? (
-    <View style={styles.skeletonGrid}>
-      {[0, 1, 2, 3].map((idx) => (
-        <View key={idx} style={styles.skeletonCard}>
-          <Skeleton height={158} radius={radii.md} />
-          <View style={styles.skeletonBody}>
-            <Skeleton width="80%" height={15} />
-            <Skeleton width="50%" height={12} />
-          </View>
+    <View>
+      {[0, 1].map((row) => (
+        <View key={row} style={styles.skeletonGridRow}>
+          {[0, 1].map((col) => (
+            <View key={col} style={styles.cardColumn}>
+              <RecipeCardSkeleton style={styles.cardFill} />
+            </View>
+          ))}
         </View>
       ))}
     </View>
@@ -832,7 +769,7 @@ export default function MyRecipesScreen() {
         visible={filterSheetVisible}
         recipes={baseInView as any}
         currentFilters={filters}
-        favoriteIds={[]}
+        favoriteIds={favoriteIds}
         isAuthenticated={isAuthenticated}
         showFavoritesToggle={false}
         onApply={(next) => setFilters(next)}
@@ -981,41 +918,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     textAlign: 'right',
   },
-  activeFiltersRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    gap: spacing.xs,
-  },
-  activeFilterPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    backgroundColor: statusColors.approvedBg,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  activeFilterPillText: {
-    fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
-    color: colors.primaryDark,
-    includeFontPadding: false,
-  },
-  clearFiltersChip: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-  },
-  clearFiltersChipText: {
-    fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
-    color: colors.ink2,
-    includeFontPadding: false,
-  },
   categoryChipsRow: {
     paddingHorizontal: spacing.lg,
     gap: spacing.xs,
@@ -1053,84 +955,8 @@ const styles = StyleSheet.create({
     flex: 1,
     maxWidth: '50%',
   },
-  card: {
+  cardFill: {
     flex: 1,
-    backgroundColor: colors.surface1,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    overflow: 'hidden',
-    ...shadows.level1,
-  },
-  photoWrap: {
-    width: '100%',
-    height: 158,
-    backgroundColor: colors.surface2,
-    position: 'relative',
-  },
-  badgeOverlay: {
-    position: 'absolute',
-    top: spacing.sm,
-    start: spacing.sm,
-    end: 44,
-    alignItems: 'flex-start',
-  },
-  addMealBtn: {
-    position: 'absolute',
-    top: spacing.sm,
-    end: spacing.sm,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: statusColors.whiteAlpha85,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.level1,
-  },
-  cardBody: {
-    padding: spacing.md,
-    gap: spacing.xs,
-    flex: 1,
-    justifyContent: 'space-between',
-  },
-  cardTitle: {
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    lineHeight: 21,
-    textAlign: 'left',
-  },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 2,
-  },
-  metaPill: {
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-  },
-  metaPillText: {
-    fontSize: 11,
-    fontFamily: fontFamilies.bodyMedium,
-    color: colors.ink2,
-    includeFontPadding: false,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  metaText: {
-    fontSize: 11.5,
-    fontFamily: fontFamilies.body,
-    color: colors.ink3,
-    includeFontPadding: false,
   },
   markTestedBtn: {
     flexDirection: 'row',
@@ -1152,22 +978,17 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     includeFontPadding: false,
   },
-  skeletonGrid: {
+  searchSkeletonFlex: {
+    flex: 1,
+  },
+  skeletonChipsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
+  skeletonGridRow: {
+    flexDirection: 'row',
     paddingHorizontal: spacing.lg,
     gap: spacing.md,
-  },
-  skeletonCard: {
-    width: '47%',
-    backgroundColor: colors.surface1,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    overflow: 'hidden',
-  },
-  skeletonBody: {
-    padding: spacing.md,
-    gap: spacing.sm,
+    marginBottom: spacing.md,
   },
 });

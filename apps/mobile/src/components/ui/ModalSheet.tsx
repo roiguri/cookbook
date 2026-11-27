@@ -2,13 +2,13 @@ import React from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontFamilies, radii, spacing, statusColors, typeScale } from '@/theme';
 import { PressableScale } from './PressableScale';
@@ -30,14 +30,23 @@ export function ModalSheet({
   testID,
   scrollable = true,
 }: ModalSheetProps) {
+  const insets = useSafeAreaInsets();
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}
-      >
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View testID={testID} style={styles.sheet}>
+        <View
+          testID={testID}
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
+        >
           <View style={styles.handle} />
           {title ? (
             <View style={styles.header}>
@@ -83,7 +92,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
     maxHeight: '90%',
-    paddingBottom: spacing.xl,
     borderWidth: 1,
     borderBottomWidth: 0,
     borderColor: colors.hairline,

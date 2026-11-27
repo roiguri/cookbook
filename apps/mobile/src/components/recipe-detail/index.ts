@@ -25,6 +25,7 @@ export {
   type ShareMode,
 } from './ShareMenuSheet';
 export { OwnerActionsSheet, type OwnerActionsSheetProps } from './OwnerActionsSheet';
+export { RecipeContent, type RecipeContentProps, type RecipeContentRecipe } from './RecipeContent';
 
 /**
  * Extension slot allowing Slice 06 (`SuggestEditModal`) to plug into Recipe Detail

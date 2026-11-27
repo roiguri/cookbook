@@ -74,27 +74,13 @@ export interface SubmissionActionsBarProps {
  */
 export function SubmissionActionsBar({
   submission,
-  onSubmitForApproval,
   onCancelSubmission,
   onResubmit,
   busy = false,
   style,
 }: SubmissionActionsBarProps) {
   if (!submission) {
-    if (!onSubmitForApproval) return null;
-    return (
-      <View style={[styles.barWrap, style]}>
-        <Button
-          testID="submit-for-approval-btn"
-          label="שליחה לפרסום"
-          variant="outline"
-          size="sm"
-          onPress={onSubmitForApproval}
-          loading={busy}
-          icon={<Ionicons name="paper-plane-outline" size={15} color={colors.primaryDark} />}
-        />
-      </View>
-    );
+    return null;
   }
 
   if (submission.status === 'pending') {

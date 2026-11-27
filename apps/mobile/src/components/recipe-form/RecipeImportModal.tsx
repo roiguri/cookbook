@@ -4,7 +4,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -104,6 +104,7 @@ export function RecipeImportModal({
   onClose,
   onExtracted,
 }: RecipeImportModalProps) {
+  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<RecipeImportMode>(initialMode);
   const [images, setImages] = useState<ImportImageItem[]>([]);
   const [webUrl, setWebUrl] = useState('');
@@ -446,14 +447,16 @@ export function RecipeImportModal({
         visible={showInputModal}
         transparent
         animationType="slide"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => deliverAndClose(null, null)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.overlay}
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <Pressable style={styles.backdrop} onPress={() => deliverAndClose(null, null)} />
-          <View testID="ai-import-modal" style={styles.sheet}>
+          <View
+            testID="ai-import-modal"
+            style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
+          >
             <View style={styles.handle} />
             <View style={styles.header}>
               <Text style={styles.title}>ייבא מתכון</Text>
@@ -798,7 +801,6 @@ const styles = StyleSheet.create({
     borderTopStartRadius: radii.xl,
     borderTopEndRadius: radii.xl,
     maxHeight: '90%',
-    paddingBottom: spacing.xl,
     borderWidth: 1,
     borderBottomWidth: 0,
     borderColor: colors.hairline,

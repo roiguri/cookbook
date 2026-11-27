@@ -1,16 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  I18nManager,
   Modal,
-  Pressable,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,8 +34,15 @@ export interface FullscreenMediaModalProps {
   onClose: () => void;
 }
 
-const DOUBLE_TAP_WINDOW_MS = 280;
-const ANDROID_ZOOM_FACTOR = 2.25;
+const MIN_ZOOM_SCALE = 1;
+const TOGGLE_ZOOM_SCALE = 2.25;
+const MAX_ZOOM_SCALE = 4;
+const SWIPE_DISTANCE_THRESHOLD = 60;
+const SWIPE_VELOCITY_THRESHOLD = 450;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
 
 function escapeHtmlAttr(value: string): string {
   return value
@@ -90,48 +100,109 @@ export function FullscreenMediaModal({
   const [zoomed, setZoomed] = useState(false);
   const [mediaLoading, setMediaLoading] = useState(false);
 
-  const lastTapRef = useRef<number>(0);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const stageHeight = Math.max(260, screenHeight - insets.top - insets.bottom - 148);
+
+  const scaleAnim = useRef(new Animated.Value(MIN_ZOOM_SCALE)).current;
+  const translateXAnim = useRef(new Animated.Value(0)).current;
+  const translateYAnim = useRef(new Animated.Value(0)).current;
+
+  const currentScaleRef = useRef(MIN_ZOOM_SCALE);
+  const savedScaleRef = useRef(MIN_ZOOM_SCALE);
+  const savedXRef = useRef(0);
+  const savedYRef = useRef(0);
+  const containerSizeRef = useRef({ width: screenWidth || 320, height: stageHeight });
+
+  useEffect(() => {
+    containerSizeRef.current = {
+      width: screenWidth || containerSizeRef.current.width,
+      height: stageHeight || containerSizeRef.current.height,
+    };
+  }, [screenWidth, stageHeight]);
+
+  const resetTransformImmediate = useCallback(() => {
+    currentScaleRef.current = MIN_ZOOM_SCALE;
+    savedScaleRef.current = MIN_ZOOM_SCALE;
+    savedXRef.current = 0;
+    savedYRef.current = 0;
+    scaleAnim.setValue(MIN_ZOOM_SCALE);
+    translateXAnim.setValue(0);
+    translateYAnim.setValue(0);
+    setZoomed(false);
+  }, [scaleAnim, translateXAnim, translateYAnim]);
 
   useEffect(() => {
     if (!visible) {
-      setZoomed(false);
+      resetTransformImmediate();
       setMediaLoading(false);
       return;
     }
     const clamped = Math.max(0, Math.min(initialIndex, Math.max(0, items.length - 1)));
     setActiveIndex(clamped);
-    setZoomed(false);
+    resetTransformImmediate();
     setMediaLoading(true);
-  }, [visible, initialIndex, items.length]);
+  }, [visible, initialIndex, items.length, resetTransformImmediate]);
 
   useEffect(() => {
-    setZoomed(false);
-    scrollViewRef.current?.scrollTo({ x: 0, y: 0, animated: false });
-  }, [activeIndex]);
+    resetTransformImmediate();
+  }, [activeIndex, resetTransformImmediate]);
 
   const currentItem = items[activeIndex] ?? null;
   const hasMultiple = items.length > 1;
 
-  const toggleZoom = useCallback(() => {
-    setZoomed((prev) => {
-      const next = !prev;
-      if (!next) {
-        scrollViewRef.current?.scrollTo({ x: 0, y: 0, animated: true });
-      }
-      return next;
-    });
+  const clampTranslations = useCallback((x: number, y: number, scale: number) => {
+    const { width, height } = containerSizeRef.current;
+    const maxX = Math.max(0, (width * (scale - 1)) / 2);
+    const maxY = Math.max(0, (height * (scale - 1)) / 2);
+    return {
+      x: clamp(x, -maxX, maxX),
+      y: clamp(y, -maxY, maxY),
+    };
   }, []);
 
-  const handleImagePress = useCallback(() => {
-    const now = Date.now();
-    if (now - lastTapRef.current <= DOUBLE_TAP_WINDOW_MS) {
-      lastTapRef.current = 0;
-      toggleZoom();
+  const animateToTransform = useCallback(
+    (targetScale: number, targetX: number, targetY: number) => {
+      const clampedScale = clamp(targetScale, MIN_ZOOM_SCALE, MAX_ZOOM_SCALE);
+      const bounded =
+        clampedScale <= 1.02 ? { x: 0, y: 0 } : clampTranslations(targetX, targetY, clampedScale);
+      const finalScale = clampedScale <= 1.02 ? MIN_ZOOM_SCALE : clampedScale;
+
+      currentScaleRef.current = finalScale;
+      savedScaleRef.current = finalScale;
+      savedXRef.current = bounded.x;
+      savedYRef.current = bounded.y;
+      setZoomed(finalScale > 1.02);
+
+      Animated.parallel([
+        Animated.spring(scaleAnim, {
+          toValue: finalScale,
+          useNativeDriver: true,
+          speed: 24,
+          bounciness: 2,
+        }),
+        Animated.spring(translateXAnim, {
+          toValue: bounded.x,
+          useNativeDriver: true,
+          speed: 24,
+          bounciness: 2,
+        }),
+        Animated.spring(translateYAnim, {
+          toValue: bounded.y,
+          useNativeDriver: true,
+          speed: 24,
+          bounciness: 2,
+        }),
+      ]).start();
+    },
+    [clampTranslations, scaleAnim, translateXAnim, translateYAnim],
+  );
+
+  const toggleZoom = useCallback(() => {
+    if (currentScaleRef.current > 1.05) {
+      animateToTransform(MIN_ZOOM_SCALE, 0, 0);
     } else {
-      lastTapRef.current = now;
+      animateToTransform(TOGGLE_ZOOM_SCALE, 0, 0);
     }
-  }, [toggleZoom]);
+  }, [animateToTransform]);
 
   const handlePrev = useCallback(() => {
     if (activeIndex <= 0) return;
@@ -145,9 +216,151 @@ export function FullscreenMediaModal({
     setMediaLoading(true);
   }, [activeIndex, items.length]);
 
-  const stageHeight = Math.max(260, screenHeight - insets.top - insets.bottom - 148);
-  const imageWidth = zoomed ? screenWidth * ANDROID_ZOOM_FACTOR : screenWidth;
-  const imageHeight = zoomed ? stageHeight * ANDROID_ZOOM_FACTOR : stageHeight;
+  const callbacksRef = useRef({
+    canGoPrev: activeIndex > 0,
+    canGoNext: activeIndex < items.length - 1,
+    hasMultiple,
+    onPrev: handlePrev,
+    onNext: handleNext,
+  });
+  callbacksRef.current = {
+    canGoPrev: activeIndex > 0,
+    canGoNext: activeIndex < items.length - 1,
+    hasMultiple,
+    onPrev: handlePrev,
+    onNext: handleNext,
+  };
+
+  const handleStageLayout = useCallback((event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      containerSizeRef.current = { width, height };
+    }
+  }, []);
+
+  const composedGesture = useMemo(() => {
+    const doubleTap = Gesture.Tap()
+      .numberOfTaps(2)
+      .maxDuration(260)
+      .maxDistance(24)
+      .runOnJS(true)
+      .onEnd((event, success) => {
+        if (!success) return;
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+
+        if (currentScaleRef.current > 1.05) {
+          animateToTransform(MIN_ZOOM_SCALE, 0, 0);
+        } else {
+          const { width, height } = containerSizeRef.current;
+          const focusOffsetX = (width / 2 - event.x) * (TOGGLE_ZOOM_SCALE - 1);
+          const focusOffsetY = (height / 2 - event.y) * (TOGGLE_ZOOM_SCALE - 1);
+          animateToTransform(TOGGLE_ZOOM_SCALE, focusOffsetX, focusOffsetY);
+        }
+      });
+
+    const pinch = Gesture.Pinch()
+      .runOnJS(true)
+      .onStart(() => {
+        savedScaleRef.current = currentScaleRef.current;
+      })
+      .onUpdate((event) => {
+        const nextScale = clamp(savedScaleRef.current * event.scale, 0.85, MAX_ZOOM_SCALE);
+        currentScaleRef.current = nextScale;
+        scaleAnim.setValue(nextScale);
+      })
+      .onEnd(() => {
+        if (currentScaleRef.current <= 1.05) {
+          animateToTransform(MIN_ZOOM_SCALE, 0, 0);
+        } else {
+          const clampedScale = clamp(currentScaleRef.current, 1.05, MAX_ZOOM_SCALE);
+          const bounded = clampTranslations(savedXRef.current, savedYRef.current, clampedScale);
+          animateToTransform(clampedScale, bounded.x, bounded.y);
+        }
+      });
+
+    const isRtl = I18nManager.isRTL;
+    const nextDeltaSign = isRtl ? 1 : -1;
+
+    const pan = Gesture.Pan()
+      .minDistance(10)
+      .maxPointers(1)
+      .runOnJS(true)
+      .onUpdate((event) => {
+        if (savedScaleRef.current > 1.05) {
+          const bounded = clampTranslations(
+            savedXRef.current + event.translationX,
+            savedYRef.current + event.translationY,
+            savedScaleRef.current,
+          );
+          translateXAnim.setValue(bounded.x);
+          translateYAnim.setValue(bounded.y);
+          return;
+        }
+
+        const {
+          hasMultiple: canSwipe,
+          canGoNext: nextAllowed,
+          canGoPrev: prevAllowed,
+        } = callbacksRef.current;
+        if (!canSwipe) return;
+
+        const dx = event.translationX;
+        const wantsNext = dx * nextDeltaSign > 0;
+        const allowed = wantsNext ? nextAllowed : prevAllowed;
+        const damped = allowed ? dx * 0.55 : dx * 0.22;
+        translateXAnim.setValue(clamp(damped, -120, 120));
+      })
+      .onEnd((event) => {
+        if (savedScaleRef.current > 1.05) {
+          const bounded = clampTranslations(
+            savedXRef.current + event.translationX,
+            savedYRef.current + event.translationY,
+            savedScaleRef.current,
+          );
+          savedXRef.current = bounded.x;
+          savedYRef.current = bounded.y;
+          return;
+        }
+
+        const {
+          hasMultiple: canSwipe,
+          canGoNext: nextAllowed,
+          canGoPrev: prevAllowed,
+          onNext: goNext,
+          onPrev: goPrev,
+        } = callbacksRef.current;
+
+        if (canSwipe) {
+          const passedDistance = Math.abs(event.translationX) >= SWIPE_DISTANCE_THRESHOLD;
+          const passedVelocity = Math.abs(event.velocityX) >= SWIPE_VELOCITY_THRESHOLD;
+
+          if (passedDistance || passedVelocity) {
+            const signedDelta = event.translationX * nextDeltaSign;
+            if (signedDelta > 0 && nextAllowed) {
+              Haptics.selectionAsync().catch(() => {});
+              translateXAnim.setValue(0);
+              goNext();
+              return;
+            }
+            if (signedDelta < 0 && prevAllowed) {
+              Haptics.selectionAsync().catch(() => {});
+              translateXAnim.setValue(0);
+              goPrev();
+              return;
+            }
+          }
+        }
+
+        Animated.spring(translateXAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 28,
+          bounciness: 4,
+        }).start();
+      });
+
+    return Gesture.Simultaneous(doubleTap, pinch, pan);
+  }, [animateToTransform, clampTranslations, scaleAnim, translateXAnim, translateYAnim]);
 
   return (
     <Modal
@@ -157,164 +370,157 @@ export function FullscreenMediaModal({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View testID="recipe-fullscreen-viewer" collapsable={false} style={styles.root}>
-        <StatusBar barStyle="light-content" />
+      <GestureHandlerRootView style={styles.root}>
+        <View testID="recipe-fullscreen-viewer" collapsable={false} style={styles.root}>
+          <StatusBar barStyle="light-content" />
 
-        {/* Top Bar */}
-        <View style={[styles.topBar, { paddingTop: Math.max(insets.top, spacing.md) }]}>
-          <PressableScale
-            variant="icon"
-            testID="fullscreen-viewer-close-btn"
-            accessibilityRole="button"
-            accessibilityLabel="סגור"
-            onPress={onClose}
-            style={styles.topIconBtn}
-          >
-            <Ionicons name="close" size={24} color={colors.buttonColor} />
-          </PressableScale>
-
-          {hasMultiple ? (
-            <View style={styles.counterPill}>
-              <Text style={styles.counterText} allowFontScaling={false}>
-                {`\u2066${activeIndex + 1} / ${items.length}\u2069`}
-              </Text>
-            </View>
-          ) : (
-            <View />
-          )}
-
-          {currentItem?.type === 'image' ? (
+          {/* Top Bar */}
+          <View style={[styles.topBar, { paddingTop: Math.max(insets.top, spacing.md) }]}>
             <PressableScale
               variant="icon"
-              testID="fullscreen-viewer-zoom-btn"
+              testID="fullscreen-viewer-close-btn"
               accessibilityRole="button"
-              accessibilityLabel={zoomed ? 'הקטן תמונה' : 'הגדל תמונה'}
-              onPress={toggleZoom}
+              accessibilityLabel="סגור"
+              onPress={onClose}
               style={styles.topIconBtn}
             >
-              <Ionicons
-                name={zoomed ? 'contract-outline' : 'expand-outline'}
-                size={21}
-                color={colors.buttonColor}
-              />
+              <Ionicons name="close" size={24} color={colors.buttonColor} />
             </PressableScale>
-          ) : (
-            <View style={styles.topPlaceholder} />
-          )}
-        </View>
 
-        {/* Media Stage */}
-        <View style={[styles.stage, { height: stageHeight }]}>
-          {visible && currentItem ? (
-            currentItem.type === 'video' ? (
-              <View style={styles.videoWrap}>
-                <WebView
-                  key={currentItem.uri}
-                  source={{ html: buildVideoHtml(currentItem.uri) }}
-                  style={styles.videoWebView}
-                  originWhitelist={['*']}
-                  javaScriptEnabled
-                  allowsInlineMediaPlayback
-                  allowsFullscreenVideo
-                  mediaPlaybackRequiresUserAction={false}
-                  onLoadEnd={() => setMediaLoading(false)}
-                />
-                {mediaLoading ? (
-                  <View pointerEvents="none" style={styles.loaderOverlay}>
-                    <ActivityIndicator size="large" color={colors.buttonColor} />
-                  </View>
-                ) : null}
+            {hasMultiple ? (
+              <View style={styles.counterPill}>
+                <Text style={styles.counterText} allowFontScaling={false}>
+                  {`\u2066${activeIndex + 1} / ${items.length}\u2069`}
+                </Text>
               </View>
             ) : (
-              <ScrollView
-                ref={scrollViewRef}
-                style={styles.zoomScroll}
-                contentContainerStyle={[styles.zoomContent, zoomed && styles.zoomContentExpanded]}
-                maximumZoomScale={3}
-                minimumZoomScale={1}
-                centerContent
-                bouncesZoom
-                showsHorizontalScrollIndicator={false}
-                showsVerticalScrollIndicator={false}
-                horizontal={zoomed}
-              >
-                <ScrollView
-                  nestedScrollEnabled
-                  scrollEnabled={zoomed}
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.zoomInnerCenter}
-                >
-                  <Pressable
-                    onPress={handleImagePress}
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel="הקשה כפולה להגדלה או הקטנה"
-                  >
-                    <Image
-                      source={{ uri: currentItem.uri }}
-                      style={{ width: imageWidth, height: imageHeight }}
-                      contentFit="contain"
-                      transition={150}
-                      onLoadEnd={() => setMediaLoading(false)}
-                    />
-                  </Pressable>
-                </ScrollView>
-              </ScrollView>
-            )
-          ) : null}
-        </View>
+              <View />
+            )}
 
-        {/* Bottom Caption & Navigation Bar */}
-        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-          {currentItem?.caption ? (
-            <Text style={styles.captionText}>{currentItem.caption}</Text>
-          ) : currentItem?.type === 'image' ? (
-            <Text style={styles.hintText} allowFontScaling={false}>
-              הקישו פעמיים או צבטו כדי להגדיל
-            </Text>
-          ) : null}
-
-          {hasMultiple ? (
-            <View style={styles.navRow}>
+            {currentItem?.type === 'image' ? (
               <PressableScale
-                testID="fullscreen-viewer-prev-btn"
-                disabled={activeIndex === 0}
-                onPress={handlePrev}
+                variant="icon"
+                testID="fullscreen-viewer-zoom-btn"
                 accessibilityRole="button"
-                accessibilityLabel="הקודם"
-                style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
+                accessibilityLabel={zoomed ? 'הקטן תמונה' : 'הגדל תמונה'}
+                onPress={toggleZoom}
+                style={styles.topIconBtn}
               >
-                <Ionicons name="chevron-forward" size={18} color={colors.buttonColor} />
-                <Text style={styles.navBtnText} allowFontScaling={false}>
-                  הקודם
-                </Text>
+                <Ionicons
+                  name={zoomed ? 'contract-outline' : 'expand-outline'}
+                  size={21}
+                  color={colors.buttonColor}
+                />
               </PressableScale>
+            ) : (
+              <View style={styles.topPlaceholder} />
+            )}
+          </View>
 
-              <View style={styles.dotsWrap}>
-                {items.map((item, idx) => (
-                  <View
-                    key={item.id || String(idx)}
-                    style={[styles.dot, idx === activeIndex && styles.dotActive]}
+          {/* Media Stage */}
+          <View style={[styles.stage, { height: stageHeight }]} onLayout={handleStageLayout}>
+            {visible && currentItem ? (
+              currentItem.type === 'video' ? (
+                <View style={styles.videoWrap}>
+                  <WebView
+                    key={currentItem.uri}
+                    source={{ html: buildVideoHtml(currentItem.uri) }}
+                    style={styles.videoWebView}
+                    originWhitelist={['*']}
+                    javaScriptEnabled
+                    allowsInlineMediaPlayback
+                    allowsFullscreenVideo
+                    mediaPlaybackRequiresUserAction={false}
+                    onLoadEnd={() => setMediaLoading(false)}
                   />
-                ))}
-              </View>
+                  {mediaLoading ? (
+                    <View pointerEvents="none" style={styles.loaderOverlay}>
+                      <ActivityIndicator size="large" color={colors.buttonColor} />
+                    </View>
+                  ) : null}
+                </View>
+              ) : (
+                <GestureDetector gesture={composedGesture}>
+                  <Animated.View style={styles.gestureFill}>
+                    <Animated.View
+                      style={[
+                        styles.imageTransformWrap,
+                        {
+                          transform: [
+                            { translateX: translateXAnim },
+                            { translateY: translateYAnim },
+                            { scale: scaleAnim },
+                          ],
+                        },
+                      ]}
+                    >
+                      <Image
+                        source={{ uri: currentItem.uri }}
+                        style={styles.fullscreenImage}
+                        contentFit="contain"
+                        transition={150}
+                        onLoadEnd={() => setMediaLoading(false)}
+                      />
+                    </Animated.View>
+                  </Animated.View>
+                </GestureDetector>
+              )
+            ) : null}
+          </View>
 
-              <PressableScale
-                testID="fullscreen-viewer-next-btn"
-                disabled={activeIndex >= items.length - 1}
-                onPress={handleNext}
-                accessibilityRole="button"
-                accessibilityLabel="הבא"
-                style={[styles.navBtn, activeIndex >= items.length - 1 && styles.navBtnDisabled]}
-              >
-                <Text style={styles.navBtnText} allowFontScaling={false}>
-                  הבא
-                </Text>
-                <Ionicons name="chevron-back" size={18} color={colors.buttonColor} />
-              </PressableScale>
-            </View>
-          ) : null}
+          {/* Bottom Caption & Navigation Bar */}
+          <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+            {currentItem?.caption ? (
+              <Text style={styles.captionText}>{currentItem.caption}</Text>
+            ) : currentItem?.type === 'image' ? (
+              <Text style={styles.hintText} allowFontScaling={false}>
+                הקישו פעמיים או צבטו כדי להגדיל
+              </Text>
+            ) : null}
+
+            {hasMultiple ? (
+              <View style={styles.navRow}>
+                <PressableScale
+                  testID="fullscreen-viewer-prev-btn"
+                  disabled={activeIndex === 0}
+                  onPress={handlePrev}
+                  accessibilityRole="button"
+                  accessibilityLabel="הקודם"
+                  style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
+                >
+                  <Ionicons name="chevron-forward" size={18} color={colors.buttonColor} />
+                  <Text style={styles.navBtnText} allowFontScaling={false}>
+                    הקודם
+                  </Text>
+                </PressableScale>
+
+                <View style={styles.dotsWrap}>
+                  {items.map((item, idx) => (
+                    <View
+                      key={item.id || String(idx)}
+                      style={[styles.dot, idx === activeIndex && styles.dotActive]}
+                    />
+                  ))}
+                </View>
+
+                <PressableScale
+                  testID="fullscreen-viewer-next-btn"
+                  disabled={activeIndex >= items.length - 1}
+                  onPress={handleNext}
+                  accessibilityRole="button"
+                  accessibilityLabel="הבא"
+                  style={[styles.navBtn, activeIndex >= items.length - 1 && styles.navBtnDisabled]}
+                >
+                  <Text style={styles.navBtnText} allowFontScaling={false}>
+                    הבא
+                  </Text>
+                  <Ionicons name="chevron-back" size={18} color={colors.buttonColor} />
+                </PressableScale>
+              </View>
+            ) : null}
+          </View>
         </View>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -362,23 +568,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     overflow: 'hidden',
   },
-  zoomScroll: {
-    flex: 1,
+  gestureFill: {
     width: '100%',
-  },
-  zoomContent: {
-    flexGrow: 1,
-    alignItems: 'center',
+    height: '100%',
     justifyContent: 'center',
-  },
-  zoomContentExpanded: {
-    alignItems: 'flex-start',
-    justifyContent: 'flex-start',
-  },
-  zoomInnerCenter: {
-    flexGrow: 1,
     alignItems: 'center',
+  },
+  imageTransformWrap: {
+    width: '100%',
+    height: '100%',
     justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fullscreenImage: {
+    width: '100%',
+    height: '100%',
   },
   videoWrap: {
     flex: 1,

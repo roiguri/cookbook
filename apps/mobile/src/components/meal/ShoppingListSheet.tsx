@@ -11,6 +11,7 @@ import { ingredientLine } from '@cookbook/core/recipe-utils/recipe-text';
 import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { PressableScale, useToast } from '@/components/ui';
 import type { RecipeMealState } from '@/services/meals/active-meal-service';
+import type { RecipeImageEntry } from '@/services/recipes/recipe-service';
 
 export interface MealIngredient {
   amount?: number | string | null;
@@ -36,13 +37,18 @@ export interface MealRecipe {
   waitTime?: number;
   difficulty?: string;
   description?: string;
+  attribution?: string;
   servings: number;
   servingsUnit?: string;
   ingredients?: MealIngredient[];
   ingredientSections?: MealIngredientSection[];
   instructions?: string[];
   stages?: MealRecipeStage[];
+  mediaInstructions?: any[];
   comments?: string[];
+  images?: RecipeImageEntry[];
+  authorName?: string;
+  source?: string;
 }
 
 export type ShoppingViewMode = 'all' | 'current';
@@ -280,13 +286,17 @@ export function ShoppingListSheet({
   let flatItemIndex = 0;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View
-          testID="shopping-list-sheet"
-          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
-        >
+        <View testID="shopping-list-sheet" style={styles.sheet}>
           <View style={styles.topChrome}>
             <View style={styles.handle} />
 
@@ -302,32 +312,6 @@ export function ShoppingListSheet({
               </View>
 
               <View style={styles.headerActions}>
-                <PressableScale
-                  variant="icon"
-                  testID="shopping-copy-btn"
-                  onPress={handleCopy}
-                  accessibilityRole="button"
-                  accessibilityLabel="העתק ללוח"
-                  style={styles.iconBtn}
-                >
-                  <Ionicons
-                    name={copiedFeedback ? 'checkmark' : 'copy-outline'}
-                    size={18}
-                    color={copiedFeedback ? colors.primaryDark : colors.ink2}
-                  />
-                </PressableScale>
-
-                <PressableScale
-                  variant="icon"
-                  testID="shopping-share-btn"
-                  onPress={handleShare}
-                  accessibilityRole="button"
-                  accessibilityLabel="שתף"
-                  style={styles.iconBtn}
-                >
-                  <Ionicons name="share-social-outline" size={18} color={colors.ink2} />
-                </PressableScale>
-
                 <PressableScale
                   variant="icon"
                   testID="shopping-list-close-btn"
@@ -549,8 +533,14 @@ export function ShoppingListSheet({
           </ScrollView>
 
           {/* Bottom Quick Copy/Share Bar */}
-          <View style={styles.footerBar}>
-            <PressableScale onPress={handleCopy} style={styles.footerPrimaryBtn}>
+          <View style={[styles.footerBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+            <PressableScale
+              testID="shopping-copy-btn"
+              onPress={handleCopy}
+              accessibilityRole="button"
+              accessibilityLabel="העתק ללוח"
+              style={styles.footerPrimaryBtn}
+            >
               <Ionicons
                 name={copiedFeedback ? 'checkmark-circle-outline' : 'copy-outline'}
                 size={18}
@@ -561,7 +551,13 @@ export function ShoppingListSheet({
               </Text>
             </PressableScale>
 
-            <PressableScale onPress={handleShare} style={styles.footerSecondaryBtn}>
+            <PressableScale
+              testID="shopping-share-btn"
+              onPress={handleShare}
+              accessibilityRole="button"
+              accessibilityLabel="שתף"
+              style={styles.footerSecondaryBtn}
+            >
               <Ionicons name="share-social-outline" size={18} color={colors.primaryDark} />
               <Text style={styles.footerSecondaryLabel} allowFontScaling={false}>
                 שתף
@@ -587,8 +583,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface0,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
-    maxHeight: '88%',
-    minHeight: '55%',
+    maxHeight: '92%',
+    minHeight: '68%',
     borderWidth: 1,
     borderBottomWidth: 0,
     borderColor: colors.hairline,
@@ -651,7 +647,7 @@ const styles = StyleSheet.create({
   },
   controls: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.surface1,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,

@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { colors, radii, spacing } from '@/theme';
-import { Skeleton } from '@/components/ui';
+import { spacing } from '@/theme';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
 import { RecipeCard } from './RecipeCard';
+import { RecipeCardSkeleton } from './RecipeCardSkeleton';
 
 export interface RecipeStripProps {
   recipes: RecipeDoc[];
@@ -47,13 +47,8 @@ export function RecipeStrip({
       <View testID={testID} style={styles.grid}>
         <View style={styles.row}>
           {[0, 1].map((idx) => (
-            <View key={idx} style={[styles.cell, styles.skeletonCard]}>
-              <Skeleton height={158} radius={radii.md} />
-              <View style={styles.skeletonBody}>
-                <Skeleton width="45%" height={12} />
-                <Skeleton width="85%" height={16} />
-                <Skeleton width="60%" height={12} />
-              </View>
+            <View key={idx} style={styles.cell}>
+              <RecipeCardSkeleton dense={dense} style={styles.cardFill} />
             </View>
           ))}
         </View>
@@ -137,17 +132,5 @@ const styles = StyleSheet.create({
   },
   emptySpacer: {
     flex: 1,
-  },
-  skeletonCard: {
-    backgroundColor: colors.surface1,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    overflow: 'hidden',
-    padding: spacing.xs,
-  },
-  skeletonBody: {
-    padding: spacing.sm,
-    gap: spacing.sm,
   },
 });

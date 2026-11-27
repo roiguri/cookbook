@@ -30,6 +30,7 @@ export interface CookModePanelProps {
   onSelectStep: (stepIndex: number) => void;
   ingredients?: CookModeIngredientPeekItem[];
   onToggleIngredient?: (index: number) => void;
+  toggleTestID?: string;
 }
 
 /**
@@ -98,6 +99,7 @@ export function CookModePanel({
   onSelectStep,
   ingredients = [],
   onToggleIngredient,
+  toggleTestID = 'cook-mode-toggle',
 }: CookModePanelProps) {
   useCookModeWakeLock(enabled);
   const [peekOpen, setPeekOpen] = useState(false);
@@ -121,7 +123,7 @@ export function CookModePanel({
     <View style={styles.wrapper}>
       {/* Cook Mode Toggle Strip */}
       <PressableScale
-        testID="cook-mode-toggle"
+        testID={toggleTestID}
         accessibilityRole="switch"
         accessibilityState={{ checked: enabled }}
         accessibilityLabel="מצב בישול"

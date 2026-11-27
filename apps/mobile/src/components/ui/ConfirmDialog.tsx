@@ -14,6 +14,7 @@ interface ConfirmDialogProps {
   inline?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  testID?: string;
   confirmTestID?: string;
   cancelTestID?: string;
   children?: React.ReactNode;
@@ -30,6 +31,7 @@ export function ConfirmDialog({
   inline = false,
   onConfirm,
   onCancel,
+  testID,
   confirmTestID,
   cancelTestID,
   children,
@@ -37,7 +39,7 @@ export function ConfirmDialog({
   const overlay = (
     <View style={styles.overlay}>
       <Pressable style={styles.backdrop} onPress={onCancel} />
-      <View style={styles.dialog}>
+      <View testID={testID} style={styles.dialog}>
         <Text style={styles.title}>{title}</Text>
         {message ? <Text style={styles.message}>{message}</Text> : null}
         {children}
@@ -68,7 +70,14 @@ export function ConfirmDialog({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onCancel}
+    >
       {overlay}
     </Modal>
   );

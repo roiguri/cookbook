@@ -3,21 +3,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  calculateTotalTime,
-  formatCookingTime,
-  formatRecipeData,
-  getLocalizedCategoryName,
-} from '@cookbook/core/recipe-utils/recipe-data-utils';
-import { scaleIngredients } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
+import { formatRecipeData } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import { colors, fontFamilies, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import {
-  Badge,
   Card,
   ConfirmDialog,
   EmptyState,
+  ModalSheet,
   PressableScale,
   Skeleton,
   StackHeader,
@@ -26,14 +19,15 @@ import {
 import {
   OfflineBanner,
   ShoppingListSheet,
-  formatBidiSafeAmount,
-  getIngredientKey,
   getRecipeIngredientKeys,
   useNetworkStatus,
-  type MealIngredient,
-  type MealIngredientSection,
   type MealRecipe,
 } from '@/components/meal';
+import {
+  FullscreenMediaModal,
+  RecipeContent,
+  type FullscreenMediaItem,
+} from '@/components/recipe-detail';
 import { useSession } from '@/context/SessionContext';
 import {
   ActiveMealService,
@@ -42,8 +36,8 @@ import {
 } from '@/services/meals/active-meal-service';
 import { RecipeService } from '@/services/recipes/recipe-service';
 
-const RECIPES_CACHE_PREFIX = 'cookbook:my_meal_recipes_cache:v1:';
-const COOK_MODE_WAKE_TAG = 'my-meal-cook-mode';
+const RECIPES_CACHE_PREFIX = 'cookbook:my_meal_recipes_cache:v2:';
+const CHECKED_INGREDIENTS_PREFIX = 'cookbook:my_meal_checked_ingredients:v1:';
 
 function toMealRecipe(raw: any, fallbackId: string): MealRecipe | null {
   const formatted = formatRecipeData(raw);
@@ -56,13 +50,27 @@ function toMealRecipe(raw: any, fallbackId: string): MealRecipe | null {
     waitTime: formatted.waitTime || 0,
     difficulty: formatted.difficulty || '',
     description: formatted.description || '',
+    attribution:
+      formatted.attribution || (typeof raw?.attribution === 'string' ? raw.attribution : undefined),
     servings: formatted.servings > 0 ? formatted.servings : 1,
     servingsUnit: typeof raw?.servingsUnit === 'string' ? raw.servingsUnit : undefined,
     ingredients: formatted.ingredients,
     ingredientSections: formatted.ingredientSections,
     instructions: formatted.instructions,
     stages: formatted.stages,
+    mediaInstructions: Array.isArray(formatted.mediaInstructions)
+      ? formatted.mediaInstructions
+      : Array.isArray(raw?.mediaInstructions)
+        ? raw.mediaInstructions
+        : undefined,
     comments: formatted.comments,
+    images: Array.isArray(formatted.images)
+      ? formatted.images
+      : Array.isArray(raw?.images)
+        ? raw.images
+        : undefined,
+    authorName: typeof raw?.authorName === 'string' ? raw.authorName : undefined,
+    source: typeof raw?.source === 'string' ? raw.source : undefined,
   };
 }
 
@@ -140,7 +148,7 @@ const MealTabsBar = React.memo(function MealTabsBar({
 
 export default function MyMealScreen() {
   const insets = useSafeAreaInsets();
-  const { user, isAuthenticated, loading: sessionLoading } = useSession();
+  const { user, role, isAuthenticated, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
   const { isOffline } = useNetworkStatus();
 
@@ -150,9 +158,14 @@ export default function MyMealScreen() {
   const [recipesHydrated, setRecipesHydrated] = useState(false);
   const [fetchingIds, setFetchingIds] = useState<Record<string, boolean>>({});
   const [shoppingSheetOpen, setShoppingSheetOpen] = useState(false);
+  const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [cookMode, setCookMode] = useState(false);
-  const [descExpanded, setDescExpanded] = useState(false);
-  const [localChecked, setLocalChecked] = useState<Record<string, Record<string, boolean>>>({});
+  const [checkedByRecipe, setCheckedByRecipe] = useState<Record<string, Record<number, boolean>>>(
+    {},
+  );
+  const [fullscreenVisible, setFullscreenVisible] = useState(false);
+  const [fullscreenItems, setFullscreenItems] = useState<FullscreenMediaItem[]>([]);
+  const [fullscreenIndex, setFullscreenIndex] = useState(0);
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [mutatingConfirm, setMutatingConfirm] = useState(false);
@@ -170,17 +183,28 @@ export default function MyMealScreen() {
     }
   }, [sessionLoading, isAuthenticated]);
 
-  // Wake lock for Cook Mode (always releases on exit or unmount)
+  // Hydrate persisted in-kitchen ingredient checkoffs per recipe
   useEffect(() => {
-    if (cookMode) {
-      activateKeepAwakeAsync(COOK_MODE_WAKE_TAG).catch(() => {});
-    } else {
-      deactivateKeepAwake(COOK_MODE_WAKE_TAG).catch(() => {});
+    if (!uid) {
+      setCheckedByRecipe({});
+      return;
     }
+
+    let active = true;
+    AsyncStorage.getItem(`${CHECKED_INGREDIENTS_PREFIX}${uid}`)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setCheckedByRecipe(parsed as Record<string, Record<number, boolean>>);
+        }
+      })
+      .catch(() => {});
+
     return () => {
-      deactivateKeepAwake(COOK_MODE_WAKE_TAG).catch(() => {});
+      active = false;
     };
-  }, [cookMode]);
+  }, [uid]);
 
   // Hydrate locally cached meal recipes immediately for zero-network offline resilience
   useEffect(() => {
@@ -303,9 +327,8 @@ export default function MyMealScreen() {
     return recipeIds[0];
   }, [meal?.activeRecipeId, recipeIds]);
 
-  // Reset description expansion when switching active recipe
   useEffect(() => {
-    setDescExpanded(false);
+    setFullscreenVisible(false);
   }, [activeRecipeId]);
 
   const activeRecipe = activeRecipeId ? (recipes[activeRecipeId] ?? null) : null;
@@ -382,10 +405,21 @@ export default function MyMealScreen() {
 
   const handleConfirmRemove = async () => {
     if (!uid || !pendingRemoveId) return;
+    const removedId = pendingRemoveId;
     setMutatingConfirm(true);
     try {
-      await ActiveMealService.removeFromMeal(uid, pendingRemoveId);
+      await ActiveMealService.removeFromMeal(uid, removedId);
       setPendingRemoveId(null);
+      setCheckedByRecipe((prev) => {
+        if (!(removedId in prev)) return prev;
+        const next = { ...prev };
+        delete next[removedId];
+        void AsyncStorage.setItem(
+          `${CHECKED_INGREDIENTS_PREFIX}${uid}`,
+          JSON.stringify(next),
+        ).catch(() => {});
+        return next;
+      });
       showToast('המתכון הוסר מהארוחה', 'info');
     } catch {
       showToast('הסרת המתכון נכשלה', 'error');
@@ -400,8 +434,11 @@ export default function MyMealScreen() {
     try {
       await ActiveMealService.clearMeal(uid);
       setConfirmClearOpen(false);
+      setMenuSheetOpen(false);
       setCookMode(false);
       setShoppingSheetOpen(false);
+      setCheckedByRecipe({});
+      void AsyncStorage.removeItem(`${CHECKED_INGREDIENTS_PREFIX}${uid}`).catch(() => {});
       showToast('הארוחה נוקתה', 'info');
     } catch {
       showToast('ניקוי הארוחה נכשל', 'error');
@@ -467,92 +504,81 @@ export default function MyMealScreen() {
     [uid, meal?.recipeStates],
   );
 
-  const toggleLocalIngredientCheck = useCallback((recipeId: string, key: string) => {
-    setLocalChecked((prev) => ({
-      ...prev,
-      [recipeId]: {
-        ...(prev[recipeId] || {}),
-        [key]: !prev[recipeId]?.[key],
-      },
-    }));
-  }, []);
-
-  // Scaled ingredients for the active recipe
-  const scaledIngredientSections = useMemo(() => {
-    if (!activeRecipe) return [];
-    if (activeRecipe.ingredientSections && activeRecipe.ingredientSections.length > 0) {
-      const scaled = scaleIngredients(
-        activeRecipe.ingredientSections,
-        baseServings,
-        currentServings,
-      ) as MealIngredientSection[];
-      return scaled.map((sec, sIndex) => ({
-        sectionIndex: sIndex,
-        title: sec.title,
-        items: Array.isArray(sec.items) ? sec.items : [],
-      }));
-    }
-    const scaled = scaleIngredients(
-      activeRecipe.ingredients || [],
-      baseServings,
-      currentServings,
-    ) as MealIngredient[];
-    return [
-      {
-        sectionIndex: 0,
-        title: undefined,
-        items: Array.isArray(scaled) ? scaled : [],
-      },
-    ];
-  }, [activeRecipe, baseServings, currentServings]);
-
-  // Normalized instruction stages with global 0-based step indices
-  const instructionStages = useMemo(() => {
-    if (!activeRecipe) return { stages: [], totalSteps: 0 };
-    let cursor = 0;
-
-    if (activeRecipe.stages && activeRecipe.stages.length > 0) {
-      const stages = activeRecipe.stages.map((st, stageIdx) => {
-        const steps = (st.instructions || []).map((text) => {
-          const stepIndex = cursor;
-          cursor += 1;
-          return { stepIndex, text };
-        });
-        return { key: `stage-${stageIdx}`, title: st.title, steps };
+  const toggleCookingIngredientCheck = useCallback(
+    (globalIndex: number) => {
+      if (!activeRecipeId) return;
+      setCheckedByRecipe((prev) => {
+        const nextForRecipe = {
+          ...(prev[activeRecipeId] || {}),
+          [globalIndex]: !prev[activeRecipeId]?.[globalIndex],
+        };
+        const next = { ...prev, [activeRecipeId]: nextForRecipe };
+        if (uid) {
+          void AsyncStorage.setItem(
+            `${CHECKED_INGREDIENTS_PREFIX}${uid}`,
+            JSON.stringify(next),
+          ).catch(() => {});
+        }
+        return next;
       });
-      return { stages, totalSteps: cursor };
-    }
+    },
+    [activeRecipeId, uid],
+  );
 
-    const steps = (activeRecipe.instructions || []).map((text) => {
-      const stepIndex = cursor;
-      cursor += 1;
-      return { stepIndex, text };
-    });
-    return {
-      stages: steps.length > 0 ? [{ key: 'stage-0', title: undefined, steps }] : [],
-      totalSteps: cursor,
-    };
-  }, [activeRecipe]);
-
-  const effectiveCookStep =
-    instructionStages.totalSteps > 0
-      ? currentStepIndex >= 0 && currentStepIndex < instructionStages.totalSteps
-        ? currentStepIndex
-        : 0
-      : -1;
+  const handleOpenFullscreen = useCallback((index: number, items: FullscreenMediaItem[]) => {
+    if (items.length === 0) return;
+    setFullscreenItems(items);
+    setFullscreenIndex(index);
+    setFullscreenVisible(true);
+  }, []);
 
   if (!isAuthenticated) {
     return <View style={styles.screen} />;
   }
 
   const hasMeal = recipeIds.length > 0;
-  const totalTime = activeRecipe
-    ? calculateTotalTime(activeRecipe.prepTime || 0, activeRecipe.waitTime || 0)
-    : 0;
 
   return (
     <View testID="my-meal-screen" style={styles.screen}>
-      <StackHeader title="הארוחה שלי" />
+      <StackHeader
+        title="הארוחה שלי"
+        endAction={
+          mealLoaded && hasMeal ? (
+            <>
+              <PressableScale
+                testID="shopping-list-open-btn"
+                onPress={() => setShoppingSheetOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="רשימת מצרכים"
+                style={styles.shoppingBtn}
+              >
+                <Ionicons name="clipboard-outline" size={16} color={colors.buttonColor} />
+                <Text style={styles.shoppingBtnLabel} allowFontScaling={false}>
+                  מצרכים
+                </Text>
+                {selectedShoppingCount > 0 ? (
+                  <View style={styles.shoppingCountBadge}>
+                    <Text style={styles.shoppingCountText} allowFontScaling={false}>
+                      {selectedShoppingCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </PressableScale>
+
+              <PressableScale
+                variant="icon"
+                testID="meal-menu-btn"
+                onPress={() => setMenuSheetOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="אפשרויות ארוחה"
+                style={styles.menuBtn}
+              >
+                <Ionicons name="ellipsis-vertical" size={19} color={colors.ink} />
+              </PressableScale>
+            </>
+          ) : undefined
+        }
+      />
       <OfflineBanner isOffline={isOffline} />
 
       {!mealLoaded ? (
@@ -575,42 +601,8 @@ export default function MyMealScreen() {
         </View>
       ) : (
         <>
-          {/* Sticky Workspace Header: Shopping List Trigger + Clear Meal + RTL Pill Tabs */}
+          {/* Compact RTL Recipe Tabs Header */}
           <View style={styles.mealHeader}>
-            <View style={styles.headerActionRow}>
-              <PressableScale
-                testID="shopping-list-open-btn"
-                onPress={() => setShoppingSheetOpen(true)}
-                accessibilityRole="button"
-                style={styles.shoppingBtn}
-              >
-                <Ionicons name="clipboard-outline" size={17} color={colors.buttonColor} />
-                <Text style={styles.shoppingBtnLabel} allowFontScaling={false}>
-                  רשימת מצרכים
-                </Text>
-                {selectedShoppingCount > 0 ? (
-                  <View style={styles.shoppingCountBadge}>
-                    <Text style={styles.shoppingCountText} allowFontScaling={false}>
-                      {selectedShoppingCount}
-                    </Text>
-                  </View>
-                ) : null}
-              </PressableScale>
-
-              <PressableScale
-                testID="meal-clear-btn"
-                onPress={() => setConfirmClearOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="נקה את כל הארוחה"
-                style={styles.clearBtn}
-              >
-                <Ionicons name="trash-outline" size={17} color={colors.secondary} />
-                <Text style={styles.clearBtnLabel} allowFontScaling={false}>
-                  נקה ארוחה
-                </Text>
-              </PressableScale>
-            </View>
-
             <MealTabsBar
               items={tabItems}
               activeRecipeId={activeRecipeId}
@@ -619,7 +611,7 @@ export default function MyMealScreen() {
             />
           </View>
 
-          {/* Active Recipe Kitchen Body */}
+          {/* Active Recipe Kitchen Body (Shared Renderer) */}
           <ScrollView
             style={styles.bodyScroll}
             contentContainerStyle={[
@@ -627,366 +619,35 @@ export default function MyMealScreen() {
               { paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.md },
             ]}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {activeRecipe ? (
-              <>
-                {/* Recipe Title, Metadata & Cook Mode Toggle */}
-                <Card style={styles.recipeHeaderCard}>
-                  <View style={styles.recipeTitleRow}>
-                    <Text style={styles.recipeTitle}>{activeRecipe.name}</Text>
-                    <PressableScale
-                      variant="icon"
-                      onPress={() => router.push(`/recipe/${activeRecipe.id}`)}
-                      accessibilityRole="button"
-                      accessibilityLabel="פתח עמוד מתכון מלא"
-                      style={styles.openDetailBtn}
-                    >
-                      <Ionicons name="open-outline" size={18} color={colors.primaryDark} />
-                    </PressableScale>
-                  </View>
-
-                  <View style={styles.metaRow}>
-                    {activeRecipe.category ? (
-                      <Badge
-                        label={getLocalizedCategoryName(activeRecipe.category)}
-                        tone="neutral"
-                      />
-                    ) : null}
-                    {activeRecipe.difficulty ? (
-                      <Badge label={activeRecipe.difficulty} tone="warning" />
-                    ) : null}
-                    {totalTime > 0 ? (
-                      <Badge label={formatCookingTime(totalTime)} tone="success" />
-                    ) : null}
-                  </View>
-
-                  {activeRecipe.description ? (
-                    <View style={styles.descWrap}>
-                      <Text
-                        style={styles.descriptionText}
-                        numberOfLines={descExpanded ? undefined : 2}
-                      >
-                        {activeRecipe.description}
-                      </Text>
-                      {activeRecipe.description.length > 90 ? (
-                        <Pressable
-                          onPress={() => setDescExpanded((v) => !v)}
-                          style={styles.descToggleBtn}
-                        >
-                          <Text style={styles.descToggleText}>
-                            {descExpanded ? 'הצג פחות' : 'הצג עוד'}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {/* Cook Mode Toggle Bar */}
-                  <View style={styles.cookModeRow}>
-                    <PressableScale
-                      testID="meal-cook-mode-toggle"
-                      onPress={() => {
-                        setCookMode((prev) => {
-                          const next = !prev;
-                          if (next && currentStepIndex < 0 && instructionStages.totalSteps > 0) {
-                            handleSelectStep(0);
-                          }
-                          return next;
-                        });
-                      }}
-                      accessibilityRole="switch"
-                      accessibilityState={{ checked: cookMode }}
-                      style={[styles.cookModeBtn, cookMode && styles.cookModeBtnActive]}
-                    >
-                      <Ionicons
-                        name={cookMode ? 'flame' : 'flame-outline'}
-                        size={17}
-                        color={cookMode ? colors.buttonColor : colors.primaryDark}
-                      />
-                      <Text
-                        style={[styles.cookModeLabel, cookMode && styles.cookModeLabelActive]}
-                        allowFontScaling={false}
-                      >
-                        מצב בישול
-                      </Text>
-                    </PressableScale>
-
-                    {cookMode ? (
-                      <View style={styles.wakeBadge}>
-                        <Ionicons name="sunny-outline" size={14} color={colors.primaryDark} />
-                        <Text style={styles.wakeBadgeText} allowFontScaling={false}>
-                          המסך יישאר דלוק
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </Card>
-
-                {/* Servings Scaler Card */}
-                <Card style={styles.servingsCard}>
-                  <View style={styles.servingsLabelCol}>
-                    <Text style={styles.sectionHeading}>{activeRecipe.servingsUnit || 'מנות'}</Text>
-                    {currentServings !== baseServings ? (
-                      <Pressable
-                        onPress={() => handleChangeServings(baseServings)}
-                        style={styles.resetServingsBtn}
-                      >
-                        <Text style={styles.resetServingsText}>
-                          {`איפוס למקור (${baseServings})`}
-                        </Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.stepper}>
-                    <PressableScale
-                      variant="icon"
-                      testID="meal-servings-dec-btn"
-                      disabled={currentServings <= 1}
-                      onPress={() => handleChangeServings(currentServings - 1)}
-                      accessibilityRole="button"
-                      accessibilityLabel="הפחת מנות"
-                      style={[styles.stepperBtn, currentServings <= 1 && styles.stepperBtnDisabled]}
-                    >
-                      <Ionicons
-                        name="remove"
-                        size={20}
-                        color={currentServings <= 1 ? colors.ink4 : colors.primaryDark}
-                      />
-                    </PressableScale>
-
-                    <Text testID="meal-servings-value" style={styles.servingsValue}>
-                      {currentServings}
-                    </Text>
-
-                    <PressableScale
-                      variant="icon"
-                      testID="meal-servings-inc-btn"
-                      onPress={() => handleChangeServings(currentServings + 1)}
-                      accessibilityRole="button"
-                      accessibilityLabel="הגדל מנות"
-                      style={styles.stepperBtn}
-                    >
-                      <Ionicons name="add" size={20} color={colors.primaryDark} />
-                    </PressableScale>
-                  </View>
-                </Card>
-
-                {/* Scaled Ingredients Card */}
-                <Card style={styles.contentCard}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text style={styles.sectionHeading}>מצרכים</Text>
-                    <PressableScale
-                      onPress={() => setShoppingSheetOpen(true)}
-                      style={styles.inlineLinkBtn}
-                    >
-                      <Text style={styles.inlineLinkText} allowFontScaling={false}>
-                        פתח ברשימת קניות
-                      </Text>
-                    </PressableScale>
-                  </View>
-
-                  {scaledIngredientSections.map((section) => (
-                    <View key={`ing-sec-${section.sectionIndex}`} style={styles.ingSectionBlock}>
-                      {section.title ? (
-                        <Text style={styles.subSectionTitle}>{section.title}</Text>
-                      ) : null}
-
-                      {section.items.map((item, iIndex) => {
-                        const key = getIngredientKey(activeRecipe.id, section.sectionIndex, iIndex);
-                        const checked = Boolean(localChecked[activeRecipe.id]?.[key]);
-                        const bidiAmount = formatBidiSafeAmount(item.amount);
-                        const unit = (item.unit ?? '').toString().trim();
-                        const itemName = (item.item ?? '').toString().trim();
-
-                        return (
-                          <Pressable
-                            key={key}
-                            onPress={() => toggleLocalIngredientCheck(activeRecipe.id, key)}
-                            accessibilityRole="checkbox"
-                            accessibilityState={{ checked }}
-                            style={({ pressed }) => [
-                              styles.ingredientRow,
-                              checked && styles.ingredientRowChecked,
-                              pressed && styles.rowPressed,
-                            ]}
-                          >
-                            <View
-                              style={[styles.checkCircle, checked && styles.checkCircleChecked]}
-                            >
-                              {checked ? (
-                                <Ionicons name="checkmark" size={13} color={colors.buttonColor} />
-                              ) : null}
-                            </View>
-
-                            <View style={styles.ingredientParts}>
-                              {bidiAmount ? (
-                                <Text
-                                  style={[
-                                    styles.amountText,
-                                    cookMode && styles.cookModeIngredientText,
-                                    checked && styles.checkedText,
-                                  ]}
-                                >
-                                  {bidiAmount}
-                                </Text>
-                              ) : null}
-                              {unit ? (
-                                <Text
-                                  style={[
-                                    styles.unitText,
-                                    cookMode && styles.cookModeIngredientText,
-                                    checked && styles.checkedText,
-                                  ]}
-                                >
-                                  {unit}
-                                </Text>
-                              ) : null}
-                              <Text
-                                style={[
-                                  styles.itemText,
-                                  cookMode && styles.cookModeIngredientText,
-                                  checked && styles.checkedText,
-                                ]}
-                              >
-                                {itemName}
-                              </Text>
-                            </View>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ))}
-                </Card>
-
-                {/* Instructions & Preserved Step Progress Card */}
-                {instructionStages.stages.length > 0 ? (
-                  <Card style={styles.contentCard}>
-                    <View style={styles.cardHeaderRow}>
-                      <Text style={styles.sectionHeading}>הוראות הכנה</Text>
-                      {currentStepIndex >= 0 && instructionStages.totalSteps > 0 ? (
-                        <Badge
-                          label={`שלב ${Math.min(currentStepIndex + 1, instructionStages.totalSteps)} מתוך ${instructionStages.totalSteps}`}
-                          tone="success"
-                        />
-                      ) : null}
-                    </View>
-
-                    {cookMode && instructionStages.totalSteps > 0 ? (
-                      <View style={styles.cookNavBar}>
-                        <PressableScale
-                          disabled={effectiveCookStep <= 0}
-                          onPress={() => handleSelectStep(Math.max(0, effectiveCookStep - 1))}
-                          style={[
-                            styles.cookNavBtn,
-                            effectiveCookStep <= 0 && styles.cookNavBtnDisabled,
-                          ]}
-                        >
-                          <Text style={styles.cookNavLabel} allowFontScaling={false}>
-                            השלב הקודם
-                          </Text>
-                        </PressableScale>
-
-                        <Text style={styles.cookNavCounter}>
-                          {`${effectiveCookStep + 1} / ${instructionStages.totalSteps}`}
-                        </Text>
-
-                        <PressableScale
-                          disabled={effectiveCookStep >= instructionStages.totalSteps - 1}
-                          onPress={() =>
-                            handleSelectStep(
-                              Math.min(instructionStages.totalSteps - 1, effectiveCookStep + 1),
-                            )
-                          }
-                          style={[
-                            styles.cookNavBtn,
-                            styles.cookNavBtnPrimary,
-                            effectiveCookStep >= instructionStages.totalSteps - 1 &&
-                              styles.cookNavBtnDisabled,
-                          ]}
-                        >
-                          <Text
-                            style={[styles.cookNavLabel, styles.cookNavLabelPrimary]}
-                            allowFontScaling={false}
-                          >
-                            השלב הבא
-                          </Text>
-                        </PressableScale>
-                      </View>
-                    ) : null}
-
-                    {instructionStages.stages.map((stage) => (
-                      <View key={stage.key} style={styles.stageBlock}>
-                        {stage.title ? (
-                          <Text style={styles.subSectionTitle}>{stage.title}</Text>
-                        ) : null}
-
-                        {stage.steps.map(({ stepIndex, text }) => {
-                          const isCurrent = stepIndex === currentStepIndex;
-                          const isCompleted = currentStepIndex > stepIndex;
-                          return (
-                            <Pressable
-                              key={`step-${stepIndex}`}
-                              onPress={() => handleSelectStep(stepIndex)}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: isCurrent }}
-                              style={[
-                                styles.stepRow,
-                                isCurrent && styles.stepRowActive,
-                                isCompleted && styles.stepRowCompleted,
-                              ]}
-                            >
-                              <View
-                                style={[
-                                  styles.stepBadge,
-                                  isCurrent && styles.stepBadgeActive,
-                                  isCompleted && styles.stepBadgeCompleted,
-                                ]}
-                              >
-                                {isCompleted ? (
-                                  <Ionicons name="checkmark" size={14} color={colors.primaryDark} />
-                                ) : (
-                                  <Text
-                                    style={[
-                                      styles.stepBadgeText,
-                                      isCurrent && styles.stepBadgeTextActive,
-                                    ]}
-                                    allowFontScaling={false}
-                                  >
-                                    {stepIndex + 1}
-                                  </Text>
-                                )}
-                              </View>
-                              <Text
-                                style={[
-                                  styles.stepText,
-                                  cookMode && styles.cookModeStepText,
-                                  isCurrent && styles.stepTextActive,
-                                ]}
-                              >
-                                {text}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    ))}
-                  </Card>
-                ) : null}
-
-                {/* Family Notes */}
-                {activeRecipe.comments && activeRecipe.comments.length > 0 ? (
-                  <Card style={styles.notesCard}>
-                    <Text style={styles.sectionHeading}>הערות:</Text>
-                    {activeRecipe.comments.map((note, idx) => (
-                      <View key={`note-${idx}`} style={styles.noteRow}>
-                        <View style={styles.noteBullet} />
-                        <Text style={styles.noteText}>{note}</Text>
-                      </View>
-                    ))}
-                  </Card>
-                ) : null}
-              </>
+              <RecipeContent
+                recipe={activeRecipe}
+                role={role}
+                servings={currentServings}
+                onChangeServings={handleChangeServings}
+                checkedIngredients={activeRecipeId ? checkedByRecipe[activeRecipeId] || {} : {}}
+                onToggleIngredient={toggleCookingIngredientCheck}
+                activeStepIndex={currentStepIndex}
+                onSelectStep={handleSelectStep}
+                cookMode={cookMode}
+                onToggleCookMode={() => setCookMode((v) => !v)}
+                onOpenFullscreen={handleOpenFullscreen}
+                servingsTestIDPrefix="meal-"
+                cookModeToggleTestID="meal-cook-mode-toggle"
+                titleEndAction={
+                  <PressableScale
+                    variant="icon"
+                    onPress={() => router.push(`/recipe/${activeRecipe.id}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel="פתח עמוד מתכון מלא"
+                    style={styles.openDetailBtn}
+                  >
+                    <Ionicons name="open-outline" size={18} color={colors.primaryDark} />
+                  </PressableScale>
+                }
+              />
             ) : activeRecipeId && fetchingIds[activeRecipeId] ? (
               <View style={styles.loadingWrap}>
                 <Skeleton height={110} radius={radii.lg} />
@@ -1018,6 +679,60 @@ export default function MyMealScreen() {
         unselectedSet={unselectedSet}
         onToggleIngredient={handleToggleShoppingIngredient}
         onBulkSelectRecipes={handleBulkSelectRecipes}
+      />
+
+      {/* Meal Options Bottom Sheet (Overflow Menu) */}
+      <ModalSheet
+        visible={menuSheetOpen}
+        title="אפשרויות ארוחה"
+        onClose={() => setMenuSheetOpen(false)}
+        testID="meal-options-sheet"
+        scrollable={false}
+      >
+        <View style={styles.optionsList}>
+          {activeRecipe ? (
+            <PressableScale
+              onPress={() => {
+                setMenuSheetOpen(false);
+                router.push(`/recipe/${activeRecipe.id}`);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="פתח עמוד מתכון מלא"
+              style={styles.optionRow}
+            >
+              <View style={styles.optionIconBadge}>
+                <Ionicons name="open-outline" size={19} color={colors.primaryDark} />
+              </View>
+              <Text style={styles.optionLabel}>פתח עמוד מתכון מלא</Text>
+              <Ionicons name="chevron-back" size={17} color={colors.ink4} />
+            </PressableScale>
+          ) : null}
+
+          <PressableScale
+            testID="meal-clear-btn"
+            onPress={() => {
+              setMenuSheetOpen(false);
+              setConfirmClearOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="נקה את כל הארוחה"
+            style={[styles.optionRow, styles.optionRowDanger]}
+          >
+            <View style={[styles.optionIconBadge, styles.optionIconBadgeDanger]}>
+              <Ionicons name="trash-outline" size={19} color={colors.secondary} />
+            </View>
+            <Text style={[styles.optionLabel, styles.optionLabelDanger]}>נקה את כל הארוחה</Text>
+            <Ionicons name="chevron-back" size={17} color={colors.secondaryLight} />
+          </PressableScale>
+        </View>
+      </ModalSheet>
+
+      {/* Fullscreen Image & Step Video Viewer */}
+      <FullscreenMediaModal
+        visible={fullscreenVisible}
+        items={fullscreenItems}
+        initialIndex={fullscreenIndex}
+        onClose={() => setFullscreenVisible(false)}
       />
 
       {/* Confirm Remove Single Recipe */}
@@ -1066,28 +781,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
   },
-  mealHeader: {
-    backgroundColor: colors.surface1,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairlineStrong,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  headerActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
   shoppingBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 5,
     backgroundColor: colors.primary,
     borderRadius: radii.pill,
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: spacing.md,
     minHeight: 38,
     ...shadows.level1,
@@ -1101,9 +801,9 @@ const styles = StyleSheet.create({
   shoppingCountBadge: {
     backgroundColor: colors.primaryDark,
     borderRadius: radii.pill,
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 6,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1113,21 +813,21 @@ const styles = StyleSheet.create({
     color: colors.buttonColor,
     includeFontPadding: false,
   },
-  clearBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: statusColors.rejectedBg,
+  menuBtn: {
+    width: 40,
+    height: 40,
     borderRadius: radii.pill,
-    paddingVertical: 8,
-    paddingHorizontal: spacing.md,
-    minHeight: 38,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  clearBtnLabel: {
-    fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.secondary,
-    includeFontPadding: false,
+  mealHeader: {
+    backgroundColor: colors.surface1,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairlineStrong,
+    paddingVertical: spacing.sm,
   },
   tabsScroll: {
     flexGrow: 0,
@@ -1185,378 +885,62 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bodyContent: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    paddingBottom: spacing['2xl'],
-  },
-  recipeHeaderCard: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
     gap: spacing.sm,
-  },
-  recipeTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  recipeTitle: {
-    flex: 1,
-    fontSize: typeScale.step3,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
   },
   openDetailBtn: {
     width: 36,
     height: 36,
     borderRadius: radii.pill,
     backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
-  descWrap: {
-    gap: 4,
-  },
-  descriptionText: {
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
-    color: colors.ink2,
-    lineHeight: 22,
-    textAlign: 'left',
-  },
-  descToggleBtn: {
-    alignSelf: 'flex-start',
-    paddingVertical: 2,
-  },
-  descToggleText: {
-    fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.primaryDark,
-  },
-  cookModeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
+  optionsList: {
     gap: spacing.sm,
-    marginTop: spacing.xs,
+    paddingBottom: spacing.sm,
   },
-  cookModeBtn: {
+  optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  cookModeBtnActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  cookModeLabel: {
-    fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.primaryDark,
-    includeFontPadding: false,
-  },
-  cookModeLabelActive: {
-    color: colors.buttonColor,
-  },
-  wakeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: statusColors.approvedBg,
-    borderRadius: radii.pill,
-    paddingVertical: 6,
-    paddingHorizontal: spacing.sm,
-  },
-  wakeBadgeText: {
-    fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
-    color: statusColors.approvedText,
-    includeFontPadding: false,
-  },
-  servingsCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     gap: spacing.md,
-  },
-  servingsLabelCol: {
-    flex: 1,
-    gap: 2,
-  },
-  resetServingsBtn: {
-    alignSelf: 'flex-start',
-  },
-  resetServingsText: {
-    fontSize: 12,
-    fontFamily: fontFamilies.bodyMedium,
-    color: colors.primaryDark,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface2,
-    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    padding: 4,
-    gap: spacing.sm,
+    borderColor: colors.hairline,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    minHeight: 54,
   },
-  stepperBtn: {
+  optionRowDanger: {
+    backgroundColor: statusColors.rejectedBg,
+    borderColor: colors.secondaryLight,
+  },
+  optionIconBadge: {
     width: 36,
     height: 36,
     borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.hairline,
-  },
-  stepperBtnDisabled: {
-    opacity: 0.45,
-  },
-  servingsValue: {
-    minWidth: 34,
-    textAlign: 'center',
-    fontSize: typeScale.step2,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.ink,
-    includeFontPadding: false,
-  },
-  contentCard: {
-    gap: spacing.sm,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  sectionHeading: {
-    fontSize: typeScale.step2,
-    fontFamily: fontFamilies.heading,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  inlineLinkBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
     backgroundColor: colors.surface2,
-  },
-  inlineLinkText: {
-    fontSize: 12,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.primaryDark,
-    includeFontPadding: false,
-  },
-  ingSectionBlock: {
-    gap: 2,
-  },
-  subSectionTitle: {
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.primaryDark,
-    textAlign: 'left',
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  ingredientRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: 9,
-    paddingHorizontal: spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
-  ingredientRowChecked: {
-    opacity: 0.45,
-  },
-  rowPressed: {
-    backgroundColor: colors.pressTint,
-    borderRadius: radii.xs,
-  },
-  checkCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: radii.xs,
-    borderWidth: 1.5,
-    borderColor: colors.hairlineStrong,
-    backgroundColor: colors.surface0,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkCircleChecked: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  optionIconBadgeDanger: {
+    backgroundColor: colors.surface1,
   },
-  ingredientParts: {
+  optionLabel: {
     flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 5,
-  },
-  amountText: {
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.primaryDark,
-    writingDirection: 'ltr',
-  },
-  unitText: {
     fontSize: typeScale.step0,
     fontFamily: fontFamilies.bodyMedium,
-    color: colors.ink2,
-  },
-  itemText: {
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
     color: colors.ink,
-    flexShrink: 1,
     textAlign: 'left',
-  },
-  cookModeIngredientText: {
-    fontSize: typeScale.step1,
-  },
-  checkedText: {
-    textDecorationLine: 'line-through',
-    color: colors.ink3,
-  },
-  cookNavBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    backgroundColor: colors.surface2,
-    borderRadius: radii.md,
-    padding: spacing.sm,
-  },
-  cookNavBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-  },
-  cookNavBtnPrimary: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  cookNavBtnDisabled: {
-    opacity: 0.4,
-  },
-  cookNavLabel: {
-    fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.ink,
     includeFontPadding: false,
   },
-  cookNavLabelPrimary: {
-    color: colors.buttonColor,
-  },
-  cookNavCounter: {
-    fontSize: typeScale.step0,
+  optionLabelDanger: {
     fontFamily: fontFamilies.bodyBold,
-    color: colors.ink2,
-  },
-  stageBlock: {
-    gap: spacing.sm,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface0,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-  },
-  stepRowActive: {
-    backgroundColor: statusColors.approvedBg,
-    borderColor: colors.primary,
-    borderWidth: 1.5,
-  },
-  stepRowCompleted: {
-    opacity: 0.65,
-  },
-  stepBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepBadgeActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  stepBadgeCompleted: {
-    backgroundColor: statusColors.approvedBg,
-    borderColor: colors.primary,
-  },
-  stepBadgeText: {
-    fontSize: typeScale.stepMinus1,
-    fontFamily: fontFamilies.bodyBold,
-    color: colors.ink2,
-    includeFontPadding: false,
-  },
-  stepBadgeTextActive: {
-    color: colors.buttonColor,
-  },
-  stepText: {
-    flex: 1,
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
-    color: colors.ink,
-    lineHeight: 24,
-    textAlign: 'left',
-  },
-  cookModeStepText: {
-    fontSize: typeScale.step2,
-    lineHeight: 32,
-  },
-  stepTextActive: {
-    fontFamily: fontFamilies.bodyMedium,
-    color: colors.ink,
-  },
-  notesCard: {
-    gap: spacing.sm,
-    backgroundColor: colors.surface2,
-  },
-  noteRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  noteBullet: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primary,
-    marginTop: 9,
-  },
-  noteText: {
-    flex: 1,
-    fontSize: typeScale.step0,
-    fontFamily: fontFamilies.body,
-    color: colors.ink2,
-    lineHeight: 22,
-    textAlign: 'left',
+    color: colors.secondaryDark,
   },
   offlineFallbackCard: {
     alignItems: 'center',

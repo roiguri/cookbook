@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ActivityIndicator,
   StyleSheet,
   Text,
   View,
@@ -31,9 +32,12 @@ export interface RecipeCardProps {
   isFavorite?: boolean;
   showFavorite?: boolean;
   showAddToMeal?: boolean;
+  addToMealBusy?: boolean;
   compact?: boolean;
   dense?: boolean;
   hideStatuses?: string[];
+  statusBadge?: React.ReactNode;
+  footerSlot?: React.ReactNode;
   onPress?: (recipe: RecipeDoc) => void;
   onToggleFavorite?: (recipe: RecipeDoc) => void;
   onAddToMeal?: (recipe: RecipeDoc) => void;
@@ -83,9 +87,12 @@ export function RecipeCard({
   isFavorite = false,
   showFavorite = true,
   showAddToMeal = false,
+  addToMealBusy = false,
   compact = false,
   dense = false,
   hideStatuses,
+  statusBadge,
+  footerSlot,
   onPress,
   onToggleFavorite,
   onAddToMeal,
@@ -144,11 +151,16 @@ export function RecipeCard({
           testID={`card-add-meal-${recipe.id}`}
           accessibilityRole="button"
           accessibilityLabel="הוסף לארוחה שלי"
+          disabled={addToMealBusy}
           hitSlop={6}
           onPress={handleAddToMealPress}
           style={styles.addMealBtn}
         >
-          <Ionicons name="add" size={18} color={colors.primaryDark} />
+          {addToMealBusy ? (
+            <ActivityIndicator size="small" color={colors.primaryDark} />
+          ) : (
+            <Ionicons name="add" size={18} color={colors.primaryDark} />
+          )}
         </PressableScale>
       ) : null}
     </View>
@@ -167,8 +179,14 @@ export function RecipeCard({
         <View style={[styles.photoBox, dense && styles.photoBoxDense]}>
           <RecipePhoto recipe={recipe} size="thumb" fallbackIconSize={dense ? 22 : 28} />
 
-          {statusDisplay ? (
-            <View style={styles.statusOverlay}>
+          {statusBadge !== undefined ? (
+            statusBadge ? (
+              <View style={styles.statusOverlay} pointerEvents="none">
+                {statusBadge}
+              </View>
+            ) : null
+          ) : statusDisplay ? (
+            <View style={styles.statusOverlay} pointerEvents="none">
               <Badge
                 label={statusDisplay.label}
                 tone={statusDisplay.tone}
@@ -186,7 +204,9 @@ export function RecipeCard({
       ) : (
         <View style={styles.compactTopRow}>
           <View style={styles.compactTopStart}>
-            {statusDisplay ? (
+            {statusBadge !== undefined ? (
+              statusBadge
+            ) : statusDisplay ? (
               <Badge
                 label={statusDisplay.label}
                 tone={statusDisplay.tone}
@@ -241,6 +261,8 @@ export function RecipeCard({
             </Text>
           ) : null}
         </View>
+
+        {footerSlot ?? null}
       </View>
     </PressableScale>
   );
@@ -268,9 +290,9 @@ const styles = StyleSheet.create({
   },
   statusOverlay: {
     position: 'absolute',
-    top: spacing.sm,
+    bottom: spacing.sm,
     start: spacing.sm,
-    maxWidth: '58%',
+    maxWidth: '88%',
   },
   actionsOverlay: {
     position: 'absolute',
