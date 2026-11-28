@@ -125,39 +125,41 @@ export const HorizontalFadeScroll = forwardRef<ScrollView, HorizontalFadeScrollP
           {children}
         </ScrollView>
 
-        {showLeftFade ? (
-          <View
-            pointerEvents="none"
-            style={[styles.fadeEdge, styles.fadeLeft, { width: fadeWidth }]}
-          >
-            <Svg width="100%" height="100%">
-              <Defs>
-                <LinearGradient id={`${gradId}-l`} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <Stop offset="0%" stopColor={fadeColor} stopOpacity={1} />
-                  <Stop offset="100%" stopColor={fadeColor} stopOpacity={0} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill={`url(#${gradId}-l)`} />
-            </Svg>
-          </View>
-        ) : null}
+        <View pointerEvents="none" style={styles.fadeOverlayLtr}>
+          {showLeftFade ? (
+            <View
+              pointerEvents="none"
+              style={[styles.fadeEdge, styles.fadeLeft, { width: fadeWidth }]}
+            >
+              <Svg width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id={`${gradId}-l`} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <Stop offset="0%" stopColor={fadeColor} stopOpacity={1} />
+                    <Stop offset="100%" stopColor={fadeColor} stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill={`url(#${gradId}-l)`} />
+              </Svg>
+            </View>
+          ) : null}
 
-        {showRightFade ? (
-          <View
-            pointerEvents="none"
-            style={[styles.fadeEdge, styles.fadeRight, { width: fadeWidth }]}
-          >
-            <Svg width="100%" height="100%">
-              <Defs>
-                <LinearGradient id={`${gradId}-r`} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <Stop offset="0%" stopColor={fadeColor} stopOpacity={0} />
-                  <Stop offset="100%" stopColor={fadeColor} stopOpacity={1} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill={`url(#${gradId}-r)`} />
-            </Svg>
-          </View>
-        ) : null}
+          {showRightFade ? (
+            <View
+              pointerEvents="none"
+              style={[styles.fadeEdge, styles.fadeRight, { width: fadeWidth }]}
+            >
+              <Svg width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id={`${gradId}-r`} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <Stop offset="0%" stopColor={fadeColor} stopOpacity={0} />
+                    <Stop offset="100%" stopColor={fadeColor} stopOpacity={1} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill={`url(#${gradId}-r)`} />
+              </Svg>
+            </View>
+          ) : null}
+        </View>
       </View>
     );
   },
@@ -166,6 +168,10 @@ export const HorizontalFadeScroll = forwardRef<ScrollView, HorizontalFadeScrollP
 const styles = StyleSheet.create({
   iosWrap: {
     position: 'relative',
+  },
+  fadeOverlayLtr: {
+    ...StyleSheet.absoluteFillObject,
+    direction: 'ltr',
   },
   fadeEdge: {
     position: 'absolute',

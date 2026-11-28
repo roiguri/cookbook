@@ -267,7 +267,16 @@ export function GameHostModal({
     }
   }, [asyncReady, isFillerMode, resolvedReadyBannerText, status]);
 
-  const horizontalSafeInset = isCompactLandscape ? Math.max(insets.left, insets.right) : 0;
+  // On iOS, <Modal> reads useSafeAreaInsets() from the root SafeAreaProvider which can briefly
+  // retain portrait insets (top=59, left=0, right=0) right after locking to landscape.
+  const hasStalePortraitInsets =
+    isCompactLandscape && insets.left === 0 && insets.right === 0 && insets.top > 24;
+  const horizontalSafeInset = isCompactLandscape
+    ? Math.max(insets.left, insets.right, hasStalePortraitInsets ? insets.top : 0)
+    : 0;
+  const topBarPaddingTop = isCompactLandscape
+    ? Math.max(hasStalePortraitInsets ? 0 : Math.min(insets.top, 12), 4)
+    : Math.max(insets.top, 8);
 
   const modalContent = (
     <View testID="game-host-modal" collapsable={false} style={styles.modalRoot}>
@@ -276,7 +285,7 @@ export function GameHostModal({
         style={[
           styles.topBarWrapper,
           {
-            paddingTop: isCompactLandscape ? Math.max(insets.top, 2) : Math.max(insets.top, 8),
+            paddingTop: topBarPaddingTop,
             paddingHorizontal: horizontalSafeInset,
           },
         ]}
@@ -571,6 +580,7 @@ const styles = StyleSheet.create({
   },
   titleText: {
     fontSize: typeScale.step0,
+    lineHeight: 22,
     ...fontStyles.heading,
     color: colors.ink,
     includeFontPadding: false,

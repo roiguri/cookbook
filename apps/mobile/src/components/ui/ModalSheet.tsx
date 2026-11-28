@@ -142,26 +142,69 @@ export function ModalSheet({
   // scroll via `nestedScrollEnabled` if clamped by `maxContentHeight`.
   const useNativeScrollable = detents[0] !== 'auto';
 
+  const presentRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPresentRetry = useCallback(() => {
+    if (presentRetryTimerRef.current !== null) {
+      clearTimeout(presentRetryTimerRef.current);
+      presentRetryTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
+    clearPresentRetry();
     if (visible && !isPresentedRef.current) {
-      isPresentedRef.current = true;
-      sheetRef.current?.present(0).catch(() => {
-        isPresentedRef.current = false;
-      });
+      let cancelled = false;
+      const retryDelaysMs = [180, 350, 550];
+
+      const attemptPresent = (attempt: number) => {
+        if (cancelled || !visibleRef.current) return;
+        isPresentedRef.current = true;
+        const promise = sheetRef.current?.present(0);
+        if (!promise) {
+          isPresentedRef.current = false;
+          if (attempt < retryDelaysMs.length) {
+            presentRetryTimerRef.current = setTimeout(
+              () => attemptPresent(attempt + 1),
+              retryDelaysMs[attempt],
+            );
+          }
+          return;
+        }
+        promise.catch(() => {
+          isPresentedRef.current = false;
+          // On iOS, calling present() while a UINavigationController push transition is still
+          // in flight (e.g. deep-linking straight to /propose-recipe?importUrl=...) rejects.
+          // Retry briefly while `visible` remains true so the sheet opens once navigation settles.
+          if (!cancelled && visibleRef.current && attempt < retryDelaysMs.length) {
+            presentRetryTimerRef.current = setTimeout(
+              () => attemptPresent(attempt + 1),
+              retryDelaysMs[attempt],
+            );
+          }
+        });
+      };
+
+      attemptPresent(0);
+      return () => {
+        cancelled = true;
+        clearPresentRetry();
+      };
     } else if (!visible && isPresentedRef.current) {
       isPresentedRef.current = false;
       sheetRef.current?.dismiss().catch(() => {});
     }
-  }, [visible]);
+  }, [visible, clearPresentRetry]);
 
   useEffect(() => {
     return () => {
+      clearPresentRetry();
       if (isPresentedRef.current) {
         isPresentedRef.current = false;
         sheetRef.current?.dismiss(false).catch(() => {});
       }
     };
-  }, []);
+  }, [clearPresentRetry]);
 
   const handleDidDismiss = useCallback(() => {
     isPresentedRef.current = false;

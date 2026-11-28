@@ -196,6 +196,7 @@ export async function uploadBlobWithOwner(
     const uploadRes = await FileSystem.uploadAsync(uploadUrl, tempPath, {
       httpMethod: 'POST',
       uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
       headers: {
         'Content-Type': `multipart/related; boundary=${boundary}`,
         'X-Goog-Upload-Protocol': 'multipart',
