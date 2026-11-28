@@ -13,7 +13,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
 import { CATEGORY_IDS, CATEGORY_MAP, STAGE } from '@cookbook/core/recipe-model';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import {
@@ -301,9 +300,6 @@ export default function HomeScreen() {
   const showNextAddTile = !loadingNext && nextRecipes.length < NEXT_STRIP_LIMIT;
   const displayName = profile?.fullName || user?.displayName || '';
   const firstName = displayName.trim().split(/\s+/)[0] || '';
-  const initial = displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : '';
-  const avatarUrl = profile?.avatarUrl || null;
-  const builtAvatar = isBuiltAvatarUrl(avatarUrl);
   const nextSlice = useMemo(() => nextRecipes.slice(0, NEXT_STRIP_LIMIT), [nextRecipes]);
 
   const nextAddTileNode = useMemo(
@@ -385,47 +381,22 @@ export default function HomeScreen() {
               </Text>
             </View>
 
-            {user ? (
-              <PressableScale
-                variant="icon"
-                testID="auth-open-btn"
-                onPress={() => router.push('/auth')}
-                accessibilityRole="button"
-                accessibilityLabel="הפרופיל שלי"
-                style={[
-                  styles.avatarBtn,
-                  styles.avatarSignedIn,
-                  builtAvatar && styles.avatarBuiltRing,
-                ]}
-              >
-                {avatarUrl ? (
-                  <Image
-                    source={{ uri: avatarUrl }}
-                    style={styles.avatarImage}
-                    contentFit={builtAvatar ? 'contain' : 'cover'}
-                  />
-                ) : (
-                  <Text style={styles.avatarInitial} allowFontScaling={false}>
-                    {initial || 'ש'}
-                  </Text>
-                )}
-              </PressableScale>
-            ) : (
+            {!user ? (
               <PressableScale
                 variant="button"
                 testID="auth-open-btn"
                 onPress={() => router.push('/auth')}
                 accessibilityRole="button"
-                accessibilityLabel="התחברות"
+                accessibilityLabel="התחברות והרשמה"
                 hitSlop={4}
                 style={styles.guestPillBtn}
               >
-                <Ionicons name="person-outline" size={15} color={colors.primaryDark} />
+                <Ionicons name="person-add-outline" size={15} color={colors.primaryDark} />
                 <Text style={styles.guestLabel} maxFontSizeMultiplier={1.2}>
-                  התחברות
+                  כניסה / הרשמה
                 </Text>
               </PressableScale>
-            )}
+            ) : null}
           </View>
 
           {/* Slim Search Pill */}
@@ -759,34 +730,6 @@ const styles = StyleSheet.create({
     ...fontStyles.heading,
     color: colors.ink,
     textAlign: 'left',
-  },
-  avatarBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    flexShrink: 0,
-  },
-  avatarSignedIn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.primary,
-  },
-  avatarBuiltRing: {
-    borderWidth: 2,
-    borderColor: colors.primaryDark,
-    backgroundColor: colors.surface1,
-  },
-  avatarImage: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-  },
-  avatarInitial: {
-    color: colors.buttonColor,
-    fontSize: typeScale.step0,
-    ...fontStyles.bodyBold,
-    includeFontPadding: false,
   },
   guestPillBtn: {
     flexDirection: 'row',

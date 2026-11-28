@@ -86,7 +86,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="more"
           options={{
-            title: 'עוד',
+            title: isAuthenticated ? 'פרופיל' : 'התחברות',
             tabBarButtonTestID: 'tab-more',
             tabBarBadge: moreBadgeCount,
             tabBarBadgeStyle: {
@@ -97,7 +97,11 @@ export default function TabsLayout() {
               ...fontStyles.bodyBold,
             },
             tabBarIcon: ({ focused, color, size }) => (
-              <Ionicons name={focused ? 'menu' : 'menu-outline'} size={size - 2} color={color} />
+              <Ionicons
+                name={focused ? 'person' : 'person-outline'}
+                size={size - 2}
+                color={color}
+              />
             ),
           }}
         />
