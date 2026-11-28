@@ -6,7 +6,7 @@ export class BurgerStackerGame {
     this.config = Object.assign(
       {
         speed: 3,
-        spawnRate: 1200,
+        spawnRate: 950,
         onComplete: null,
       },
       config,
@@ -112,19 +112,33 @@ export class BurgerStackerGame {
   }
 
   startGameLoop() {
-    const loop = () => {
+    let lastTime = performance.now();
+    const loop = (now) => {
       if (!this.isRunning) return;
-      this.update();
+      const dt = Math.min(32, Math.max(0, now - lastTime)) / 16.67;
+      lastTime = now;
+      this.update(dt || 1);
       this.gameLoopId = requestAnimationFrame(loop);
     };
     this.gameLoopId = requestAnimationFrame(loop);
   }
 
+  getHeightRatio() {
+    return Math.max(1, (this.gameArea?.clientHeight || 400) / 400);
+  }
+
   startSpawner() {
+    const heightRatio = this.getHeightRatio();
+    const effectiveSpawnRate = Math.max(
+      650,
+      Math.round(this.config.spawnRate / Math.sqrt(heightRatio)),
+    );
+    // Spawn the first ingredient immediately so tall mobile screens never start with an empty sky
+    this.spawnItem();
     this.spawnerId = setInterval(() => {
       if (!this.isRunning) return;
       this.spawnItem();
-    }, this.config.spawnRate);
+    }, effectiveSpawnRate);
   }
 
   spawnItem() {
@@ -159,25 +173,27 @@ export class BurgerStackerGame {
     item.style.left = `${randomX}%`;
     item.style.top = '-60px';
 
+    const heightRatio = this.getHeightRatio();
     this.gameArea.appendChild(item);
     this.items.push({
       element: item,
       y: -60,
-      speed: 2.5 + Math.random() * 2,
+      speed: (2.8 + Math.random() * 2.0) * heightRatio,
       type: type,
     });
   }
 
-  update() {
-    if (this.keys.ArrowLeft) this.catcherX = Math.max(10, this.catcherX - this.catcherSpeed);
-    if (this.keys.ArrowRight) this.catcherX = Math.min(90, this.catcherX + this.catcherSpeed);
+  update(dt = 1) {
+    if (this.keys.ArrowLeft) this.catcherX = Math.max(10, this.catcherX - this.catcherSpeed * dt);
+    if (this.keys.ArrowRight) this.catcherX = Math.min(90, this.catcherX + this.catcherSpeed * dt);
     this.catcher.style.left = `${this.catcherX}%`;
 
     const catcherRect = this.catcher.getBoundingClientRect();
+    const despawnY = (this.gameArea?.clientHeight || 600) + 60;
     const removeIndices = [];
 
     this.items.forEach((item, index) => {
-      item.y += item.speed;
+      item.y += item.speed * dt;
       item.element.style.top = `${item.y}px`;
 
       const itemRect = item.element.getBoundingClientRect();
@@ -186,12 +202,12 @@ export class BurgerStackerGame {
         itemRect.right > catcherRect.left + 10 && itemRect.left < catcherRect.right - 10;
 
       const verticalHit =
-        itemRect.bottom >= catcherRect.top && itemRect.bottom <= catcherRect.top + 30;
+        itemRect.bottom >= catcherRect.top && itemRect.bottom <= catcherRect.top + 36;
 
       if (horizontalHit && verticalHit) {
         this.handleCatch(item, index);
         removeIndices.push(index);
-      } else if (item.y > 600) {
+      } else if (item.y > despawnY) {
         item.element.remove();
         removeIndices.push(index);
       }
@@ -262,7 +278,7 @@ export class BurgerStackerGame {
   }
 
   gameWin() {
-    this.isRunning = false;
+    this.stopGame();
     if (this.config.onComplete) {
       this.config.onComplete();
     }

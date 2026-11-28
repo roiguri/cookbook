@@ -828,24 +828,24 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 8px 12px 12px;
+  padding: 0;
   box-sizing: border-box;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
 }
 
 #cookbook-game-root .game-wrapper {
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
-  justify-content: center;
+  gap: 0;
+  border-radius: 0 !important;
   isolation: isolate;
 }
 
 #cookbook-game-root .game-wrapper .game-header {
   flex: 0 0 auto;
-  padding-top: 4px;
-  margin-bottom: 4px;
+  padding: 6px 12px 4px;
+  margin-bottom: 0;
 }
 
 #cookbook-game-root .game-wrapper .game-content {
@@ -856,15 +856,38 @@ body {
   justify-content: center;
 }
 
+/* Full-bleed flush canvases inside the native mobile host (eliminates rounded-inside-sharp borders) */
+#cookbook-game-root .chef-game,
+#cookbook-game-root .garden-game,
 #cookbook-game-root .knife-game,
-#cookbook-game-root .cake-game {
-  height: calc(100vh - 76px);
-  min-height: 360px;
+#cookbook-game-root .cake-game,
+#cookbook-game-root .pancake-game,
+#cookbook-game-root .pizzatron-game {
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+}
+
+/* Cap Burger Stacker playfield height so falling ingredients stay snappy and arcade-paced on tall phones */
+#cookbook-game-root .burger-game-container {
+  flex: 0 1 460px;
+  width: 100%;
+  height: 100% !important;
+  min-height: 320px !important;
+  max-height: 460px !important;
+  border-radius: 0 !important;
+  border-top: 1px solid var(--hairline, #e6decf);
+  border-bottom: 1px solid var(--hairline, #e6decf);
 }
 
 #cookbook-game-root .memory-game-board {
   width: 100%;
   max-width: 360px;
+  margin: 0 auto;
+  padding: 8px 12px 16px;
+  box-sizing: border-box;
 }
 
 #cookbook-game-root .memory-card {
@@ -886,27 +909,21 @@ rotate-prompt {
 
 @media (max-height: 500px) {
   #cookbook-game-root {
-    padding: 4px 10px 6px;
+    padding: 0;
   }
 
   #cookbook-game-root .game-wrapper {
-    gap: 4px;
+    gap: 0;
   }
 
   #cookbook-game-root .game-wrapper .game-header {
-    padding-top: 2px;
+    padding: 3px 10px 2px;
     margin-bottom: 0;
   }
 
   #cookbook-game-root .timer {
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     padding: 2px 10px;
-  }
-
-  #cookbook-game-root .knife-game,
-  #cookbook-game-root .cake-game {
-    height: calc(100vh - 54px);
-    min-height: 0;
   }
 }
 `;

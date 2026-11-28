@@ -82,8 +82,23 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { user, profile, role, isAuthenticated, isApproved, isManager } = useSession();
   const { activeMealCount, pendingReviewCount, refreshManagerCounts } = useNavBadges();
-  const { registerLogoTap, glowLevel } = useEasterEgg();
+  const { registerLogoTap, tapCount } = useEasterEgg();
   const { showToast } = useToast();
+  const logoRef = useRef<View>(null);
+
+  const handleLogoPress = useCallback(() => {
+    if (logoRef.current) {
+      logoRef.current.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          registerLogoTap({ x: x + width / 2, y: y + height / 2 });
+        } else {
+          registerLogoTap();
+        }
+      });
+    } else {
+      registerLogoTap();
+    }
+  }, [registerLogoTap]);
 
   const [dtuText, setDtuText] = useState('DTU: בודק חיבור...');
   const [telemetrySummary, setTelemetrySummary] = useState(getE2eTelemetrySummary());
@@ -102,16 +117,48 @@ export default function HomeScreen() {
   favoriteIdsRef.current = favoriteIds;
   const hasLoadedNextForUidRef = useRef<string | null>(null);
   const logoScale = useRef(new Animated.Value(1)).current;
+  const logoWiggle = useRef(new Animated.Value(0)).current;
 
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   useEffect(() => {
+    // Escalate comically from 1.0x up to ~2.35x by tap 6 (popping to 2.6x on tap 7),
+    // then gently rubber-band back to 1.0x when idle or after the portal reveal.
+    const scaleSteps = [1, 1.12, 1.28, 1.48, 1.72, 2.0, 2.35, 2.6];
+    const targetScale = scaleSteps[Math.min(tapCount, scaleSteps.length - 1)] ?? 1;
+
     Animated.spring(logoScale, {
-      toValue: glowLevel === 0 ? 1 : 1 + glowLevel * 0.06,
+      toValue: targetScale,
       useNativeDriver: true,
-      bounciness: 10,
+      friction: tapCount === 0 ? 7 : 5,
+      tension: tapCount === 0 ? 70 : 140,
     }).start();
-  }, [glowLevel, logoScale]);
+
+    if (tapCount > 0) {
+      const deg = Math.min(20, 4 + tapCount * 2.5);
+      const dir = tapCount % 2 === 0 ? 1 : -1;
+      Animated.sequence([
+        Animated.timing(logoWiggle, { toValue: dir * deg, duration: 50, useNativeDriver: true }),
+        Animated.timing(logoWiggle, {
+          toValue: -dir * deg * 0.7,
+          duration: 60,
+          useNativeDriver: true,
+        }),
+        Animated.timing(logoWiggle, { toValue: 0, duration: 55, useNativeDriver: true }),
+      ]).start();
+    } else {
+      Animated.spring(logoWiggle, {
+        toValue: 0,
+        useNativeDriver: true,
+        friction: 7,
+      }).start();
+    }
+  }, [tapCount, logoScale, logoWiggle]);
+
+  const logoRotate = logoWiggle.interpolate({
+    inputRange: [-20, 20],
+    outputRange: ['-20deg', '20deg'],
+  });
 
   useEffect(() => {
     const unsub = subscribeTelemetry(() => setTelemetrySummary(getE2eTelemetrySummary()));
@@ -348,24 +395,25 @@ export default function HomeScreen() {
         }
       >
         {/* Compact Scrolling Top Header (Wooden Spoon Easter Egg + Greeting + Profile) */}
-        <View testID="home-hero" style={styles.topHeader}>
-          <View style={styles.topHeaderRow}>
-            <View style={styles.greetingCluster}>
+        <View
+          testID="home-hero"
+          style={[styles.topHeader, tapCount > 0 && styles.topHeaderElevated]}
+        >
+          <View style={[styles.topHeaderRow, tapCount > 0 && styles.topHeaderElevated]}>
+            <View style={[styles.greetingCluster, tapCount > 0 && styles.topHeaderElevated]}>
               <Pressable
+                ref={logoRef}
                 testID="brand-logo"
-                onPress={registerLogoTap}
+                onPress={handleLogoPress}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel="ספר המתכונים"
-                style={styles.brandTapTarget}
+                style={[styles.brandTapTarget, tapCount > 0 && styles.brandTapTargetElevated]}
               >
                 <Animated.View
                   style={[
                     styles.logoWrap,
-                    glowLevel === 1 && styles.logoGlow1,
-                    glowLevel === 2 && styles.logoGlow2,
-                    glowLevel === 3 && styles.logoGlow3,
-                    { transform: [{ scale: logoScale }] },
+                    { transform: [{ scale: logoScale }, { rotate: logoRotate }] },
                   ]}
                 >
                   <Image
@@ -681,6 +729,9 @@ const styles = StyleSheet.create({
   topHeader: {
     gap: spacing.sm,
   },
+  topHeaderElevated: {
+    zIndex: 20,
+  },
   topHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -698,31 +749,19 @@ const styles = StyleSheet.create({
   brandTapTarget: {
     flexShrink: 0,
   },
+  brandTapTargetElevated: {
+    zIndex: 30,
+  },
   logoWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  logoGlow1: {
-    borderColor: colors.primaryBright,
-    backgroundColor: statusColors.approvedBg,
-  },
-  logoGlow2: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryBright,
-  },
-  logoGlow3: {
-    borderColor: colors.caution,
-    backgroundColor: colors.primaryBright,
   },
   logoMark: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
   },
   greetingTitle: {
     flex: 1,

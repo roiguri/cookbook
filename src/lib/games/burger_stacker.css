@@ -155,6 +155,7 @@
   top: -60px;
   width: 80px;
   height: auto;
+  transform: translateX(-50%);
   z-index: 5;
   display: flex;
   justify-content: center;
@@ -255,7 +256,7 @@
   }
 
   .falling-item {
-    transform: scale(0.85);
+    transform: translateX(-50%) scale(0.85);
   }
 
   .recipe-sidebar {

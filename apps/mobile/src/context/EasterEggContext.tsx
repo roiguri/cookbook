@@ -7,29 +7,44 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  I18nManager,
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { colors, radii, statusColors, zIndex } from '@/theme';
+import { zIndex } from '@/theme';
 import { IS_DTU_MODE } from '@/services/dtu-health-service';
 
 // Exact constants mirrored from src/lib/easter-egg/games-unlock.js
 export const TAP_TARGET = 7;
 export const TAP_WINDOW_MS = 2000;
 const EFFECTIVE_TAP_WINDOW_MS = IS_DTU_MODE ? 5000 : TAP_WINDOW_MS;
-export const UNLOCK_COOLDOWN_MS = 1500;
-const UNLOCK_NAV_DELAY_MS = 250;
-const SPARKLE_DURATION_MS = 900;
-const SPARKLE_COUNT = 18;
+export const UNLOCK_COOLDOWN_MS = 2200;
+const UNLOCK_NAV_DELAY_MS = 920;
+const UNLOCK_ANIM_DURATION_MS = 1920;
+const PARTICLE_BOX_SIZE = 84;
+const PARTICLE_FONT_SIZE = 60;
 
 export type UnlockGlowLevel = 0 | 1 | 2 | 3;
+
+export interface SparkleOrigin {
+  x: number;
+  y: number;
+}
 
 interface EasterEggContextValue {
   unlocked: boolean;
   tapCount: number;
   glowLevel: UnlockGlowLevel;
   isSparkling: boolean;
-  registerLogoTap: () => void;
+  registerLogoTap: (origin?: SparkleOrigin) => void;
   resetSession: () => void;
 }
 
@@ -42,6 +57,42 @@ const EasterEggContext = createContext<EasterEggContextValue>({
   resetSession: () => {},
 });
 
+function triggerTapHaptic(tapIndex: number) {
+  if (Platform.OS === 'android') {
+    // Use Android's native View.performHapticFeedback (USAGE_TOUCH) rather than
+    // expo-haptics' low-amplitude (30/255) Vibrator waveforms, which are barely
+    // perceptible on Pixel linear actuators.
+    let androidType: Haptics.AndroidHaptics;
+    if (tapIndex >= TAP_TARGET) {
+      androidType = Haptics.AndroidHaptics.Confirm;
+    } else if (tapIndex >= 6) {
+      androidType = Haptics.AndroidHaptics.Reject;
+    } else if (tapIndex >= 5) {
+      androidType = Haptics.AndroidHaptics.Long_Press;
+    } else if (tapIndex >= 3) {
+      androidType = Haptics.AndroidHaptics.Virtual_Key;
+    } else if (tapIndex >= 2) {
+      androidType = Haptics.AndroidHaptics.Context_Click;
+    } else {
+      androidType = Haptics.AndroidHaptics.Keyboard_Tap;
+    }
+    Haptics.performAndroidHapticsAsync(androidType).catch(() => {});
+    return;
+  }
+
+  if (tapIndex >= TAP_TARGET) {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  } else if (tapIndex >= 6) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+  } else if (tapIndex >= 5) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  } else if (tapIndex >= 3) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  } else {
+    Haptics.selectionAsync().catch(() => {});
+  }
+}
+
 function computeGlowLevel(count: number): UnlockGlowLevel {
   if (count >= 6) return 3;
   if (count >= 5) return 2;
@@ -49,35 +100,102 @@ function computeGlowLevel(count: number): UnlockGlowLevel {
   return 0;
 }
 
-interface SparkleSpec {
+interface StreamParticleSpec {
   id: number;
-  dx: number;
-  dy: number;
-  size: number;
-  color: string;
+  emoji: string;
+  /** Normalized launch time along the master timeline (0.004..0.42). */
+  launchAt: number;
+  /** Normalized flight duration from corner until exiting off the bottom (0.48..0.56). */
+  flightDur: number;
+  /** Target horizontal fraction measured inward from the icon's edge (-0.04..1.06). */
+  inwardFrac: number;
+  /** True for the high-arc horizontal jet that floods the far top corner before plunging down. */
+  isHighArc: boolean;
+  /** Initial upward fountain kick in dp before gravity pulls the emoji down. */
+  upKick: number;
+  /** Peak GPU scale multiplier (all particles share one fontSize for 8-glyph GPU atlas caching). */
+  peakScale: number;
+  /** Start & exit spin angles in degrees. */
+  startDeg: number;
+  endDeg: number;
 }
 
-const SPARKLE_PALETTE = [colors.primary, colors.primaryBright, colors.caution, colors.buttonColor];
+// 8 distinct kitchen emojis sharing a single uniform fontSize (60dp) so Android Skia
+// caches just 8 glyph textures total and scales them purely on the GPU at 60-120fps.
+const STREAM_EMOJIS = ['🍔', '🍕', '🥞', '🎂', '🥕', '🥄', '👨‍🍳', '✨'] as const;
 
-function createSparkleSpecs(): SparkleSpec[] {
-  const specs: SparkleSpec[] = [];
-  for (let i = 0; i < SPARKLE_COUNT; i += 1) {
-    const angle = (Math.PI * 2 * i) / SPARKLE_COUNT;
-    const distance = 90 + (i % 3) * 42;
-    specs.push({
-      id: i,
-      dx: Math.cos(angle) * distance,
-      dy: Math.sin(angle) * distance,
-      size: i % 3 === 0 ? 12 : 9,
-      color: SPARKLE_PALETTE[i % SPARKLE_PALETTE.length],
-    });
+// Deterministic PRNG so the 64-particle dual-stream fountain is lush, organic, and stable.
+function buildStreamParticles(): readonly StreamParticleSpec[] {
+  let seed = 42197;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0xffffffff;
+  };
+
+  const WAVES = 8;
+  const PER_WAVE = 8; // 5 main cascade + 3 high-arc top-far jet = 64 GPU-cached particles
+  const specs: StreamParticleSpec[] = [];
+  let id = 0;
+
+  for (let wave = 0; wave < WAVES; wave += 1) {
+    const waveFrac = wave / (WAVES - 1); // 0..1
+    const isCoreWall = wave >= 1 && wave <= 6;
+
+    for (let slot = 0; slot < PER_WAVE; slot += 1) {
+      // Slots 5..7 form a dedicated high-arc horizontal jet that shoots across the top edge
+      // to blanket the far top corner (top-left in RTL) before plunging down the far side.
+      const isHighArc = slot >= 5;
+      const inwardFrac = isHighArc
+        ? Math.max(0.54, Math.min(1.06, 0.56 + ((slot - 5) / 2.2) * 0.48 + (rand() - 0.5) * 0.14))
+        : Math.max(-0.04, Math.min(0.76, ((slot + 0.5) / 5) * 0.72 + (rand() - 0.5) * 0.14));
+
+      const launchJitter = rand() * 0.03;
+      const launchAt = Math.max(0.004, Math.min(0.42, waveFrac * 0.39 + launchJitter));
+      const flightDur = 0.48 + rand() * 0.08;
+
+      const isSparkle = slot === 4 && wave % 2 === 0;
+      const emoji = isSparkle ? '✨' : STREAM_EMOJIS[(id + Math.floor(rand() * 3)) % 7];
+
+      // Core waves scale up to 1.35x..1.9x (~81..114dp) purely via GPU transform
+      const peakScale = isSparkle
+        ? 0.85 + rand() * 0.25
+        : isCoreWall
+          ? 1.35 + rand() * 0.55
+          : 1.05 + rand() * 0.35;
+
+      const spinDir = id % 2 === 0 ? 1 : -1;
+      const startDeg = Math.round((rand() - 0.5) * 36);
+      const endDeg = startDeg + spinDir * Math.round(90 + rand() * 100);
+
+      specs.push({
+        id,
+        emoji,
+        launchAt,
+        flightDur,
+        inwardFrac,
+        isHighArc,
+        upKick: isHighArc ? Math.round(32 + rand() * 42) : Math.round(14 + rand() * 34),
+        peakScale,
+        startDeg,
+        endDeg,
+      });
+      id += 1;
+    }
   }
+
   return specs;
 }
 
-const SPARKLE_SPECS = createSparkleSpecs();
+const STREAM_PARTICLES: readonly StreamParticleSpec[] = buildStreamParticles();
 
-function UnlockSparkleOverlay({ active }: { active: boolean }) {
+function UnlockEmojiStreamOverlay({
+  active,
+  origin,
+}: {
+  active: boolean;
+  origin: SparkleOrigin | null;
+}) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -87,84 +205,139 @@ function UnlockSparkleOverlay({ active }: { active: boolean }) {
     }
 
     progress.setValue(0);
-    const anim = Animated.timing(progress, {
-      toValue: 1,
-      duration: SPARKLE_DURATION_MS,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
+    let anim: Animated.CompositeAnimation | null = null;
+    let raf2 = 0;
+
+    // Wait 2 frames so the 56 views & 8 cached emoji glyphs finish initial mount/rasterization
+    // before frame 0 of the native-driver clock begins (eliminates cold-start jump).
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        anim = Animated.timing(progress, {
+          toValue: 1,
+          duration: UNLOCK_ANIM_DURATION_MS,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        });
+        anim.start();
+      });
     });
-    anim.start();
+
     return () => {
-      anim.stop();
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      anim?.stop();
     };
   }, [active, progress]);
 
   if (!active) return null;
 
-  const dimOpacity = progress.interpolate({
-    inputRange: [0, 0.2, 0.7, 1],
-    outputRange: [0, 0.45, 0.35, 0],
-  });
+  const resolvedX = origin ? origin.x : windowWidth * (I18nManager.isRTL ? 0.88 : 0.12);
+  const resolvedY = origin ? origin.y : 72;
+  const onRightHalf = resolvedX > windowWidth / 2;
 
-  const flashScale = progress.interpolate({
-    inputRange: [0, 0.25, 1],
-    outputRange: [0.2, 1.8, 3.6],
-  });
-
-  const flashOpacity = progress.interpolate({
-    inputRange: [0, 0.2, 1],
-    outputRange: [0.85, 0.7, 0],
-  });
+  // Position every fixed-size 84x84 particle box directly inside the full-screen overlay
+  // (avoids Android 0x0 parent clipping/re-layout glitches).
+  const baseTop = resolvedY - PARTICLE_BOX_SIZE / 2;
+  const baseStart =
+    (I18nManager.isRTL ? windowWidth - resolvedX : resolvedX) - PARTICLE_BOX_SIZE / 2;
+  const fallDistance = windowHeight - resolvedY + 170;
 
   return (
-    <View pointerEvents="none" style={styles.sparkleOverlay}>
-      <Animated.View style={[styles.sparkleDim, { opacity: dimOpacity }]} />
-      <View style={styles.sparkleOrigin}>
-        <Animated.View
-          style={[
-            styles.sparkleFlash,
-            {
-              opacity: flashOpacity,
-              transform: [{ scale: flashScale }],
-            },
-          ]}
-        />
-        {SPARKLE_SPECS.map((spec) => {
-          const translateX = progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, spec.dx],
-          });
-          const translateY = progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, spec.dy],
-          });
-          const scale = progress.interpolate({
-            inputRange: [0, 0.15, 0.75, 1],
-            outputRange: [0.1, 1.25, 0.9, 0.3],
-          });
-          const opacity = progress.interpolate({
-            inputRange: [0, 0.1, 0.72, 1],
-            outputRange: [0, 1, 1, 0],
-          });
+    <View pointerEvents="none" style={styles.overlay}>
+      {STREAM_PARTICLES.map((spec) => {
+        const targetX = onRightHalf
+          ? windowWidth * (1 - spec.inwardFrac)
+          : windowWidth * spec.inwardFrac;
+        const dx = targetX - resolvedX;
 
-          return (
-            <Animated.View
-              key={spec.id}
-              style={[
-                styles.sparkleDot,
-                {
-                  width: spec.size,
-                  height: spec.size,
-                  borderRadius: radii.pill,
-                  backgroundColor: spec.color,
-                  opacity,
-                  transform: [{ translateX }, { translateY }, { scale }],
-                },
-              ]}
-            />
-          );
-        })}
-      </View>
+        const t0 = spec.launchAt;
+        const t1 = t0 + spec.flightDur * 0.14;
+        const t2 = t0 + spec.flightDur * 0.42;
+        const t3 = t0 + spec.flightDur * 0.72;
+        const t4 = Math.min(0.99, t0 + spec.flightDur);
+
+        // Dual-stream parabolic fountain:
+        // - High-arc jet shoots fast horizontally across the top edge to fill the far top corner
+        // - Main cascade fans outward & plunges smoothly across the center and near side
+        const translateX = progress.interpolate({
+          inputRange: [0, t0, t1, t2, t3, t4, 1],
+          outputRange: spec.isHighArc
+            ? [0, 0, dx * 0.52, dx * 0.92, dx * 1.02, dx * 1.06, dx * 1.06]
+            : [0, 0, dx * 0.3, dx * 0.74, dx * 0.96, dx * 1.04, dx * 1.04],
+          extrapolate: 'clamp',
+        });
+        const translateY = progress.interpolate({
+          inputRange: [0, t0, t1, t2, t3, t4, 1],
+          outputRange: spec.isHighArc
+            ? [
+                0,
+                0,
+                -spec.upKick,
+                fallDistance * 0.06,
+                fallDistance * 0.46,
+                fallDistance,
+                fallDistance,
+              ]
+            : [
+                0,
+                0,
+                -spec.upKick,
+                fallDistance * 0.24,
+                fallDistance * 0.6,
+                fallDistance,
+                fallDistance,
+              ],
+          extrapolate: 'clamp',
+        });
+        const scale = progress.interpolate({
+          inputRange: [0, t0, t1, t2, t4, 1],
+          outputRange: [
+            0.2,
+            0.2,
+            spec.peakScale * 0.85,
+            spec.peakScale,
+            spec.peakScale * 0.85,
+            spec.peakScale * 0.85,
+          ],
+          extrapolate: 'clamp',
+        });
+        const opacity = progress.interpolate({
+          inputRange: [0, t0, t0 + 0.025, t4 - 0.02, t4, 1],
+          outputRange: [0, 0, 1, 1, 0, 0],
+          extrapolate: 'clamp',
+        });
+        const rotate = progress.interpolate({
+          inputRange: [0, t0, t4, 1],
+          outputRange: [
+            `${spec.startDeg}deg`,
+            `${spec.startDeg}deg`,
+            `${spec.endDeg}deg`,
+            `${spec.endDeg}deg`,
+          ],
+          extrapolate: 'clamp',
+        });
+
+        return (
+          <Animated.View
+            key={spec.id}
+            collapsable={false}
+            renderToHardwareTextureAndroid
+            style={[
+              styles.confettiItem,
+              {
+                top: baseTop,
+                start: baseStart,
+                opacity,
+                transform: [{ translateX }, { translateY }, { scale }, { rotate }],
+              },
+            ]}
+          >
+            <Text style={styles.confettiEmoji} allowFontScaling={false}>
+              {spec.emoji}
+            </Text>
+          </Animated.View>
+        );
+      })}
     </View>
   );
 }
@@ -174,6 +347,7 @@ export function EasterEggProvider({ children }: { children: React.ReactNode }) {
   const [tapCount, setTapCount] = useState(0);
   const [glowLevel, setGlowLevel] = useState<UnlockGlowLevel>(0);
   const [isSparkling, setIsSparkling] = useState(false);
+  const [sparkleOrigin, setSparkleOrigin] = useState<SparkleOrigin | null>(null);
 
   const tapCountRef = useRef(0);
   const lastTapAtRef = useRef(0);
@@ -207,73 +381,77 @@ export function EasterEggProvider({ children }: { children: React.ReactNode }) {
     };
   }, [clearAllTimers]);
 
-  const registerLogoTap = useCallback(() => {
-    const now = Date.now();
+  const registerLogoTap = useCallback(
+    (origin?: SparkleOrigin) => {
+      const now = Date.now();
 
-    // Suppress stray 8th+ taps while the unlock burst & navigation are in flight
-    if (now < cooldownUntilRef.current) {
-      return;
-    }
+      // Suppress stray 8th+ taps while the unlock reveal & navigation are in flight
+      if (now < cooldownUntilRef.current) {
+        return;
+      }
 
-    if (lastTapAtRef.current > 0 && now - lastTapAtRef.current > EFFECTIVE_TAP_WINDOW_MS) {
-      tapCountRef.current = 0;
-    }
+      if (lastTapAtRef.current > 0 && now - lastTapAtRef.current > EFFECTIVE_TAP_WINDOW_MS) {
+        tapCountRef.current = 0;
+      }
 
-    lastTapAtRef.current = now;
-    tapCountRef.current += 1;
+      lastTapAtRef.current = now;
+      tapCountRef.current += 1;
 
-    const nextCount = tapCountRef.current;
-    const nextGlow = computeGlowLevel(nextCount);
+      const nextCount = tapCountRef.current;
+      const nextGlow = computeGlowLevel(nextCount);
 
-    clearResetTimer();
-    resetTimerRef.current = setTimeout(() => {
+      clearResetTimer();
+      resetTimerRef.current = setTimeout(() => {
+        tapCountRef.current = 0;
+        lastTapAtRef.current = 0;
+        setTapCount(0);
+        setGlowLevel(0);
+        resetTimerRef.current = null;
+      }, EFFECTIVE_TAP_WINDOW_MS);
+
+      if (nextCount < TAP_TARGET) {
+        setTapCount(nextCount);
+        setGlowLevel(nextGlow);
+        triggerTapHaptic(nextCount);
+        return;
+      }
+
+      // 7th tap within TAP_WINDOW_MS -> unlock secret arcade!
+      clearResetTimer();
       tapCountRef.current = 0;
       lastTapAtRef.current = 0;
-      setTapCount(0);
-      setGlowLevel(0);
-      resetTimerRef.current = null;
-    }, EFFECTIVE_TAP_WINDOW_MS);
+      cooldownUntilRef.current = now + UNLOCK_COOLDOWN_MS;
 
-    if (nextCount < TAP_TARGET) {
-      setTapCount(nextCount);
-      setGlowLevel(nextGlow);
-      if (nextCount >= 5) {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      } else if (nextCount >= 3) {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      setTapCount(TAP_TARGET);
+      setGlowLevel(3);
+      setUnlocked(true);
+      setSparkleOrigin(origin ?? null);
+      setIsSparkling(true);
+
+      triggerTapHaptic(TAP_TARGET);
+
+      if (sparkleTimerRef.current) {
+        clearTimeout(sparkleTimerRef.current);
       }
-      return;
-    }
+      sparkleTimerRef.current = setTimeout(() => {
+        setIsSparkling(false);
+        setTapCount(0);
+        setGlowLevel(0);
+        sparkleTimerRef.current = null;
+      }, UNLOCK_ANIM_DURATION_MS + 120);
 
-    // 7th tap within TAP_WINDOW_MS -> unlock secret arcade!
-    clearResetTimer();
-    tapCountRef.current = 0;
-    lastTapAtRef.current = 0;
-    cooldownUntilRef.current = now + UNLOCK_COOLDOWN_MS;
-
-    setTapCount(0);
-    setGlowLevel(0);
-    setUnlocked(true);
-    setIsSparkling(true);
-
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-
-    if (sparkleTimerRef.current) {
-      clearTimeout(sparkleTimerRef.current);
-    }
-    sparkleTimerRef.current = setTimeout(() => {
-      setIsSparkling(false);
-      sparkleTimerRef.current = null;
-    }, SPARKLE_DURATION_MS);
-
-    if (navTimerRef.current) {
-      clearTimeout(navTimerRef.current);
-    }
-    navTimerRef.current = setTimeout(() => {
-      navTimerRef.current = null;
-      router.push('/games');
-    }, UNLOCK_NAV_DELAY_MS);
-  }, [clearResetTimer]);
+      if (navTimerRef.current) {
+        clearTimeout(navTimerRef.current);
+      }
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        setTapCount(0);
+        setGlowLevel(0);
+        router.push('/games');
+      }, UNLOCK_NAV_DELAY_MS);
+    },
+    [clearResetTimer],
+  );
 
   const resetSession = useCallback(() => {
     clearAllTimers();
@@ -301,7 +479,7 @@ export function EasterEggProvider({ children }: { children: React.ReactNode }) {
   return (
     <EasterEggContext.Provider value={value}>
       {children}
-      <UnlockSparkleOverlay active={isSparkling} />
+      <UnlockEmojiStreamOverlay active={isSparkling} origin={sparkleOrigin} />
     </EasterEggContext.Provider>
   );
 }
@@ -311,31 +489,22 @@ export function useEasterEgg() {
 }
 
 const styles = StyleSheet.create({
-  sparkleOverlay: {
+  overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: zIndex.fullscreen,
+    overflow: 'hidden',
   },
-  sparkleDim: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: statusColors.overlayBackdrop,
-  },
-  sparkleOrigin: {
+  confettiItem: {
     position: 'absolute',
-    top: 72,
-    alignSelf: 'center',
-    width: 0,
-    height: 0,
+    width: PARTICLE_BOX_SIZE,
+    height: PARTICLE_BOX_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sparkleFlash: {
-    position: 'absolute',
-    width: 96,
-    height: 96,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryBright,
-  },
-  sparkleDot: {
-    position: 'absolute',
+  confettiEmoji: {
+    fontSize: PARTICLE_FONT_SIZE,
+    lineHeight: PARTICLE_BOX_SIZE - 8,
+    textAlign: 'center',
+    includeFontPadding: false,
   },
 });

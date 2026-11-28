@@ -267,33 +267,38 @@ export function GameHostModal({
     }
   }, [asyncReady, isFillerMode, resolvedReadyBannerText, status]);
 
+  const horizontalSafeInset = isCompactLandscape ? Math.max(insets.left, insets.right) : 0;
+
   const modalContent = (
-    <View
-      testID="game-host-modal"
-      collapsable={false}
-      style={[
-        styles.modalRoot,
-        {
-          paddingTop: isCompactLandscape ? Math.max(insets.top, 4) : Math.max(insets.top, 8),
-          paddingBottom: isCompactLandscape ? Math.max(insets.bottom, 4) : insets.bottom,
-          paddingHorizontal: Math.max(insets.left, insets.right),
-        },
-      ]}
-    >
-      {/* Top control bar */}
-      <View style={[styles.topBarWrapper, isCompactLandscape && styles.topBarWrapperCompact]}>
+    <View testID="game-host-modal" collapsable={false} style={styles.modalRoot}>
+      {/* Full-bleed top control bar (fills notification/status bar cleanly in portrait & landscape) */}
+      <View
+        style={[
+          styles.topBarWrapper,
+          {
+            paddingTop: isCompactLandscape ? Math.max(insets.top, 2) : Math.max(insets.top, 8),
+            paddingHorizontal: horizontalSafeInset,
+          },
+        ]}
+      >
         <View style={[styles.topBar, isCompactLandscape && styles.topBarCompact]}>
           <PressableScale
             testID="game-close-btn"
-            variant="button"
+            variant={isCompactLandscape ? 'icon' : 'button'}
             onPress={handleRequestClose}
             accessibilityLabel={resolvedCloseLabel}
-            style={[styles.closeBtn, isCompactLandscape && styles.closeBtnCompact]}
+            style={[styles.closeBtn, isCompactLandscape && styles.closeBtnIconOnly]}
           >
-            <Ionicons name="arrow-forward" size={16} color={colors.ink2} />
-            <Text style={styles.closeBtnText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-              {resolvedCloseLabel}
-            </Text>
+            <Ionicons
+              name="arrow-forward"
+              size={isCompactLandscape ? 18 : 16}
+              color={colors.ink2}
+            />
+            {!isCompactLandscape ? (
+              <Text style={styles.closeBtnText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                {resolvedCloseLabel}
+              </Text>
+            ) : null}
           </PressableScale>
 
           {gameEntry ? (
@@ -345,9 +350,13 @@ export function GameHostModal({
               variant="icon"
               onPress={handleRestart}
               accessibilityLabel="התחל מחדש"
-              style={styles.restartBtn}
+              style={[styles.restartBtn, isCompactLandscape && styles.restartBtnCompact]}
             >
-              <Ionicons name="refresh" size={18} color={colors.primaryDark} />
+              <Ionicons
+                name="refresh"
+                size={isCompactLandscape ? 16 : 18}
+                color={colors.primaryDark}
+              />
             </PressableScale>
           </View>
         </View>
@@ -392,6 +401,7 @@ export function GameHostModal({
             styles.fillerBanner,
             asyncReady ? styles.fillerBannerReady : styles.fillerBannerLoading,
             isCompactLandscape && styles.fillerBannerCompact,
+            horizontalSafeInset > 0 && { paddingHorizontal: spacing.md + horizontalSafeInset },
           ]}
         >
           {asyncReady ? (
@@ -422,7 +432,15 @@ export function GameHostModal({
       ) : null}
 
       {/* Main offline WebView host */}
-      <View style={styles.stage}>
+      <View
+        style={[
+          styles.stage,
+          {
+            paddingBottom: insets.bottom,
+            paddingHorizontal: horizontalSafeInset,
+          },
+        ]}
+      >
         {activeGameKey ? (
           <GameWebViewHost
             ref={hostRef}
@@ -493,20 +511,18 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.hairline,
     backgroundColor: colors.surface1,
   },
-  topBarWrapperCompact: {
-    borderBottomWidth: 1,
-  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
+    paddingBottom: spacing.sm,
     gap: spacing.sm,
   },
   topBarCompact: {
-    paddingVertical: spacing.xs,
+    paddingVertical: 5,
+    minHeight: 42,
   },
   metaStrip: {
     flexDirection: 'row',
@@ -528,9 +544,12 @@ const styles = StyleSheet.create({
     borderColor: colors.hairlineStrong,
     flexShrink: 0,
   },
-  closeBtnCompact: {
-    paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
+  closeBtnIconOnly: {
+    width: 32,
+    height: 32,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    justifyContent: 'center',
   },
   closeBtnText: {
     fontSize: typeScale.stepMinus1,
@@ -610,6 +629,10 @@ const styles = StyleSheet.create({
     borderColor: colors.hairlineStrong,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  restartBtnCompact: {
+    width: 32,
+    height: 32,
   },
   fillerBanner: {
     paddingHorizontal: spacing.md,

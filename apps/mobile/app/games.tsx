@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { Button, PressableScale } from '@/components/ui';
+import { PressableScale, StackHeader } from '@/components/ui';
 import { GAMES_CATALOG, GameHostModal, type GameKey, getOrientationHintHebrew } from '@/games-host';
 
 export default function GamesScreen() {
@@ -24,16 +24,8 @@ export default function GamesScreen() {
   }, []);
 
   return (
-    <View testID="games-screen" style={[styles.screen, { paddingTop: insets.top }]}>
-      <View style={styles.topRow}>
-        <View style={styles.badgePill}>
-          <Ionicons name="sparkles" size={14} color={colors.primaryDark} />
-          <Text style={styles.badgeText} maxFontSizeMultiplier={1.2}>
-            סוד המטבח
-          </Text>
-        </View>
-        <Button label="סגור" variant="ghost" size="sm" onPress={handleExit} />
-      </View>
+    <View testID="games-screen" style={styles.screen}>
+      <StackHeader title="" onBack={handleExit} />
 
       <ScrollView
         contentContainerStyle={[
@@ -62,6 +54,15 @@ export default function GamesScreen() {
                 accessibilityLabel={`${game.name} — ${game.description}`}
                 style={[styles.tile, shadows.level1]}
               >
+                {isLandscape ? (
+                  <View style={styles.orientationChipLandscape} pointerEvents="none">
+                    <Ionicons name="phone-landscape-outline" size={11} color={colors.primaryDark} />
+                    <Text style={styles.orientationChipTextLandscape} maxFontSizeMultiplier={1.2}>
+                      {orientationHint}
+                    </Text>
+                  </View>
+                ) : null}
+
                 <View style={styles.tileIconWrap}>
                   <Text style={styles.tileIcon} allowFontScaling={false}>
                     {game.icon}
@@ -75,25 +76,6 @@ export default function GamesScreen() {
                 <Text style={styles.tileDesc} numberOfLines={2}>
                   {game.description}
                 </Text>
-
-                <View
-                  style={[styles.orientationChip, isLandscape && styles.orientationChipLandscape]}
-                >
-                  <Ionicons
-                    name={isLandscape ? 'phone-landscape-outline' : 'phone-portrait-outline'}
-                    size={12}
-                    color={isLandscape ? colors.primaryDark : colors.ink3}
-                  />
-                  <Text
-                    style={[
-                      styles.orientationChipText,
-                      isLandscape && styles.orientationChipTextLandscape,
-                    ]}
-                    maxFontSizeMultiplier={1.2}
-                  >
-                    {orientationHint}
-                  </Text>
-                </View>
               </PressableScale>
             );
           })}
@@ -116,44 +98,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface0,
   },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  badgePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: 5,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: statusColors.approvedBg,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-  },
-  badgeText: {
-    fontSize: typeScale.stepMinus1,
-    ...fontStyles.bodyBold,
-    color: colors.primaryDark,
-    includeFontPadding: false,
-  },
   scrollContent: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.xl,
+    paddingTop: spacing.xs,
+    gap: spacing.lg,
   },
   hero: {
     alignItems: 'center',
     gap: spacing.xs,
-    paddingVertical: spacing.xs,
   },
   heroTitle: {
-    fontSize: typeScale.step4,
-    ...fontStyles.heading,
+    fontSize: 38,
+    lineHeight: 42,
+    ...fontStyles.display,
     color: colors.ink,
     textAlign: 'center',
     includeFontPadding: false,
@@ -172,14 +129,18 @@ const styles = StyleSheet.create({
   },
   tile: {
     width: '48%',
+    minHeight: 184,
     backgroundColor: colors.surface1,
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.hairline,
-    paddingVertical: spacing.lg,
+    paddingTop: 28,
+    paddingBottom: spacing.lg,
     paddingHorizontal: spacing.md,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.sm,
+    position: 'relative',
   },
   tileIconWrap: {
     width: 58,
@@ -208,26 +169,22 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     minHeight: 36,
   },
-  orientationChip: {
+  orientationChipLandscape: {
+    position: 'absolute',
+    top: 8,
+    end: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: 3,
-    paddingHorizontal: 10,
+    gap: 3,
+    paddingVertical: 2,
+    paddingHorizontal: 7,
     borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-  },
-  orientationChipLandscape: {
     backgroundColor: statusColors.approvedBg,
   },
-  orientationChipText: {
-    fontSize: 11,
-    ...fontStyles.bodyMedium,
-    color: colors.ink3,
-    includeFontPadding: false,
-  },
   orientationChipTextLandscape: {
+    fontSize: 10,
     ...fontStyles.bodyBold,
     color: colors.primaryDark,
+    includeFontPadding: false,
   },
 });

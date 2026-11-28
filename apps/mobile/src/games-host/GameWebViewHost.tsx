@@ -12,7 +12,6 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import * as Haptics from 'expo-haptics';
 import { colors } from '@/theme';
-import { BUNDLED_GAMES_HTML } from './bundled-games-html.generated';
 import {
   type GameKey,
   type HapticStyle,
@@ -20,6 +19,17 @@ import {
   type PreferredOrientation,
   type WebViewToNativeMessage,
 } from './games-catalog';
+
+let cachedBundledGamesHtml: string | null = null;
+function getBundledGamesHtml(): string {
+  if (cachedBundledGamesHtml === null) {
+    // Lazy-require the 1.37 MB offline games bundle only when a game modal actually opens,
+    // keeping /games navigation and the unlock animation completely hitch-free.
+    const mod = require('./bundled-games-html.generated') as { BUNDLED_GAMES_HTML: string };
+    cachedBundledGamesHtml = mod.BUNDLED_GAMES_HTML;
+  }
+  return cachedBundledGamesHtml;
+}
 
 const OFFLINE_BASE_URL = 'https://cookbook.local/';
 
@@ -240,12 +250,14 @@ export const GameWebViewHost = forwardRef<GameWebViewHostHandle, GameWebViewHost
       return isAllowedOfflineUrl(request.url);
     }, []);
 
+    const source = useMemo(() => ({ html: getBundledGamesHtml(), baseUrl: OFFLINE_BASE_URL }), []);
+
     return (
       <View style={styles.container}>
         <WebView
           ref={webViewRef}
           testID={isPainted ? 'game-webview' : 'game-webview-loading'}
-          source={{ html: BUNDLED_GAMES_HTML, baseUrl: OFFLINE_BASE_URL }}
+          source={source}
           injectedJavaScriptBeforeContentLoaded={injectedBeforeLoad}
           originWhitelist={['*']}
           style={styles.webView}

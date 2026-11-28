@@ -85,7 +85,7 @@ export default function RootLayout() {
                     <Stack.Screen
                       name="games"
                       options={{
-                        presentation: 'fullScreenModal',
+                        animation: 'none',
                       }}
                     />
                   </Stack>
