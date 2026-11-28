@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { PressableScale } from '@/components/ui';
+import { HorizontalFadeScroll, PressableScale } from '@/components/ui';
+import { useHorizontalAutoCenter } from '@/hooks/useHorizontalAutoCenter';
 
 export const COOK_MODE_WAKE_TAG = 'cook-mode';
 
@@ -30,7 +31,17 @@ export interface CookModePanelProps {
   onSelectStep: (stepIndex: number) => void;
   ingredients?: CookModeIngredientPeekItem[];
   onToggleIngredient?: (index: number) => void;
+  /** Optional sibling pill rendered beside the compact Cook Mode toggle (e.g. Add to Meal on Recipe Detail). */
+  secondaryAction?: React.ReactNode;
   toggleTestID?: string;
+}
+
+interface CookStageSummary {
+  key: string;
+  stageNumber: number;
+  title: string;
+  firstStepIndex: number;
+  lastStepIndex: number;
 }
 
 /**
@@ -99,6 +110,7 @@ export function CookModePanel({
   onSelectStep,
   ingredients = [],
   onToggleIngredient,
+  secondaryAction,
   toggleTestID = 'cook-mode-toggle',
 }: CookModePanelProps) {
   useCookModeWakeLock(enabled);
@@ -118,40 +130,91 @@ export function CookModePanel({
   const currentStep = safeIndex >= 0 ? steps[safeIndex] : null;
   const canGoPrev = safeIndex > 0;
   const canGoNext = safeIndex >= 0 && safeIndex < totalSteps - 1;
+  const progressPct = totalSteps > 0 && safeIndex >= 0 ? ((safeIndex + 1) / totalSteps) * 100 : 0;
+
+  // Build ordered stage summaries for multi-stage recipes
+  const stageSummaries = useMemo<CookStageSummary[]>(() => {
+    const list: CookStageSummary[] = [];
+    for (const step of steps) {
+      const title = (step.stageTitle || '').trim();
+      if (!title) continue;
+      const last = list[list.length - 1];
+      if (last && last.title === title) {
+        last.lastStepIndex = step.stepIndex;
+      } else {
+        list.push({
+          key: `stage-${list.length}`,
+          stageNumber: list.length + 1,
+          title,
+          firstStepIndex: step.stepIndex,
+          lastStepIndex: step.stepIndex,
+        });
+      }
+    }
+    return list;
+  }, [steps]);
+
+  const activeStage = useMemo(
+    () =>
+      stageSummaries.find(
+        (st) => safeIndex >= st.firstStepIndex && safeIndex <= st.lastStepIndex,
+      ) ?? null,
+    [stageSummaries, safeIndex],
+  );
+
+  const {
+    scrollRef: stageScrollRef,
+    onScrollLayout: onStageScrollLayout,
+    onContentSizeChange: onStageContentSizeChange,
+    onItemLayout: onStageItemLayout,
+  } = useHorizontalAutoCenter(activeStage?.key ?? null, enabled && stageSummaries.length > 1);
 
   return (
     <View style={styles.wrapper}>
-      {/* Cook Mode Toggle Strip */}
-      <PressableScale
-        testID={toggleTestID}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: enabled }}
-        accessibilityLabel="מצב בישול"
-        onPress={onToggle}
-        style={[styles.toggleCard, shadows.level1, enabled && styles.toggleCardActive]}
-      >
-        <View style={styles.toggleStart}>
-          <View style={[styles.flameCircle, enabled && styles.flameCircleActive]}>
+      {/* Compact Single-Row Action Bar: Optional Meal Pill + Cook Mode Toggle */}
+      <View style={styles.actionBarRow}>
+        {secondaryAction ? <View style={styles.actionSlot}>{secondaryAction}</View> : null}
+
+        <PressableScale
+          variant="button"
+          testID={toggleTestID}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: enabled }}
+          accessibilityLabel="מצב בישול"
+          onPress={onToggle}
+          style={[
+            styles.togglePill,
+            secondaryAction ? styles.togglePillPaired : styles.togglePillSolo,
+            enabled && styles.togglePillActive,
+          ]}
+        >
+          <View style={styles.toggleLabelCluster}>
             <Ionicons
               name={enabled ? 'flame' : 'flame-outline'}
-              size={19}
-              color={enabled ? colors.buttonColor : colors.primaryDark}
+              size={18}
+              color={enabled ? colors.primaryDark : colors.ink2}
             />
-          </View>
-          <View style={styles.toggleTextCol}>
-            <Text style={[styles.toggleTitle, enabled && styles.toggleTitleActive]}>מצב בישול</Text>
-            <Text style={styles.toggleSubtitle}>
-              {enabled ? 'ניווט מוגדל בין שלבי ההכנה' : 'שומר על המסך דלוק ומגדיל שלבים'}
+            <Text
+              style={[styles.toggleTitle, enabled && styles.toggleTitleActive]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
+              מצב בישול
             </Text>
+            {!secondaryAction ? (
+              <Text style={styles.toggleSoloHint} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+                {enabled ? '· מסך דלוק' : '· מסך דלוק ושלבים מוגדלים'}
+              </Text>
+            ) : null}
           </View>
-        </View>
 
-        <View style={[styles.switchTrack, enabled && styles.switchTrackOn]}>
-          <View style={[styles.switchThumb, enabled && styles.switchThumbOn]} />
-        </View>
-      </PressableScale>
+          <View style={[styles.switchTrack, enabled && styles.switchTrackOn]}>
+            <View style={[styles.switchThumb, enabled && styles.switchThumbOn]} />
+          </View>
+        </PressableScale>
+      </View>
 
-      {/* Active Cook Mode Banner + Focused Step Navigator */}
+      {/* Active Cook Mode Panel (Non-destructive — pushes recipe content down cleanly) */}
       {enabled ? (
         <View testID="cook-mode-banner" collapsable={false} style={[styles.banner, shadows.level2]}>
           <View style={styles.bannerTopRow}>
@@ -209,16 +272,74 @@ export function CookModePanel({
 
           {currentStep ? (
             <View style={styles.stepFocusBox}>
-              <View style={styles.stepMetaRow}>
-                <Text style={styles.stepCounter} maxFontSizeMultiplier={1.25}>
-                  {`שלב ${safeIndex + 1} מתוך ${totalSteps}`}
-                </Text>
-                {currentStep.stageTitle ? (
-                  <Text style={styles.stagePillText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {/* Step Counter + Progress Bar */}
+              <View style={styles.progressSection}>
+                <View style={styles.stepMetaRow}>
+                  <Text style={styles.stepCounter} maxFontSizeMultiplier={1.25}>
+                    {`שלב ${safeIndex + 1} מתוך ${totalSteps}`}
+                  </Text>
+                  <Text style={styles.progressPctText} maxFontSizeMultiplier={1.2}>
+                    {`${Math.round(progressPct)}%`}
+                  </Text>
+                </View>
+
+                <View
+                  testID="cook-mode-progress-bar"
+                  accessibilityRole="progressbar"
+                  accessibilityValue={{ min: 0, max: totalSteps, now: safeIndex + 1 }}
+                  style={styles.progressTrack}
+                >
+                  <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+                </View>
+              </View>
+
+              {/* Multi-Stage Jump Pills (when recipe has 2+ named stages) */}
+              {stageSummaries.length > 1 ? (
+                <HorizontalFadeScroll
+                  ref={stageScrollRef}
+                  containerStyle={styles.stagePillsBleed}
+                  contentContainerStyle={styles.stagePillsRow}
+                  onLayout={onStageScrollLayout}
+                  onContentSizeChange={onStageContentSizeChange}
+                >
+                  {stageSummaries.map((st) => {
+                    const isStageActive = activeStage?.key === st.key;
+                    return (
+                      <View key={st.key} onLayout={(e) => onStageItemLayout(st.key, e)}>
+                        <PressableScale
+                          variant="button"
+                          testID={`cook-mode-stage-pill-${st.stageNumber - 1}`}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isStageActive }}
+                          onPress={() => onSelectStep(st.firstStepIndex)}
+                          style={[styles.stagePill, isStageActive && styles.stagePillActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.stagePillLabel,
+                              isStageActive && styles.stagePillLabelActive,
+                            ]}
+                            numberOfLines={1}
+                            maxFontSizeMultiplier={1.2}
+                          >
+                            {`${st.stageNumber}. ${st.title}`}
+                          </Text>
+                        </PressableScale>
+                      </View>
+                    );
+                  })}
+                </HorizontalFadeScroll>
+              ) : currentStep.stageTitle ? (
+                <View style={styles.singleStageEyebrow}>
+                  <Text
+                    style={styles.singleStageText}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {currentStep.stageTitle}
                   </Text>
-                ) : null}
-              </View>
+                </View>
+              ) : null}
 
               <Text style={styles.enlargedStepText}>{currentStep.text}</Text>
 
@@ -269,78 +390,81 @@ export function CookModePanel({
 
 const styles = StyleSheet.create({
   wrapper: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
-  toggleCard: {
+  actionBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  actionSlot: {
+    flex: 1,
+  },
+  togglePill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
     backgroundColor: colors.surface1,
-    borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
   },
-  toggleCardActive: {
+  togglePillPaired: {
+    flex: 1,
+  },
+  togglePillSolo: {
+    flex: 1,
+    borderRadius: radii.lg,
+  },
+  togglePillActive: {
     backgroundColor: statusColors.approvedBg,
     borderColor: colors.primary,
   },
-  toggleStart: {
+  toggleLabelCluster: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: 6,
     flex: 1,
-  },
-  flameCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  flameCircleActive: {
-    backgroundColor: colors.primaryDark,
-  },
-  toggleTextCol: {
-    flex: 1,
-    gap: 2,
+    minWidth: 0,
   },
   toggleTitle: {
-    fontSize: typeScale.step1,
+    fontSize: 13.5,
     ...fontStyles.bodyBold,
     color: colors.ink,
-    textAlign: 'left',
     includeFontPadding: false,
   },
   toggleTitleActive: {
     color: colors.primaryDark,
   },
-  toggleSubtitle: {
-    fontSize: 12.5,
+  toggleSoloHint: {
+    flex: 1,
+    fontSize: 12,
     ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
     includeFontPadding: false,
   },
   switchTrack: {
-    width: 48,
-    height: 28,
+    width: 38,
+    height: 22,
     borderRadius: radii.pill,
     backgroundColor: colors.hairlineStrong,
-    padding: 3,
+    padding: 2.5,
     justifyContent: 'center',
     alignItems: 'flex-start',
+    flexShrink: 0,
   },
   switchTrackOn: {
     backgroundColor: colors.primary,
     alignItems: 'flex-end',
   },
   switchThumb: {
-    width: 22,
-    height: 22,
+    width: 17,
+    height: 17,
     borderRadius: radii.pill,
     backgroundColor: colors.surface1,
   },
@@ -441,6 +565,9 @@ const styles = StyleSheet.create({
   stepFocusBox: {
     gap: spacing.md,
   },
+  progressSection: {
+    gap: 6,
+  },
   stepMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -453,11 +580,68 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     includeFontPadding: false,
   },
-  stagePillText: {
-    flexShrink: 1,
+  progressPctText: {
     fontSize: 12,
     ...fontStyles.bodyMedium,
     color: colors.ink3,
+    includeFontPadding: false,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface2,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+  },
+  stagePillsBleed: {
+    marginHorizontal: -spacing.lg,
+  },
+  stagePillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 2,
+  },
+  stagePill: {
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    minHeight: 30,
+    justifyContent: 'center',
+  },
+  stagePillActive: {
+    backgroundColor: statusColors.approvedBg,
+    borderColor: colors.primary,
+  },
+  stagePillLabel: {
+    fontSize: 12,
+    ...fontStyles.bodyMedium,
+    color: colors.ink3,
+    includeFontPadding: false,
+  },
+  stagePillLabelActive: {
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+  },
+  singleStageEyebrow: {
+    alignSelf: 'flex-start',
+    backgroundColor: statusColors.approvedBg,
+    borderRadius: radii.pill,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  singleStageText: {
+    fontSize: 12,
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
     includeFontPadding: false,
   },
   enlargedStepText: {

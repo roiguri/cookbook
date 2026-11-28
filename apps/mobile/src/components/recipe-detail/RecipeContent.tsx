@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Linking,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -22,7 +21,7 @@ import {
   scaleIngredients,
 } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { Badge, Card, PressableScale } from '@/components/ui';
+import { Badge, Card, HorizontalFadeScroll, PressableScale } from '@/components/ui';
 import {
   MediaInstructionService,
   type MediaInstructionItem,
@@ -66,6 +65,10 @@ export interface RecipeContentProps {
   onOpenFullscreen: (index: number, items: FullscreenMediaItem[]) => void;
   headerStatusBadge?: React.ReactNode;
   titleEndAction?: React.ReactNode;
+  /** Optional sibling pill rendered beside the compact Cook Mode toggle (e.g. Add to Meal). */
+  mealAction?: React.ReactNode;
+  /** Reports the bottom Y offset of the hero title so parent screens can fade a sticky header title in. */
+  onTitleLayout?: (bottomY: number) => void;
   servingsTestIDPrefix?: string;
   cookModeToggleTestID?: string;
 }
@@ -157,12 +160,15 @@ export function RecipeContent({
   onOpenFullscreen,
   headerStatusBadge,
   titleEndAction,
+  mealAction,
+  onTitleLayout,
   servingsTestIDPrefix = '',
   cookModeToggleTestID = 'cook-mode-toggle',
 }: RecipeContentProps) {
   const [servingsInput, setServingsInput] = useState(String(servings));
   const [descExpanded, setDescExpanded] = useState(false);
   const [descTruncated, setDescTruncated] = useState(false);
+  const [attributionExpanded, setAttributionExpanded] = useState(false);
   const [stepMedia, setStepMedia] = useState<ResolvedStepMediaItem[]>([]);
 
   const servingsFocusedRef = useRef(false);
@@ -171,6 +177,7 @@ export function RecipeContent({
   useEffect(() => {
     setDescExpanded(false);
     setDescTruncated(false);
+    setAttributionExpanded(false);
     servingsFocusedRef.current = false;
   }, [recipe.id]);
 
@@ -225,11 +232,11 @@ export function RecipeContent({
 
   const baseServings = recipe.servings && recipe.servings > 0 ? recipe.servings : 1;
 
-  // Scaled & globally 0-based indexed ingredients using @cookbook/core `scaleIngredients`
-  const { ingredientSections, flatCookIngredients, hasAnyQuantity } = useMemo(() => {
+  // Scaled & globally 0-based indexed ingredients using @cookbook/core `scaleIngredients`.
+  // Separated from `checkedIngredients` so checking an item never re-runs scaling math.
+  const { ingredientSections, hasAnyQuantity } = useMemo(() => {
     let cursor = 0;
     let anyQty = false;
-    const peek: CookModeIngredientPeekItem[] = [];
 
     if (Array.isArray(recipe.ingredientSections) && recipe.ingredientSections.length > 0) {
       const scaled = scaleIngredients(recipe.ingredientSections, baseServings, servings) as Array<{
@@ -244,20 +251,12 @@ export function RecipeContent({
           const unit = (ing.unit ?? '').toString().trim();
           const item = (ing.item ?? '').toString().trim();
           if (amount || unit) anyQty = true;
-          peek.push({
-            index: idx,
-            amount,
-            unit,
-            item,
-            sectionTitle: sec.title,
-            checked: Boolean(checkedIngredients[idx]),
-          });
           return { globalIndex: idx, amount, unit, item };
         });
         return { sectionIndex: sIdx, title: sec.title, items };
       });
 
-      return { ingredientSections: sections, flatCookIngredients: peek, hasAnyQuantity: anyQty };
+      return { ingredientSections: sections, hasAnyQuantity: anyQty };
     }
 
     const scaledFlat = scaleIngredients(
@@ -273,23 +272,32 @@ export function RecipeContent({
         const unit = (ing.unit ?? '').toString().trim();
         const item = (ing.item ?? '').toString().trim();
         if (amount || unit) anyQty = true;
-        peek.push({
-          index: idx,
-          amount,
-          unit,
-          item,
-          checked: Boolean(checkedIngredients[idx]),
-        });
         return { globalIndex: idx, amount, unit, item };
       },
     );
 
     return {
       ingredientSections: items.length > 0 ? [{ sectionIndex: 0, title: undefined, items }] : [],
-      flatCookIngredients: peek,
       hasAnyQuantity: anyQty,
     };
-  }, [recipe, baseServings, servings, checkedIngredients]);
+  }, [recipe, baseServings, servings]);
+
+  const flatCookIngredients = useMemo<CookModeIngredientPeekItem[]>(() => {
+    const peek: CookModeIngredientPeekItem[] = [];
+    for (const sec of ingredientSections) {
+      for (const ing of sec.items) {
+        peek.push({
+          index: ing.globalIndex,
+          amount: ing.amount,
+          unit: ing.unit,
+          item: ing.item,
+          sectionTitle: sec.title,
+          checked: Boolean(checkedIngredients[ing.globalIndex]),
+        });
+      }
+    }
+    return peek;
+  }, [ingredientSections, checkedIngredients]);
 
   // Normalized instruction stages & flat step list for Cook Mode (0-based global indices)
   const { instructionStages, cookSteps } = useMemo(() => {
@@ -403,16 +411,14 @@ export function RecipeContent({
 
   return (
     <>
-      {/* Editorial Recipe Header */}
+      {/* Editorial Recipe Header (Quiet Eyebrow + Display Title + Description) */}
       <View style={styles.headerBlock}>
         {recipe.category || headerStatusBadge ? (
           <View style={styles.eyebrowRow}>
             {recipe.category ? (
-              <View style={styles.categoryPill}>
-                <Text style={styles.categoryText} maxFontSizeMultiplier={1.2}>
-                  {getLocalizedCategoryName(recipe.category)}
-                </Text>
-              </View>
+              <Text style={styles.categoryText} maxFontSizeMultiplier={1.2}>
+                {getLocalizedCategoryName(recipe.category)}
+              </Text>
             ) : null}
 
             {headerStatusBadge ?? null}
@@ -420,14 +426,30 @@ export function RecipeContent({
         ) : null}
 
         {titleEndAction ? (
-          <View style={styles.titleRow}>
-            <Text testID="recipe-title" style={[styles.title, styles.titleFlex]}>
+          <View
+            style={styles.titleRow}
+            onLayout={(e) => {
+              onTitleLayout?.(e.nativeEvent.layout.y + e.nativeEvent.layout.height);
+            }}
+          >
+            <Text
+              testID="recipe-title"
+              textBreakStrategy="balanced"
+              style={[styles.title, styles.titleFlex]}
+            >
               {recipe.name}
             </Text>
             <View style={styles.titleEndAction}>{titleEndAction}</View>
           </View>
         ) : (
-          <Text testID="recipe-title" style={styles.title}>
+          <Text
+            testID="recipe-title"
+            textBreakStrategy="balanced"
+            style={styles.title}
+            onLayout={(e) => {
+              onTitleLayout?.(e.nativeEvent.layout.y + e.nativeEvent.layout.height);
+            }}
+          >
             {recipe.name}
           </Text>
         )}
@@ -456,64 +478,9 @@ export function RecipeContent({
             ) : null}
           </View>
         ) : null}
-
-        {/* 3-Cell Editorial Metadata Strip + Attribution (hidden in Cook Mode to maximize step viewport) */}
-        {!cookMode ? (
-          <View style={[styles.metaStrip, shadows.level1]}>
-            <View style={styles.metaCellsRow}>
-              <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
-                <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
-                  זמן הכנה
-                </Text>
-                <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                  {formatCookingTime(recipe.prepTime || 0)}
-                </Text>
-              </View>
-
-              <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
-                <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
-                  זמן המתנה
-                </Text>
-                <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                  {formatCookingTime(recipe.waitTime || 0)}
-                </Text>
-              </View>
-
-              <View style={styles.metaCell}>
-                <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
-                  רמת קושי
-                </Text>
-                <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                  {recipe.difficulty || '—'}
-                </Text>
-              </View>
-            </View>
-
-            {recipe.attribution && recipe.attribution.trim() ? (
-              <View style={styles.attributionRow}>
-                <Text style={styles.attributionLabel} maxFontSizeMultiplier={1.2}>
-                  מקור:
-                </Text>
-                <Text style={styles.attributionText} numberOfLines={1}>
-                  {renderAttributionSegments(recipe.attribution.trim())}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
       </View>
 
-      {/* Hero Photo Carousel (hidden in Cook Mode to maximize step viewport) */}
-      {!cookMode && accessibleImages.length > 0 ? (
-        <ImageCarousel
-          recipeId={recipe.id}
-          images={accessibleImages}
-          onPressImage={onOpenFullscreen}
-          height={240}
-        />
-      ) : null}
-
-      {/* Cook Mode Toggle + Enlarged Step Navigator */}
+      {/* Compact Action Bar + Non-Destructive Cook Mode Step Navigator (pushes photo & details down when ON) */}
       <CookModePanel
         enabled={cookMode}
         onToggle={handleToggleCookMode}
@@ -522,8 +489,73 @@ export function RecipeContent({
         onSelectStep={onSelectStep}
         ingredients={flatCookIngredients}
         onToggleIngredient={onToggleIngredient}
+        secondaryAction={mealAction}
         toggleTestID={cookModeToggleTestID}
       />
+
+      {/* Hero Photo Carousel */}
+      {accessibleImages.length > 0 ? (
+        <ImageCarousel
+          recipeId={recipe.id}
+          images={accessibleImages}
+          onPressImage={onOpenFullscreen}
+          height={240}
+        />
+      ) : null}
+
+      {/* 3-Cell Editorial Metadata Strip + Tap-to-Expand Attribution */}
+      <View style={[styles.metaStrip, shadows.level1]}>
+        <View style={styles.metaCellsRow}>
+          <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
+            <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
+              זמן הכנה
+            </Text>
+            <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {formatCookingTime(recipe.prepTime || 0)}
+            </Text>
+          </View>
+
+          <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
+            <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
+              זמן המתנה
+            </Text>
+            <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {formatCookingTime(recipe.waitTime || 0)}
+            </Text>
+          </View>
+
+          <View style={styles.metaCell}>
+            <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
+              רמת קושי
+            </Text>
+            <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {recipe.difficulty || '—'}
+            </Text>
+          </View>
+        </View>
+
+        {recipe.attribution && recipe.attribution.trim() ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={attributionExpanded ? 'כיווץ מקור המתכון' : 'הרחבת מקור המתכון'}
+            onPress={() => setAttributionExpanded((v) => !v)}
+            style={({ pressed }) => [
+              styles.attributionRow,
+              pressed && styles.attributionRowPressed,
+            ]}
+          >
+            <Text style={styles.attributionLabel} maxFontSizeMultiplier={1.2}>
+              מקור:
+            </Text>
+            <Text
+              style={styles.attributionText}
+              numberOfLines={attributionExpanded ? undefined : 1}
+            >
+              {renderAttributionSegments(recipe.attribution.trim())}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       {/* Ingredients & Interactive Servings Stepper */}
       <Card style={styles.sectionCard}>
@@ -732,9 +764,8 @@ export function RecipeContent({
       {stepMedia.length > 0 ? (
         <View testID="recipe-step-media-list" collapsable={false} style={styles.sectionBlock}>
           <Text style={styles.blockHeading}>טיפים מצולמים:</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+          <HorizontalFadeScroll
+            containerStyle={styles.stepMediaBleed}
             contentContainerStyle={styles.stepMediaScroll}
           >
             {stepMedia.map((media, idx) => (
@@ -769,6 +800,7 @@ export function RecipeContent({
                         source={{ uri: media.uri }}
                         style={styles.stepMediaImage}
                         contentFit="cover"
+                        cachePolicy="memory-disk"
                         transition={180}
                       />
                       <View style={styles.mediaTypePill}>
@@ -785,7 +817,7 @@ export function RecipeContent({
                 ) : null}
               </PressableScale>
             ))}
-          </ScrollView>
+          </HorizontalFadeScroll>
         </View>
       ) : null}
 
@@ -815,27 +847,16 @@ export function RecipeContent({
 
 const styles = StyleSheet.create({
   headerBlock: {
-    gap: 6,
+    gap: 4,
   },
   eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  categoryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.surface2,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
+    gap: 12,
   },
   categoryText: {
-    fontSize: 12.5,
+    fontSize: 13,
     ...fontStyles.bodyBold,
     color: colors.primaryDark,
     includeFontPadding: false,
@@ -847,10 +868,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   title: {
-    fontSize: typeScale.step4,
-    ...fontStyles.heading,
+    fontSize: 38,
+    ...fontStyles.display,
     color: colors.ink,
-    lineHeight: 38,
+    lineHeight: 42,
     textAlign: 'left',
   },
   titleFlex: {
@@ -918,13 +939,16 @@ const styles = StyleSheet.create({
   },
   attributionRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 6,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.hairline,
     backgroundColor: colors.surface0,
+  },
+  attributionRowPressed: {
+    backgroundColor: colors.surface2,
   },
   attributionLabel: {
     fontSize: 12,
@@ -1201,9 +1225,13 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'left',
   },
+  stepMediaBleed: {
+    marginHorizontal: -spacing.md,
+  },
   stepMediaScroll: {
     gap: spacing.md,
     paddingVertical: 2,
+    paddingHorizontal: spacing.md,
   },
   stepMediaCard: {
     width: 230,

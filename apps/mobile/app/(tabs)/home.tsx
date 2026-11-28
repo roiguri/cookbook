@@ -726,8 +726,9 @@ const styles = StyleSheet.create({
   },
   greetingTitle: {
     flex: 1,
-    fontSize: typeScale.step2,
-    ...fontStyles.heading,
+    fontSize: 31,
+    lineHeight: 36,
+    ...fontStyles.display,
     color: colors.ink,
     textAlign: 'left',
   },

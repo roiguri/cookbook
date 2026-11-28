@@ -4,7 +4,6 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -37,6 +36,7 @@ import {
   type RecipeFilters,
 } from '@/components/browse';
 import { StatusBadge } from '@/components/library';
+import { useHorizontalAutoCenter } from '@/hooks/useHorizontalAutoCenter';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
@@ -249,11 +249,6 @@ export default function MyRecipesScreen() {
   const addingMealIdRef = useRef<string | null>(null);
   addingMealIdRef.current = addingMealId;
 
-  const scopeScrollRef = useRef<ScrollView>(null);
-  const scopeLayoutsRef = useRef<Record<string, { x: number; width: number }>>({});
-  const scopeViewportWidthRef = useRef<number>(0);
-  const scopeContentWidthRef = useRef<number>(0);
-
   // Reset initial-load tracker on account switch
   useEffect(() => {
     hasLoadedOnceRef.current = false;
@@ -400,23 +395,12 @@ export default function MyRecipesScreen() {
   const viewConfig = VIEW_CONFIGS[effectiveView];
   const recipesInView = views[effectiveView] || [];
 
-  const scrollSelectedScopeIntoView = useCallback((viewId: LibraryViewId, animated = true) => {
-    const layout = scopeLayoutsRef.current[viewId];
-    const viewportW = scopeViewportWidthRef.current;
-    const contentW = scopeContentWidthRef.current;
-    if (!layout || viewportW <= 0 || contentW <= viewportW) return;
-    const maxScroll = Math.max(0, contentW - viewportW);
-    const targetX = Math.max(0, Math.min(maxScroll, layout.x - (viewportW - layout.width) / 2));
-    scopeScrollRef.current?.scrollTo({ x: targetX, animated });
-  }, []);
-
-  useEffect(() => {
-    if (!hasOwnRecipes) return;
-    const timer = setTimeout(() => {
-      scrollSelectedScopeIntoView(effectiveView, true);
-    }, 60);
-    return () => clearTimeout(timer);
-  }, [hasOwnRecipes, effectiveView, scrollSelectedScopeIntoView]);
+  const {
+    scrollRef: scopeScrollRef,
+    onScrollLayout: onScopeScrollLayout,
+    onContentSizeChange: onScopeContentSizeChange,
+    onItemLayout: onScopeTabLayout,
+  } = useHorizontalAutoCenter(effectiveView, hasOwnRecipes);
 
   const counts = useMemo(
     () => ({
@@ -614,14 +598,8 @@ export default function MyRecipesScreen() {
           <HorizontalFadeScroll
             ref={scopeScrollRef}
             contentContainerStyle={styles.scopeTabsRow}
-            onLayout={(e) => {
-              scopeViewportWidthRef.current = e.nativeEvent.layout.width;
-              scrollSelectedScopeIntoView(effectiveView, false);
-            }}
-            onContentSizeChange={(w) => {
-              scopeContentWidthRef.current = w;
-              scrollSelectedScopeIntoView(effectiveView, false);
-            }}
+            onLayout={onScopeScrollLayout}
+            onContentSizeChange={onScopeContentSizeChange}
           >
             {SCOPE_ORDER.map((viewId) => {
               if (
@@ -635,18 +613,7 @@ export default function MyRecipesScreen() {
               const selected = effectiveView === viewId;
               const count = counts[viewId];
               return (
-                <View
-                  key={viewId}
-                  onLayout={(e) => {
-                    scopeLayoutsRef.current[viewId] = {
-                      x: e.nativeEvent.layout.x,
-                      width: e.nativeEvent.layout.width,
-                    };
-                    if (effectiveView === viewId) {
-                      scrollSelectedScopeIntoView(viewId, false);
-                    }
-                  }}
-                >
+                <View key={viewId} onLayout={(e) => onScopeTabLayout(viewId, e)}>
                   <Pressable
                     testID={cfg.testID}
                     accessibilityRole="tab"

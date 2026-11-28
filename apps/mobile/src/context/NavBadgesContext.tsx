@@ -14,6 +14,7 @@ import { RecipeSubmissionService } from '@/services/recipes/recipe-submission-se
 
 interface NavBadgesContextValue {
   activeMealCount: number;
+  activeMealRecipeIds: string[];
   pendingSubmissionsCount: number;
   pendingSuggestionsCount: number;
   pendingReviewCount: number;
@@ -22,6 +23,7 @@ interface NavBadgesContextValue {
 
 const NavBadgesContext = createContext<NavBadgesContextValue>({
   activeMealCount: 0,
+  activeMealRecipeIds: [],
   pendingSubmissionsCount: 0,
   pendingSuggestionsCount: 0,
   pendingReviewCount: 0,
@@ -35,7 +37,7 @@ const NavBadgesContext = createContext<NavBadgesContextValue>({
 export function NavBadgesProvider({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isManager, loading: sessionLoading } = useSession();
 
-  const [activeMealCount, setActiveMealCount] = useState(0);
+  const [activeMealRecipeIds, setActiveMealRecipeIds] = useState<string[]>([]);
   const [pendingSubmissionsCount, setPendingSubmissionsCount] = useState(0);
   const [pendingSuggestionsCount, setPendingSuggestionsCount] = useState(0);
 
@@ -56,13 +58,13 @@ export function NavBadgesProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isAuthenticated || !uid) {
-      setActiveMealCount(0);
+      setActiveMealRecipeIds([]);
       return;
     }
 
     const unsubscribe = ActiveMealService.subscribe(uid, (meal) => {
       if (!mountedRef.current) return;
-      setActiveMealCount(Array.isArray(meal?.recipeIds) ? meal.recipeIds.length : 0);
+      setActiveMealRecipeIds(Array.isArray(meal?.recipeIds) ? meal.recipeIds : []);
     });
 
     return () => {
@@ -110,11 +112,13 @@ export function NavBadgesProvider({ children }: { children: React.ReactNode }) {
     void refreshManagerCounts();
   }, [canQueryManager, refreshManagerCounts]);
 
+  const activeMealCount = activeMealRecipeIds.length;
   const pendingReviewCount = pendingSubmissionsCount + pendingSuggestionsCount;
 
   const value = useMemo<NavBadgesContextValue>(
     () => ({
       activeMealCount,
+      activeMealRecipeIds,
       pendingSubmissionsCount,
       pendingSuggestionsCount,
       pendingReviewCount,
@@ -122,6 +126,7 @@ export function NavBadgesProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       activeMealCount,
+      activeMealRecipeIds,
       pendingSubmissionsCount,
       pendingSuggestionsCount,
       pendingReviewCount,

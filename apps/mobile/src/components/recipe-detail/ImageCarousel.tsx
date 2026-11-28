@@ -187,6 +187,7 @@ export function ImageCarousel({
               source={{ uri: item.uri }}
               style={styles.image}
               contentFit="cover"
+              cachePolicy="memory-disk"
               transition={200}
             />
           ) : resolving ? (

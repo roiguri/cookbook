@@ -39,6 +39,8 @@ export const fontStyles = {
   bodyBold: { fontWeight: '600' } satisfies TextStyle,
   heading: { fontWeight: '700' } satisfies TextStyle,
   headingRegular: { fontWeight: '400' } satisfies TextStyle,
+  /** Editorial Hebrew+Latin condensed display font reserved for hero titles (Home greeting, Recipe Detail title). */
+  display: { fontFamily: 'Karantina_700Bold' } satisfies TextStyle,
 } as const;
 
 export const spacing = {

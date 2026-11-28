@@ -1,13 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  FlatList,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FilterUtils } from '@cookbook/core/filter-utils';
@@ -36,6 +28,7 @@ import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service
 import { RecipeSearchService } from '@/services/recipes/recipe-search-service';
 import { FavoritesService } from '@/services/users/favorites-service';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
+import { useHorizontalAutoCenter } from '@/hooks/useHorizontalAutoCenter';
 import { useSession } from '@/context/SessionContext';
 
 const PAGE_SIZE = 12;
@@ -84,10 +77,12 @@ export default function CategoriesScreen() {
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
   const searchInputRef = useRef<TextInput>(null);
-  const categoryScrollRef = useRef<ScrollView>(null);
-  const chipLayoutsRef = useRef<Record<string, { x: number; width: number }>>({});
-  const chipViewportWidthRef = useRef<number>(0);
-  const chipContentWidthRef = useRef<number>(0);
+  const {
+    scrollRef: categoryScrollRef,
+    onScrollLayout: onCategoryScrollLayout,
+    onContentSizeChange: onCategoryContentSizeChange,
+    onItemLayout: onCategoryChipLayout,
+  } = useHorizontalAutoCenter(selectedCategory);
   const favoriteIdsRef = useRef<string[]>([]);
   favoriteIdsRef.current = favoriteIds;
   const requestSeqRef = useRef<number>(0);
@@ -322,23 +317,6 @@ export default function CategoriesScreen() {
     router.setParams({ category: '', q: '', favorites: '' });
   }, []);
 
-  const scrollSelectedChipIntoView = useCallback((catId: string, animated = true) => {
-    const layout = chipLayoutsRef.current[catId];
-    const viewportW = chipViewportWidthRef.current;
-    const contentW = chipContentWidthRef.current;
-    if (!layout || viewportW <= 0 || contentW <= viewportW) return;
-    const maxScroll = Math.max(0, contentW - viewportW);
-    const targetX = Math.max(0, Math.min(maxScroll, layout.x - (viewportW - layout.width) / 2));
-    categoryScrollRef.current?.scrollTo({ x: targetX, animated });
-  }, []);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      scrollSelectedChipIntoView(selectedCategory, true);
-    }, 60);
-    return () => clearTimeout(timer);
-  }, [selectedCategory, scrollSelectedChipIntoView]);
-
   const handlePressRecipe = useCallback((recipe: RecipeDoc) => {
     router.push(`/recipe/${recipe.id}`);
   }, []);
@@ -481,26 +459,10 @@ export default function CategoriesScreen() {
           ref={categoryScrollRef}
           testID="category-chips-scroll"
           contentContainerStyle={styles.categoryChipsScroll}
-          onLayout={(e) => {
-            chipViewportWidthRef.current = e.nativeEvent.layout.width;
-            scrollSelectedChipIntoView(selectedCategory, false);
-          }}
-          onContentSizeChange={(w) => {
-            chipContentWidthRef.current = w;
-            scrollSelectedChipIntoView(selectedCategory, false);
-          }}
+          onLayout={onCategoryScrollLayout}
+          onContentSizeChange={onCategoryContentSizeChange}
         >
-          <View
-            onLayout={(e) => {
-              chipLayoutsRef.current.all = {
-                x: e.nativeEvent.layout.x,
-                width: e.nativeEvent.layout.width,
-              };
-              if (selectedCategory === 'all') {
-                scrollSelectedChipIntoView('all', false);
-              }
-            }}
-          >
+          <View onLayout={(e) => onCategoryChipLayout('all', e)}>
             <Chip
               label="כל הקטגוריות"
               selected={selectedCategory === 'all'}
@@ -510,18 +472,7 @@ export default function CategoriesScreen() {
             />
           </View>
           {CATEGORY_IDS.map((catId) => (
-            <View
-              key={catId}
-              onLayout={(e) => {
-                chipLayoutsRef.current[catId] = {
-                  x: e.nativeEvent.layout.x,
-                  width: e.nativeEvent.layout.width,
-                };
-                if (selectedCategory === catId) {
-                  scrollSelectedChipIntoView(catId, false);
-                }
-              }}
-            >
+            <View key={catId} onLayout={(e) => onCategoryChipLayout(catId, e)}>
               <Chip
                 label={CATEGORY_MAP[catId] || catId}
                 selected={selectedCategory === catId}

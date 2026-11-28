@@ -1,19 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE, VISIBILITY } from '@cookbook/core/recipe-model';
 import { formatRecipeData } from '@cookbook/core/recipe-utils/recipe-data-utils';
-import { getRecipeStatus } from '@cookbook/core/recipe-utils/recipe-status';
+import {
+  getRecipeStatus,
+  RECIPE_STATUS,
+  RECIPE_STATUS_LABELS,
+} from '@cookbook/core/recipe-utils/recipe-status';
 import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, Card, ConfirmDialog, PressableScale, Skeleton, useToast } from '@/components/ui';
 import { RecipeStrip } from '@/components/browse';
 import {
   ShareFamilyModal,
   SharedRecipeBanner,
-  StatusBadge,
   SubmissionActionsBar,
+  getSharedFirstName,
 } from '@/components/library';
 import {
   FullscreenMediaModal,
@@ -28,6 +40,7 @@ import {
   type ShareMode,
   type SuggestEditModalRenderer,
 } from '@/components/recipe-detail';
+import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
@@ -68,6 +81,7 @@ export default function RecipeDetailScreen() {
     loading: sessionLoading,
   } = useSession();
   const { showToast } = useToast();
+  const { activeMealRecipeIds } = useNavBadges();
 
   const [recipe, setRecipe] = useState<RecipeDoc | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,6 +121,42 @@ export default function RecipeDetailScreen() {
   const loadSeqRef = useRef(0);
   const prevAuthUidRef = useRef<string | null>(user?.uid || null);
   const hadLoadedOnceRef = useRef(false);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const [titleFadeThreshold, setTitleFadeThreshold] = useState(64);
+
+  const handleTitleLayout = useCallback((bottomY: number) => {
+    if (bottomY > 24) {
+      setTitleFadeThreshold(Math.round(bottomY));
+    }
+  }, []);
+
+  const topBarTitleOpacity = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [Math.max(12, titleFadeThreshold - 16), titleFadeThreshold + 20],
+        outputRange: [0, 1],
+        extrapolate: 'clamp',
+      }),
+    [scrollY, titleFadeThreshold],
+  );
+
+  const topBarTitleTranslateY = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [Math.max(12, titleFadeThreshold - 16), titleFadeThreshold + 20],
+        outputRange: [6, 0],
+        extrapolate: 'clamp',
+      }),
+    [scrollY, titleFadeThreshold],
+  );
+
+  const handleScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+      }),
+    [scrollY],
+  );
 
   const uid = user?.uid || null;
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
@@ -136,7 +186,9 @@ export default function RecipeDetailScreen() {
     setSuggestEditOpen(false);
     setGuestPromptReason(null);
     hadLoadedOnceRef.current = false;
-  }, [recipeId]);
+    scrollY.setValue(0);
+    setTitleFadeThreshold(64);
+  }, [recipeId, scrollY]);
 
   const loadFavorites = useCallback(async () => {
     if (!uid) {
@@ -337,12 +389,39 @@ export default function RecipeDetailScreen() {
     if (!recipe) return null;
     if (sharedBy && !isOwner && isPrivate) return 'shared';
     if (!isOwner) return null;
-    return getRecipeStatus({
+    const status = getRecipeStatus({
       ...recipe,
       submissionStatus: submission?.status,
       ownView: true,
     });
+    // Hide redundant "published" status on Recipe Detail eyebrow
+    if (status === RECIPE_STATUS.PUBLISHED) return null;
+    return status;
   }, [recipe, sharedBy, isOwner, isPrivate, submission?.status]);
+
+  const headerStatusMeta = useMemo(() => {
+    if (!headerStatus) return null;
+    if (headerStatus === 'shared') {
+      const firstName = getSharedFirstName(sharedBy?.authorName);
+      return {
+        label: firstName ? `מ־${firstName}` : 'שותף איתך',
+        dotColor: colors.primary,
+        textColor: colors.primaryDark,
+      };
+    }
+    const label = RECIPE_STATUS_LABELS[headerStatus] || headerStatus;
+    switch (headerStatus) {
+      case RECIPE_STATUS.PENDING:
+        return { label, dotColor: colors.caution, textColor: statusColors.pendingText };
+      case RECIPE_STATUS.REJECTED:
+        return { label, dotColor: colors.secondary, textColor: colors.secondary };
+      case RECIPE_STATUS.TO_TRY:
+        return { label, dotColor: colors.caution, textColor: colors.ink2 };
+      case RECIPE_STATUS.PRIVATE:
+      default:
+        return { label, dotColor: colors.ink3, textColor: colors.ink3 };
+    }
+  }, [headerStatus, sharedBy?.authorName]);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -585,6 +664,35 @@ export default function RecipeDetailScreen() {
   }, [suggestEditRenderer, showToast]);
 
   const isFavorite = Boolean(recipe?.id && favoriteSet.has(recipe.id));
+  const isInMeal = Boolean(recipe?.id && activeMealRecipeIds.includes(recipe.id));
+
+  const handleToggleMeal = useCallback(async () => {
+    if (!isAuthenticated || !uid) {
+      setGuestPromptReason('meal');
+      return;
+    }
+    if (!recipe?.id) return;
+    setBusyAction('meal');
+    try {
+      if (isInMeal) {
+        await ActiveMealService.removeFromMeal(uid, recipe.id);
+        showToast('המתכון הוסר מהארוחה שלך', 'info');
+      } else {
+        const res = await ActiveMealService.addToMeal(uid, recipe.id, servings);
+        if (res.success) {
+          showToast('המתכון נוסף לארוחה שלך בהצלחה', 'success');
+        } else if (res.reason === 'duplicate') {
+          showToast('המתכון כבר נמצא בארוחה שלך', 'info');
+        } else {
+          showToast('שגיאה בהוספת המתכון לארוחה', 'error');
+        }
+      }
+    } catch {
+      showToast(isInMeal ? 'שגיאה בהסרת המתכון מהארוחה' : 'שגיאה בהוספת המתכון לארוחה', 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  }, [isAuthenticated, uid, recipe?.id, isInMeal, servings, showToast]);
   const showActionsMenuBtn = Boolean(
     recipe && !notFound && isAuthenticated && (isOwner || isPublished),
   );
@@ -616,6 +724,25 @@ export default function RecipeDetailScreen() {
           <Ionicons name="chevron-forward" size={22} color={colors.ink} />
         </PressableScale>
 
+        {/* Smoothly Fading Recipe Title on Scroll */}
+        <View style={styles.topBarTitleWrap} pointerEvents="none">
+          {recipe && !notFound ? (
+            <Animated.Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={[
+                styles.topBarTitle,
+                {
+                  opacity: topBarTitleOpacity,
+                  transform: [{ translateY: topBarTitleTranslateY }],
+                },
+              ]}
+            >
+              {recipe.name}
+            </Animated.Text>
+          ) : null}
+        </View>
+
         <View style={styles.headerActionsGroup}>
           {recipe && !notFound ? (
             <>
@@ -636,21 +763,6 @@ export default function RecipeDetailScreen() {
                   size={20}
                   color={isFavorite ? colors.secondary : colors.ink2}
                 />
-              </PressableScale>
-
-              <PressableScale
-                variant="icon"
-                testID="recipe-add-to-meal-btn"
-                accessibilityRole="button"
-                accessibilityLabel="הוסף לארוחה שלי"
-                hitSlop={4}
-                disabled={busyAction === 'meal'}
-                onPress={() => {
-                  void handleAddToMeal();
-                }}
-                style={styles.headerIconBtn}
-              >
-                <Ionicons name="restaurant-outline" size={19} color={colors.primaryDark} />
               </PressableScale>
 
               <PressableScale
@@ -760,14 +872,17 @@ export default function RecipeDetailScreen() {
             </Card>
           </ScrollView>
         ) : (
-          <ScrollView
+          <Animated.ScrollView
             style={styles.scroll}
             contentContainerStyle={[
               styles.content,
               { paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.xl },
             ]}
             showsVerticalScrollIndicator={false}
+            keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            onScroll={handleScroll}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -796,7 +911,7 @@ export default function RecipeDetailScreen() {
               />
             ) : null}
 
-            {/* Shared Editorial Recipe Header, Photos, Cook Mode, Ingredients, Instructions, Media & Notes */}
+            {/* Shared Editorial Recipe Header, Photos, Action Bar, Cook Mode, Ingredients, Instructions, Media & Notes */}
             <RecipeContent
               recipe={recipe}
               role={role}
@@ -809,14 +924,58 @@ export default function RecipeDetailScreen() {
               cookMode={cookMode}
               onToggleCookMode={handleToggleCookMode}
               onOpenFullscreen={handleOpenFullscreen}
+              onTitleLayout={handleTitleLayout}
+              mealAction={
+                <PressableScale
+                  variant="button"
+                  testID="recipe-add-to-meal-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel={isInMeal ? 'הסר מהארוחה שלי' : 'הוסף לארוחה שלי'}
+                  accessibilityState={{ selected: isInMeal }}
+                  disabled={busyAction === 'meal'}
+                  onPress={() => {
+                    void handleToggleMeal();
+                  }}
+                  style={[styles.mealActionPill, isInMeal && styles.mealActionPillActive]}
+                >
+                  {busyAction === 'meal' ? (
+                    <ActivityIndicator size="small" color={colors.primaryDark} />
+                  ) : (
+                    <Ionicons
+                      name={isInMeal ? 'checkmark-circle' : 'restaurant-outline'}
+                      size={17}
+                      color={isInMeal ? colors.primaryDark : colors.ink2}
+                    />
+                  )}
+                  <Text
+                    style={[styles.mealActionLabel, isInMeal && styles.mealActionLabelActive]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    {isInMeal ? 'בארוחה שלי' : 'הוסף לארוחה'}
+                  </Text>
+                </PressableScale>
+              }
               headerStatusBadge={
-                headerStatus ? (
-                  <StatusBadge
-                    status={headerStatus}
-                    sharedByName={sharedBy?.authorName}
-                    recipeId={recipe.id}
+                headerStatusMeta ? (
+                  <View
                     testID="recipe-header-status-badge"
-                  />
+                    collapsable={false}
+                    style={styles.inlineStatusWrap}
+                  >
+                    <View
+                      style={[
+                        styles.inlineStatusDot,
+                        { backgroundColor: headerStatusMeta.dotColor },
+                      ]}
+                    />
+                    <Text
+                      style={[styles.inlineStatusText, { color: headerStatusMeta.textColor }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      {headerStatusMeta.label}
+                    </Text>
+                  </View>
                 ) : null
               }
             />
@@ -843,7 +1002,7 @@ export default function RecipeDetailScreen() {
                 </View>
               </View>
             ) : null}
-          </ScrollView>
+          </Animated.ScrollView>
         )}
       </View>
 
@@ -1052,16 +1211,71 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingBottom: 6,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
     backgroundColor: colors.surface0,
   },
+  topBarTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+  },
+  topBarTitle: {
+    fontSize: 25,
+    lineHeight: 30,
+    ...fontStyles.display,
+    color: colors.ink,
+    textAlign: 'left',
+  },
+  inlineStatusWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  inlineStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radii.pill,
+  },
+  inlineStatusText: {
+    fontSize: 13,
+    ...fontStyles.bodyMedium,
+    includeFontPadding: false,
+  },
   headerActionsGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    flexShrink: 0,
+  },
+  mealActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+  },
+  mealActionPillActive: {
+    backgroundColor: statusColors.approvedBg,
+    borderColor: colors.primary,
+  },
+  mealActionLabel: {
+    fontSize: 13.5,
+    ...fontStyles.bodyBold,
+    color: colors.ink,
+    includeFontPadding: false,
+  },
+  mealActionLabelActive: {
+    color: colors.primaryDark,
   },
   headerIconBtn: {
     width: 40,

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { I18nManager, View, StyleSheet } from 'react-native';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -48,6 +49,11 @@ if (!I18nManager.isRTL) {
 initTelemetry();
 
 export default function RootLayout() {
+  // Load bundled editorial display font non-blockingly (48KB local TTF, ~20ms, zero splash gate)
+  useFonts({
+    Karantina_700Bold: require('../assets/fonts/Karantina-Bold.ttf'),
+  });
+
   useEffect(() => {
     I18nManager.allowRTL(true);
     I18nManager.forceRTL(true);
