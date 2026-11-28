@@ -112,6 +112,10 @@ export function FilterSheet({
   }, [visible, currentFilters, isAuthenticated, recipes, favoriteIds]);
 
   const availableOptions = useMemo(() => {
+    // Skip expensive Hebrew localeCompare facet extraction while the sheet is closed
+    if (!visible) {
+      return { mainIngredients: [] as CountedOption[], tags: [] as CountedOption[] };
+    }
     const extracted = FilterUtils.extractFilterOptions(recipes) as {
       mainIngredients?: string[];
       tags?: string[];
@@ -153,7 +157,7 @@ export function FilterSheet({
       .sort(sortByPopularityThenHe);
 
     return { mainIngredients, tags };
-  }, [recipes]);
+  }, [visible, recipes]);
 
   // Debounced live match count using `@cookbook/core/filter-utils` FilterUtils.applyFilters
   useEffect(() => {

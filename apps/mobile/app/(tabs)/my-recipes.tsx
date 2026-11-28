@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -150,6 +150,8 @@ interface LibraryRecipeCardCellProps {
   onMarkTested: (recipeId: string) => void;
 }
 
+const keyExtractor = (item: LibraryRecipe) => item.id;
+
 const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
   item,
   isFavorite,
@@ -161,6 +163,38 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
   onAddToMeal,
   onMarkTested,
 }: LibraryRecipeCardCellProps) {
+  const statusBadge = useMemo(() => <StatusBadge recipe={item} recipeId={item.id} />, [item]);
+
+  const footerSlot = useMemo(
+    () =>
+      canMarkTested ? (
+        <PressableScale
+          testID={`card-mark-tested-${item.id}`}
+          disabled={isMarkingTested}
+          hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onMarkTested(item.id);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="סימון כנבדק"
+          style={styles.markTestedBtn}
+        >
+          {isMarkingTested ? (
+            <ActivityIndicator size="small" color={colors.primaryDark} />
+          ) : (
+            <>
+              <Ionicons name="checkmark" size={15} color={colors.primaryDark} />
+              <Text maxFontSizeMultiplier={1.2} style={styles.markTestedText}>
+                סימון כנבדק
+              </Text>
+            </>
+          )}
+        </PressableScale>
+      ) : undefined,
+    [canMarkTested, isMarkingTested, item.id, onMarkTested],
+  );
+
   return (
     <View style={styles.gridCell}>
       <RecipeCard
@@ -169,37 +203,11 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
         showFavorite
         showAddToMeal
         addToMealBusy={isAddingMeal}
-        statusBadge={<StatusBadge recipe={item} recipeId={item.id} />}
+        statusBadge={statusBadge}
         onPress={onPress}
         onToggleFavorite={onToggleFavorite}
         onAddToMeal={onAddToMeal}
-        footerSlot={
-          canMarkTested ? (
-            <PressableScale
-              testID={`card-mark-tested-${item.id}`}
-              disabled={isMarkingTested}
-              hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-              onPress={(e) => {
-                e.stopPropagation?.();
-                onMarkTested(item.id);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="סימון כנבדק"
-              style={styles.markTestedBtn}
-            >
-              {isMarkingTested ? (
-                <ActivityIndicator size="small" color={colors.primaryDark} />
-              ) : (
-                <>
-                  <Ionicons name="checkmark" size={15} color={colors.primaryDark} />
-                  <Text maxFontSizeMultiplier={1.2} style={styles.markTestedText}>
-                    סימון כנבדק
-                  </Text>
-                </>
-              )}
-            </PressableScale>
-          ) : undefined
-        }
+        footerSlot={footerSlot}
         style={styles.cardFill}
       />
     </View>
@@ -215,9 +223,11 @@ export default function MyRecipesScreen() {
   const hasOwnRecipes = isApproved;
   const uid = user?.uid || '';
 
-  const [activeView, setActiveView] = useState<LibraryViewId>(() =>
-    hasOwnRecipes ? parseViewParam(params.view) : (LIBRARY_VIEW.SAVED as LibraryViewId),
-  );
+  const initialView = hasOwnRecipes
+    ? parseViewParam(params.view)
+    : (LIBRARY_VIEW.SAVED as LibraryViewId);
+  const [selectedTab, setSelectedTab] = useState<LibraryViewId>(initialView);
+  const [activeView, setActiveView] = useState<LibraryViewId>(initialView);
   const [selectedCategory, setSelectedCategory] = useState<string>(
     typeof params.category === 'string' && params.category ? params.category : 'all',
   );
@@ -264,11 +274,14 @@ export default function MyRecipesScreen() {
   // Keep view aligned with role and route params
   useEffect(() => {
     if (!hasOwnRecipes) {
+      setSelectedTab(LIBRARY_VIEW.SAVED as LibraryViewId);
       setActiveView(LIBRARY_VIEW.SAVED as LibraryViewId);
       return;
     }
     if (params.view) {
-      setActiveView(parseViewParam(params.view));
+      const next = parseViewParam(params.view);
+      setSelectedTab(next);
+      setActiveView(next);
     }
   }, [hasOwnRecipes, params.view]);
 
@@ -389,6 +402,9 @@ export default function MyRecipesScreen() {
     void loadLibrary({ silent: true });
   }, [loadLibrary]);
 
+  const effectiveTab: LibraryViewId = hasOwnRecipes
+    ? selectedTab
+    : (LIBRARY_VIEW.SAVED as LibraryViewId);
   const effectiveView: LibraryViewId = hasOwnRecipes
     ? activeView
     : (LIBRARY_VIEW.SAVED as LibraryViewId);
@@ -400,7 +416,7 @@ export default function MyRecipesScreen() {
     onScrollLayout: onScopeScrollLayout,
     onContentSizeChange: onScopeContentSizeChange,
     onItemLayout: onScopeTabLayout,
-  } = useHorizontalAutoCenter(effectiveView, hasOwnRecipes);
+  } = useHorizontalAutoCenter(effectiveTab, hasOwnRecipes);
 
   const counts = useMemo(
     () => ({
@@ -451,9 +467,16 @@ export default function MyRecipesScreen() {
   const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
 
   const handleSelectView = useCallback((view: LibraryViewId) => {
-    setActiveView(view);
-    setSelectedCategory('all');
-    setFilters({ ...EMPTY_FILTERS, tags: [] });
+    // Flip active underline tab immediately on frame 0, then reconcile the FlatList
+    // grid inside startTransition so rapid tab taps never feel sluggish.
+    setSelectedTab(view);
+    startTransition(() => {
+      setActiveView(view);
+      setSelectedCategory((prev) => (prev === 'all' ? prev : 'all'));
+      setFilters((prev) =>
+        countActiveFilters(prev) === 0 ? prev : { ...EMPTY_FILTERS, tags: [] },
+      );
+    });
   }, []);
 
   const handleMarkTested = useCallback(
@@ -605,12 +628,12 @@ export default function MyRecipesScreen() {
               if (
                 viewId === LIBRARY_VIEW.SHARED &&
                 counts.shared === 0 &&
-                effectiveView !== LIBRARY_VIEW.SHARED
+                effectiveTab !== LIBRARY_VIEW.SHARED
               ) {
                 return null;
               }
               const cfg = VIEW_CONFIGS[viewId];
-              const selected = effectiveView === viewId;
+              const selected = effectiveTab === viewId;
               const count = counts[viewId];
               return (
                 <View key={viewId} onLayout={(e) => onScopeTabLayout(viewId, e)}>
@@ -705,7 +728,7 @@ export default function MyRecipesScreen() {
       {/* Virtualized Recipe Grid */}
       <FlatList
         data={initialLoading ? [] : filteredRecipes}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         numColumns={2}
         renderItem={renderRecipeCard}
         ListEmptyComponent={emptyComponent}
@@ -714,6 +737,11 @@ export default function MyRecipesScreen() {
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        updateCellsBatchingPeriod={30}
+        removeClippedSubviews
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

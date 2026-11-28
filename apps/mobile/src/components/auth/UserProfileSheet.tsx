@@ -84,6 +84,7 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
   const providers = user?.providerIds || [];
   const hasPasswordProvider = providers.includes('password');
   const hasGoogleProvider = providers.includes('google.com');
+  const isGoogleOnlyAccount = hasGoogleProvider && !hasPasswordProvider;
 
   const displayName = profile?.fullName || user?.displayName || 'משתמש';
   const email = user?.email || profile?.email || '';
@@ -377,8 +378,14 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
                 label={hasGoogleProvider ? 'ניתוק של חשבון Google' : 'חיבור של חשבון Google'}
                 onPress={handleToggleGoogle}
                 loading={securityLoading}
+                disabled={isGoogleOnlyAccount}
                 testID="profile-google-link-btn"
               />
+              {isGoogleOnlyAccount ? (
+                <Text style={styles.mutedNote}>
+                  זהו אמצעי ההתחברות היחיד שלך — לא ניתן לנתק את חשבון Google ללא סיסמה.
+                </Text>
+              ) : null}
             </Card>
 
             <Card style={[styles.sectionCard, styles.dangerCard]}>

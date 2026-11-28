@@ -49,9 +49,9 @@ export interface ModalSheetProps {
 }
 
 const GRABBER_OPTIONS = {
-  width: 40,
+  width: 38,
   height: 4,
-  topMargin: 10,
+  topMargin: 8,
   color: colors.hairlineStrong,
   adaptive: false,
 } as const;
@@ -69,7 +69,7 @@ export function ModalSheet({
   subtitle,
   header,
   footer,
-  headerTone = 'default',
+  headerTone: _headerTone = 'default',
   footerTone = 'default',
   closeTestID,
   onClose,
@@ -175,11 +175,7 @@ export function ModalSheet({
       return (
         <View
           onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
-          style={[
-            styles.headerOuter,
-            headerTone === 'surface2' && styles.headerOuterSurface2,
-            styles.headerBordered,
-          ]}
+          style={[styles.headerOuter, styles.headerBordered]}
         >
           {header}
         </View>
@@ -193,16 +189,18 @@ export function ModalSheet({
     return (
       <View
         onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
-        style={[
-          styles.headerOuter,
-          headerTone === 'surface2' && styles.headerOuterSurface2,
-          styles.headerBordered,
-        ]}
+        style={[styles.headerOuter, styles.headerBordered]}
       >
         <View style={styles.header}>
           <View style={styles.titleBlock}>
-            <Text style={styles.title}>{title}</Text>
-            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+            <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.25}>
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text style={styles.subtitle} numberOfLines={2} maxFontSizeMultiplier={1.2}>
+                {subtitle}
+              </Text>
+            ) : null}
           </View>
           <PressableScale
             variant="icon"
@@ -210,14 +208,15 @@ export function ModalSheet({
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel="סגור"
-            style={[styles.closeBtn, headerTone === 'surface2' && styles.closeBtnPill]}
+            hitSlop={4}
+            style={styles.closeBtnPill}
           >
-            <Ionicons name="close" size={headerTone === 'surface2' ? 20 : 22} color={colors.ink2} />
+            <Ionicons name="close" size={18} color={colors.ink2} />
           </PressableScale>
         </View>
       </View>
     );
-  }, [header, title, subtitle, headerTone, closeTestID, onClose]);
+  }, [header, title, subtitle, closeTestID, onClose]);
 
   const footerElement = useMemo(() => {
     if (!footer) return undefined;
@@ -299,11 +298,8 @@ export function ModalSheet({
 
 const styles = StyleSheet.create({
   headerOuter: {
-    backgroundColor: colors.surface0,
+    backgroundColor: colors.surface1,
     paddingTop: 22,
-  },
-  headerOuterSurface2: {
-    backgroundColor: colors.surface2,
   },
   headerBordered: {
     borderBottomWidth: 1,
@@ -311,42 +307,44 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xs,
-    paddingBottom: spacing.md,
-    gap: spacing.sm,
+    paddingBottom: 14,
+    gap: spacing.md,
   },
   titleBlock: {
     flex: 1,
-    gap: 2,
+    minWidth: 0,
+    gap: 3,
+    paddingTop: 2,
   },
   title: {
-    fontSize: typeScale.step2,
-    ...fontStyles.heading,
+    fontSize: 28,
+    lineHeight: 32,
+    ...fontStyles.display,
     color: colors.ink,
     textAlign: 'left',
+    includeFontPadding: false,
   },
   subtitle: {
     fontSize: typeScale.stepMinus1,
+    lineHeight: 18,
     ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
-  closeBtn: {
-    padding: 6,
-  },
   closeBtnPill: {
     width: 36,
     height: 36,
-    padding: 0,
     borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
+    backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   topGrabberClearance: {
     paddingTop: 22,
