@@ -66,4 +66,15 @@ export const statusColors = {
   whiteAlpha85: 'rgba(255, 255, 255, 0.85)',
 } as const;
 
+/** Official Google Identity Services Light-theme Sign-In button brand tokens. */
+export const googleBrandColors = {
+  surface: '#FFFFFF',
+  border: '#747775',
+  label: '#1F1F1F',
+  blue: '#4285F4',
+  green: '#34A853',
+  yellow: '#FBBC05',
+  red: '#EA4335',
+} as const;
+
 export default mobileTheme;

@@ -5,26 +5,25 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing } from '@/theme';
-import { Button, Chip, ScreenHeader } from '@/components/ui';
+import { colors, fontStyles, spacing, typeScale } from '@/theme';
+import { StackHeader } from '@/components/ui';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useSession } from '@/context/SessionContext';
-import { LoginForm } from '@/components/auth/LoginForm';
-import { SignupForm } from '@/components/auth/SignupForm';
-import { ForgotPasswordForm } from '@/components/auth/ForgotPasswordForm';
+import { AuthFormCard, type AuthViewMode } from '@/components/auth/AuthFormCard';
 import { UserProfileSheet } from '@/components/auth/UserProfileSheet';
 import { AvatarUnsavedDialog } from '@/components/auth/avatar-builder/AvatarUnsavedDialog';
 
-export default function AuthModalScreen() {
+export default function AuthScreen() {
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
   const navigation = useNavigation();
   const { isAuthenticated } = useSession();
-  const [authView, setAuthView] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [authView, setAuthView] = useState<AuthViewMode>('login');
   const [avatarDirty, setAvatarDirty] = useState(false);
   const avatarDirtyRef = useRef(false);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
@@ -35,7 +34,7 @@ export default function AuthModalScreen() {
     setAvatarDirty(dirty);
   }, []);
 
-  const closeModalImmediately = useCallback(() => {
+  const closeImmediately = useCallback(() => {
     avatarDirtyRef.current = false;
     setAvatarDirty(false);
     setConfirmCloseOpen(false);
@@ -47,13 +46,13 @@ export default function AuthModalScreen() {
     }
   }, []);
 
-  const handleClose = useCallback(() => {
+  const handleBack = useCallback(() => {
     if (isAuthenticated && (avatarDirty || avatarDirtyRef.current)) {
       setConfirmCloseOpen(true);
       return;
     }
-    closeModalImmediately();
-  }, [isAuthenticated, avatarDirty, closeModalImmediately]);
+    closeImmediately();
+  }, [isAuthenticated, avatarDirty, closeImmediately]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -79,83 +78,56 @@ export default function AuthModalScreen() {
     return null;
   }
 
-  return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      enabled={Platform.OS === 'ios' || keyboardVisible}
-      testID="auth-modal"
-      style={[styles.screen, { paddingTop: insets.top }]}
-    >
-      <ScreenHeader
-        title={
-          isAuthenticated
-            ? 'הפרופיל שלי'
-            : authView === 'forgot'
-              ? 'איפוס סיסמה'
-              : authView === 'signup'
-                ? 'הרשמה'
-                : 'התחברות'
-        }
-        rightAction={
-          <Button
-            label="סגור"
-            variant="ghost"
-            size="sm"
-            onPress={handleClose}
-            testID="auth-close-btn"
-          />
-        }
-      />
+  const headerTitle = isAuthenticated ? 'הפרופיל שלי' : authView === 'forgot' ? 'איפוס סיסמה' : '';
 
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) }]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
+  return (
+    <View testID="auth-modal" style={styles.screen}>
+      <StackHeader title={headerTitle} backTestID="auth-close-btn" onBack={handleBack} />
+
+      <KeyboardAvoidingView
+        behavior="padding"
+        enabled={Platform.OS === 'ios' || keyboardVisible}
+        style={styles.body}
       >
         {isAuthenticated ? (
           <UserProfileSheet
-            onRequestClose={closeModalImmediately}
+            onRequestClose={closeImmediately}
             onAvatarDirtyChange={handleAvatarDirtyChange}
           />
         ) : (
-          <View style={styles.authCard}>
+          <ScrollView
+            contentContainerStyle={[
+              styles.guestContent,
+              { paddingBottom: Math.max(insets.bottom, spacing.xl) },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          >
             {authView !== 'forgot' ? (
-              <View style={styles.tabsRow}>
-                <Chip
-                  testID="auth-tab-login"
-                  label="התחברות"
-                  selected={authView === 'login'}
-                  onPress={() => setAuthView('login')}
-                />
-                <Chip
-                  testID="auth-tab-signup"
-                  label="הרשמה"
-                  selected={authView === 'signup'}
-                  onPress={() => setAuthView('signup')}
-                />
+              <View style={styles.guestIntro}>
+                <Text style={styles.guestHeading}>ברוכים הבאים לספר המשפחתי</Text>
+                <Text style={styles.guestSubtitle}>
+                  שמרו מתכונים מועדפים, תכננו את הארוחה שלכם והציעו מתכונים חדשים למשפחה.
+                </Text>
               </View>
             ) : null}
 
-            {authView === 'login' ? (
-              <LoginForm onSuccess={handleClose} onForgotPress={() => setAuthView('forgot')} />
-            ) : null}
-
-            {authView === 'signup' ? <SignupForm onSuccess={handleClose} /> : null}
-
-            {authView === 'forgot' ? (
-              <ForgotPasswordForm onBack={() => setAuthView('login')} />
-            ) : null}
-          </View>
+            <AuthFormCard
+              authView={authView}
+              onChangeAuthView={setAuthView}
+              onSuccess={handleBack}
+            />
+          </ScrollView>
         )}
-      </ScrollView>
+      </KeyboardAvoidingView>
 
       <AvatarUnsavedDialog
         visible={confirmCloseOpen}
         onKeepEditing={() => setConfirmCloseOpen(false)}
-        onDiscard={closeModalImmediately}
+        onDiscard={closeImmediately}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -164,15 +136,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface0,
   },
-  content: {
+  body: {
+    flex: 1,
+  },
+  guestContent: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
+    gap: spacing.md,
   },
-  authCard: {
-    gap: spacing.lg,
+  guestIntro: {
+    gap: spacing.xs,
+    paddingHorizontal: spacing.xs,
   },
-  tabsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+  guestHeading: {
+    fontSize: typeScale.step2,
+    ...fontStyles.heading,
+    color: colors.ink,
+    textAlign: 'left',
+  },
+  guestSubtitle: {
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.body,
+    color: colors.ink2,
+    lineHeight: 20,
+    textAlign: 'left',
   },
 });

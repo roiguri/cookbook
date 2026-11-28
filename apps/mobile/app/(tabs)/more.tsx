@@ -14,11 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
-import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
-import { Badge, Card, Chip, ConfirmDialog, useToast, type BadgeTone } from '@/components/ui';
-import { ForgotPasswordForm } from '@/components/auth/ForgotPasswordForm';
-import { LoginForm } from '@/components/auth/LoginForm';
-import { SignupForm } from '@/components/auth/SignupForm';
+import { colors, fontStyles, spacing, statusColors, typeScale } from '@/theme';
+import { Badge, Card, ConfirmDialog, useToast, type BadgeTone } from '@/components/ui';
+import { AuthFormCard, type AuthViewMode } from '@/components/auth/AuthFormCard';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
@@ -109,7 +107,7 @@ export default function MoreScreen() {
   const insets = useSafeAreaInsets();
 
   const [refreshing, setRefreshing] = useState(false);
-  const [authView, setAuthView] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [authView, setAuthView] = useState<AuthViewMode>('login');
   const [signOutDialogVisible, setSignOutDialogVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -152,12 +150,7 @@ export default function MoreScreen() {
 
   // Signed-out Guest View: inline Login / Signup / Forgot Password
   if (!isAuthenticated || !user) {
-    const guestHeading =
-      authView === 'forgot'
-        ? 'איפוס סיסמה'
-        : authView === 'signup'
-          ? 'הרשמה לספר המשפחתי'
-          : 'התחברות לספר המשפחתי';
+    const guestHeading = authView === 'forgot' ? 'איפוס סיסמה' : 'ברוכים הבאים לספר המשפחתי';
 
     return (
       <KeyboardAvoidingView
@@ -182,37 +175,14 @@ export default function MoreScreen() {
             ) : null}
           </View>
 
-          <Card testID="more-guest-card" style={styles.guestAuthCard}>
-            {authView !== 'forgot' ? (
-              <View style={styles.authTabsRow}>
-                <Chip
-                  testID="more-auth-tab-login"
-                  label="התחברות"
-                  selected={authView === 'login'}
-                  onPress={() => setAuthView('login')}
-                />
-                <Chip
-                  testID="more-auth-tab-signup"
-                  label="הרשמה"
-                  selected={authView === 'signup'}
-                  onPress={() => setAuthView('signup')}
-                />
-              </View>
-            ) : null}
-
-            {authView === 'login' ? (
-              <LoginForm
-                onSuccess={() => setAuthView('login')}
-                onForgotPress={() => setAuthView('forgot')}
-              />
-            ) : null}
-
-            {authView === 'signup' ? <SignupForm onSuccess={() => setAuthView('login')} /> : null}
-
-            {authView === 'forgot' ? (
-              <ForgotPasswordForm onBack={() => setAuthView('login')} />
-            ) : null}
-          </Card>
+          <AuthFormCard
+            authView={authView}
+            onChangeAuthView={setAuthView}
+            onSuccess={() => setAuthView('login')}
+            cardTestID="more-guest-card"
+            loginTabTestID="more-auth-tab-login"
+            signupTabTestID="more-auth-tab-signup"
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     );
@@ -397,16 +367,6 @@ const styles = StyleSheet.create({
     color: colors.ink2,
     lineHeight: 20,
     textAlign: 'left',
-  },
-  guestAuthCard: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    backgroundColor: colors.surface1,
-  },
-  authTabsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginBottom: spacing.xs,
   },
   groupCard: {
     padding: 0,

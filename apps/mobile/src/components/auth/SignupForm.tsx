@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button } from '@/components/ui';
 import { AuthService } from '@/services/auth/auth-service';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface SignupFormProps {
   onSuccess: () => void;
@@ -215,14 +216,17 @@ export function SignupForm({ onSuccess }: SignupFormProps) {
         testID="auth-submit-btn"
       />
 
-      <Button
+      <View style={styles.dividerRow}>
+        <View style={styles.dividerLine} />
+        <Text style={styles.dividerText}>או</Text>
+        <View style={styles.dividerLine} />
+      </View>
+
+      <GoogleSignInButton
         label="הרשמה עם Google"
-        variant="secondary"
         onPress={handleGoogle}
         disabled={loading}
-        fullWidth
         testID="auth-google-btn"
-        icon={<Ionicons name="logo-google" size={18} color={colors.ink} />}
       />
     </View>
   );
@@ -320,6 +324,21 @@ const styles = StyleSheet.create({
   strengthLabel: {
     fontSize: 12,
     ...fontStyles.bodyMedium,
+    color: colors.ink3,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.hairline,
+  },
+  dividerText: {
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.body,
     color: colors.ink3,
   },
 });

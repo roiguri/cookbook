@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { PressableScale, Skeleton, useToast } from '@/components/ui';
+import { HorizontalFadeScroll, PressableScale, Skeleton, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { AuthService } from '@/services/auth/auth-service';
 import { AvatarUploadService, MAX_AVATAR_PNG_BYTES } from '@/services/users/avatar-upload-service';
@@ -144,8 +144,47 @@ function serializeAvatarConfig(cfg: AvatarConfig | null): string {
   return `${cfg.v}|${parts}|${cols}`;
 }
 
-function stripSvgMetadata(svg: string): string {
-  return svg.replace(/<metadata[\s\S]*?<\/metadata>/, '');
+/**
+ * Expand a non-square crop viewBox symmetrically around its center into a square.
+ * Workaround for react-native-svg Android `ViewBox.java`, which multiplies `minX`/`minY`
+ * by the un-unified `scaleX`/`scaleY` before clamping both to `min(scaleX, scaleY)` —
+ * shifting non-square, non-zero-origin viewBoxes off-center and cropping them.
+ */
+function squareViewBox(viewBox: string): string {
+  const parts = viewBox
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) {
+    return viewBox;
+  }
+  const [x, y, w, h] = parts;
+  if (w <= 0 || h <= 0 || Math.abs(w - h) < 0.01) {
+    return viewBox;
+  }
+  const side = Math.max(w, h);
+  const sqX = +(x - (side - w) / 2).toFixed(2);
+  const sqY = +(y - (side - h) / 2).toFixed(2);
+  return `${sqX} ${sqY} ${+side.toFixed(2)} ${+side.toFixed(2)}`;
+}
+
+/**
+ * Clean DiceBear SVG output for react-native-svg:
+ * 1. Drop `<metadata>` RDF block.
+ * 2. Strip DiceBear's no-op full-canvas white `<mask>` wrapper (only used when border radius > 0),
+ *    which otherwise triggers 3 offscreen `saveLayer` passes per tile and `objectBoundingBox`
+ *    clipping quirks on Android.
+ */
+function cleanAvatarSvg(svg: string): string {
+  let out = svg.replace(/<metadata[\s\S]*?<\/metadata>/, '');
+  const maskMatch = out.match(
+    /<mask id="([^"]+)"><rect width="280" height="280" rx="0" ry="0" x="0" y="0" fill="#fff"\s*\/><\/mask>/,
+  );
+  if (maskMatch) {
+    const maskId = maskMatch[1];
+    out = out.replace(maskMatch[0], '').replace(` mask="url(#${maskId})"`, '');
+  }
+  return out;
 }
 
 function decodeBase64ToUint8Array(input: string): Uint8Array {
@@ -378,7 +417,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
 
   const previewSvg = useMemo(() => {
     if (!avatarMod || !draftConfig) return '';
-    return stripSvgMetadata(
+    return cleanAvatarSvg(
       avatarMod.renderAvatarSvg(draftConfig, { title: 'תצוגה מקדימה של האווטאר' }),
     );
   }, [avatarMod, draftConfig]);
@@ -402,6 +441,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
   const thumbnailPairs = useMemo(() => {
     if (!avatarMod || !draftConfig || !activePartKey || !thumbContextKey) return [];
     const partSpec = avatarMod.AVATAR_PARTS[activePartKey];
+    const thumbViewBox = squareViewBox(partSpec.crop);
     const hatHidesHair = activePartKey === 'hair' && draftConfig.parts.hat !== 'none';
     const items = partSpec.options.map((opt) => {
       const parts = {
@@ -409,14 +449,14 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
         [activePartKey]: opt.id,
         ...(hatHidesHair ? { hat: 'none' } : {}),
       };
-      const thumbSvg = stripSvgMetadata(
+      const thumbSvg = cleanAvatarSvg(
         avatarMod.renderAvatarSvg(
           {
             ...draftConfig,
             parts,
             colors: { ...draftConfig.colors, background: 'none' },
           },
-          { viewBox: partSpec.crop },
+          { viewBox: thumbViewBox },
         ),
       );
       return { id: opt.id, label: opt.label, svg: thumbSvg };
@@ -706,11 +746,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
       {/* Active category panel: 2-row option tiles (for part tabs) + inline color swatches */}
       <View style={styles.panel}>
         {activePartKey ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.optionsScrollContent}
-          >
+          <HorizontalFadeScroll contentContainerStyle={styles.optionsScrollContent}>
             {thumbnailPairs.map((col) => (
               <View key={col.top.id} style={styles.optionColumn}>
                 <OptionTile
@@ -733,7 +769,7 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
                 )}
               </View>
             ))}
-          </ScrollView>
+          </HorizontalFadeScroll>
         ) : null}
 
         {activePalette && activePaletteKey ? (

@@ -80,13 +80,7 @@ export default function RootLayout() {
                     <Stack.Screen name="grandmas-cooking" />
                     <Stack.Screen name="dashboard" />
                     <Stack.Screen name="propose-recipe" />
-                    <Stack.Screen
-                      name="auth"
-                      options={{
-                        presentation: 'modal',
-                        animation: 'slide_from_bottom',
-                      }}
-                    />
+                    <Stack.Screen name="auth" />
                     <Stack.Screen name="recipe/[id]" />
                     <Stack.Screen
                       name="games"

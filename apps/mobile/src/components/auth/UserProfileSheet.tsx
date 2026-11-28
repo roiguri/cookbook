@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
+import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
 import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
-import { Badge, Button, Card, Chip, ConfirmDialog, useToast } from '@/components/ui';
+import { Button, Card, ConfirmDialog, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { AuthService } from '@/services/auth/auth-service';
 import { AvatarBuilder, AvatarUnsavedDialog } from './avatar-builder';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 export type AvatarTabRenderer = (props: {
   onDirtyChange: (dirty: boolean) => void;
@@ -18,12 +23,13 @@ export function registerAvatarTabRenderer(renderer: AvatarTabRenderer) {
   registeredAvatarTabRenderer = renderer;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  manager: 'מנהל',
-  approved: 'מאושר',
-  user: 'משתמש',
-  guest: 'אורח',
-};
+type ProfileTabKey = 'info' | 'avatar' | 'security';
+
+const PROFILE_TABS: Array<{ key: ProfileTabKey; label: string; testID: string }> = [
+  { key: 'info', label: 'פרטים', testID: 'profile-tab-info' },
+  { key: 'avatar', label: 'אווטאר', testID: 'profile-tab-avatar' },
+  { key: 'security', label: 'אבטחה', testID: 'profile-tab-security' },
+];
 
 interface UserProfileSheetProps {
   onRequestClose: () => void;
@@ -31,13 +37,13 @@ interface UserProfileSheetProps {
 }
 
 export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserProfileSheetProps) {
-  const { user, profile, role, refreshProfile } = useSession();
+  const insets = useSafeAreaInsets();
+  const { user, profile, refreshProfile } = useSession();
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<'info' | 'avatar' | 'security'>('info');
+  const [activeTab, setActiveTab] = useState<ProfileTabKey>('info');
   const [fullName, setFullName] = useState(profile?.fullName || user?.displayName || '');
   const [bio, setBio] = useState(profile?.bio || '');
   const [saving, setSaving] = useState(false);
-  const [savedTag, setSavedTag] = useState(false);
 
   // Security tab state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -79,14 +85,18 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
   const hasPasswordProvider = providers.includes('password');
   const hasGoogleProvider = providers.includes('google.com');
 
+  const displayName = profile?.fullName || user?.displayName || 'משתמש';
+  const email = user?.email || profile?.email || '';
+  const initial = displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : 'ש';
+  const avatarUrl = profile?.avatarUrl || null;
+  const builtAvatar = isBuiltAvatarUrl(avatarUrl);
+
   const handleSaveProfile = async () => {
     setSaving(true);
-    setSavedTag(false);
     try {
       await AuthService.updateProfile({ fullName, bio });
       await refreshProfile();
-      setSavedTag(true);
-      showToast('✓ נשמר', 'success');
+      showToast('הפרופיל נשמר', 'success');
     } catch (err: any) {
       showToast(err?.message || 'שמירת הפרופיל נכשלה', 'error');
     } finally {
@@ -143,13 +153,6 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
     }
   };
 
-  const handleSignOut = async () => {
-    await AuthService.signOut();
-    showToast('התנתקת בהצלחה', 'info');
-    onRequestClose();
-    router.replace('/(tabs)/home');
-  };
-
   const handleConfirmDeleteAccount = async () => {
     setDeleting(true);
     setSecurityErr('');
@@ -168,199 +171,232 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
   };
 
   return (
-    <View style={styles.wrap}>
-      {/* Profile header summary */}
-      <View style={styles.summaryRow}>
-        <View style={styles.summaryText}>
-          <Text style={styles.name}>{profile?.fullName || user?.displayName || 'משתמש'}</Text>
-          <Text style={styles.email}>{user?.email || profile?.email || ''}</Text>
-        </View>
-        <Badge
-          testID="profile-role-badge"
-          label={ROLE_LABELS[role] || 'משתמש'}
-          tone={role === 'manager' ? 'primary' : role === 'approved' ? 'success' : 'neutral'}
-        />
-      </View>
-
-      {/* 3-Tab Profile Switcher (פרטים | אווטאר | אבטחה) */}
-      <View style={styles.tabsRow}>
-        <Chip
-          testID="profile-tab-info"
-          label="פרטים"
-          selected={activeTab === 'info'}
-          onPress={() => guardAvatarDirty(() => setActiveTab('info'))}
-        />
-        <Chip
-          testID="profile-tab-avatar"
-          label="אווטאר"
-          selected={activeTab === 'avatar'}
-          onPress={() => setActiveTab('avatar')}
-        />
-        <Chip
-          testID="profile-tab-security"
-          label="אבטחה"
-          selected={activeTab === 'security'}
-          onPress={() => guardAvatarDirty(() => setActiveTab('security'))}
-        />
-      </View>
-
-      {activeTab === 'info' ? (
-        <View style={styles.tabBody}>
-          <View style={styles.field}>
-            <Text style={styles.label}>שם תצוגה</Text>
-            <TextInput
-              testID="profile-fullname-input"
-              value={fullName}
-              onChangeText={setFullName}
-              placeholder="שם מלא"
-              placeholderTextColor={colors.ink4}
-              style={styles.input}
-            />
-          </View>
-
-          <View style={styles.field}>
-            <View style={styles.labelRow}>
-              <Text style={styles.label}>קצת עליי</Text>
-              <Text style={styles.counter}>{bio.length}/160</Text>
-            </View>
-            <TextInput
-              testID="profile-bio-input"
-              value={bio}
-              onChangeText={(t) => setBio(t.slice(0, 160))}
-              maxLength={160}
-              multiline
-              numberOfLines={3}
-              placeholder="ספר בקצרה על הבישול שלך..."
-              placeholderTextColor={colors.ink4}
-              style={[styles.input, styles.bioInput]}
-            />
-          </View>
-
-          {savedTag ? <Text style={styles.savedLabel}>✓ נשמר</Text> : null}
-
-          <Button
-            label="שמור שינויים"
-            onPress={handleSaveProfile}
-            loading={saving}
-            fullWidth
-            testID="profile-save-btn"
-          />
-
-          <Button
-            label="התנתק"
-            variant="secondary"
-            onPress={handleSignOut}
-            fullWidth
-            testID="profile-signout-btn"
-          />
-        </View>
-      ) : null}
-
-      {activeTab === 'avatar' ? (
-        <View style={styles.tabBody}>
-          {registeredAvatarTabRenderer ? (
-            registeredAvatarTabRenderer({
-              onDirtyChange: handleDirty,
-              onSaved: () => {
-                handleDirty(false);
-                void refreshProfile();
-              },
-            })
-          ) : (
-            <AvatarBuilder
-              onDirtyChange={handleDirty}
-              onSaved={() => {
-                handleDirty(false);
-                void refreshProfile();
+    <View style={styles.root}>
+      {/* Pinned Full-Width Underline Tabs (פרטים | אווטאר | אבטחה) */}
+      <View style={styles.tabsBar} accessibilityRole="tablist">
+        {PROFILE_TABS.map((tab) => {
+          const selected = activeTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              testID={tab.testID}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={() => {
+                if (tab.key === activeTab) return;
+                if (tab.key === 'avatar') {
+                  setActiveTab('avatar');
+                } else {
+                  guardAvatarDirty(() => setActiveTab(tab.key));
+                }
               }}
-            />
-          )}
-        </View>
-      ) : null}
-
-      {activeTab === 'security' ? (
-        <View style={styles.tabBody}>
-          {securityErr ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{securityErr}</Text>
-            </View>
-          ) : null}
-          {securityMsg ? (
-            <View style={styles.successBox}>
-              <Text style={styles.successText}>{securityMsg}</Text>
-            </View>
-          ) : null}
-
-          <Card style={styles.secCard} elevated={false}>
-            <Text style={styles.secHeading}>שינוי סיסמה</Text>
-            {hasPasswordProvider ? (
-              <View style={styles.secFields}>
-                <TextInput
-                  testID="profile-current-password-input"
-                  value={currentPassword}
-                  onChangeText={setCurrentPassword}
-                  secureTextEntry
-                  placeholder="סיסמה נוכחית"
-                  placeholderTextColor={colors.ink4}
-                  style={styles.input}
-                />
-                <TextInput
-                  testID="profile-new-password-input"
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  secureTextEntry
-                  placeholder="סיסמה חדשה"
-                  placeholderTextColor={colors.ink4}
-                  style={styles.input}
-                />
-                <TextInput
-                  testID="profile-confirm-new-password-input"
-                  value={confirmNewPassword}
-                  onChangeText={setConfirmNewPassword}
-                  secureTextEntry
-                  placeholder="אימות סיסמה חדשה"
-                  placeholderTextColor={colors.ink4}
-                  style={styles.input}
-                />
-                <Button
-                  label="עדכן סיסמה"
-                  onPress={handleChangePassword}
-                  loading={securityLoading}
-                  testID="profile-change-password-btn"
-                />
-              </View>
-            ) : (
-              <Text style={styles.mutedNote}>
-                החשבון שלך משתמש ב-Google Sign-In — אימות בסיסמה אינו מופעל.
+              style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
+            >
+              <Text
+                style={[styles.tabLabel, selected && styles.tabLabelActive]}
+                maxFontSizeMultiplier={1.2}
+              >
+                {tab.label}
               </Text>
+              {selected ? <View style={styles.tabIndicator} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, spacing.xl) },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        {activeTab === 'info' ? (
+          <Card style={styles.sectionCard}>
+            {/* Avatar Quick-Jump Row */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="עריכת אווטאר"
+              onPress={() => setActiveTab('avatar')}
+              style={({ pressed }) => [styles.avatarRow, pressed && styles.avatarRowPressed]}
+            >
+              <View style={[styles.avatarWrap, builtAvatar && styles.avatarBuiltRing]}>
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    style={styles.avatarImage}
+                    contentFit={builtAvatar ? 'contain' : 'cover'}
+                    cachePolicy="memory-disk"
+                  />
+                ) : (
+                  <Text style={styles.avatarInitial} allowFontScaling={false}>
+                    {initial}
+                  </Text>
+                )}
+              </View>
+              <View style={styles.avatarMeta}>
+                {email ? (
+                  <Text style={styles.emailText} numberOfLines={1}>
+                    {email}
+                  </Text>
+                ) : null}
+                <Text style={styles.avatarLinkText}>שינוי אווטאר</Text>
+              </View>
+              <Ionicons name="chevron-back" size={18} color={colors.ink3} />
+            </Pressable>
+
+            <View style={styles.cardDivider} />
+
+            <View style={styles.field}>
+              <Text style={styles.label}>שם תצוגה</Text>
+              <TextInput
+                testID="profile-fullname-input"
+                value={fullName}
+                onChangeText={setFullName}
+                placeholder="שם מלא"
+                placeholderTextColor={colors.ink4}
+                style={styles.input}
+              />
+            </View>
+
+            <View style={styles.field}>
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>קצת עליי</Text>
+                <Text style={styles.counter}>{bio.length}/160</Text>
+              </View>
+              <TextInput
+                testID="profile-bio-input"
+                value={bio}
+                onChangeText={(t) => setBio(t.slice(0, 160))}
+                maxLength={160}
+                multiline
+                numberOfLines={3}
+                placeholder="ספרו בקצרה על הבישול שלכם..."
+                placeholderTextColor={colors.ink4}
+                style={[styles.input, styles.bioInput]}
+              />
+            </View>
+
+            <Button
+              label="שמור שינויים"
+              onPress={handleSaveProfile}
+              loading={saving}
+              fullWidth
+              testID="profile-save-btn"
+            />
+          </Card>
+        ) : null}
+
+        {activeTab === 'avatar' ? (
+          <View style={styles.tabBody}>
+            {registeredAvatarTabRenderer ? (
+              registeredAvatarTabRenderer({
+                onDirtyChange: handleDirty,
+                onSaved: () => {
+                  handleDirty(false);
+                  void refreshProfile();
+                },
+              })
+            ) : (
+              <AvatarBuilder
+                onDirtyChange={handleDirty}
+                onSaved={() => {
+                  handleDirty(false);
+                  void refreshProfile();
+                }}
+              />
             )}
-          </Card>
+          </View>
+        ) : null}
 
-          <Card style={styles.secCard} elevated={false}>
-            <Text style={styles.secHeading}>חשבונות מחוברים</Text>
-            <Button
-              label={hasGoogleProvider ? 'נתק Google' : 'חבר Google'}
-              variant="secondary"
-              onPress={handleToggleGoogle}
-              loading={securityLoading}
-              testID="profile-google-link-btn"
-            />
-          </Card>
+        {activeTab === 'security' ? (
+          <View style={styles.tabBody}>
+            {securityErr ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{securityErr}</Text>
+              </View>
+            ) : null}
+            {securityMsg ? (
+              <View style={styles.successBox}>
+                <Text style={styles.successText}>{securityMsg}</Text>
+              </View>
+            ) : null}
 
-          <Card style={[styles.secCard, styles.dangerCard]} elevated={false}>
-            <Text style={styles.dangerHeading}>אזור מסוכן</Text>
-            <Text style={styles.mutedNote}>
-              מחיקת החשבון תסיר את הפרופיל, האווטאר, הארוחה הפעילה והתראות המכשיר לצמיתות.
-            </Text>
-            <Button
-              label="מחק חשבון"
-              variant="danger"
-              onPress={() => setDeleteDialogOpen(true)}
-              testID="profile-delete-btn"
-            />
-          </Card>
-        </View>
-      ) : null}
+            <Card style={styles.sectionCard}>
+              <Text style={styles.secHeading}>שינוי סיסמה</Text>
+              {hasPasswordProvider ? (
+                <View style={styles.secFields}>
+                  <TextInput
+                    testID="profile-current-password-input"
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    secureTextEntry
+                    placeholder="סיסמה נוכחית"
+                    placeholderTextColor={colors.ink4}
+                    style={styles.input}
+                  />
+                  <TextInput
+                    testID="profile-new-password-input"
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    secureTextEntry
+                    placeholder="סיסמה חדשה"
+                    placeholderTextColor={colors.ink4}
+                    style={styles.input}
+                  />
+                  <TextInput
+                    testID="profile-confirm-new-password-input"
+                    value={confirmNewPassword}
+                    onChangeText={setConfirmNewPassword}
+                    secureTextEntry
+                    placeholder="אימות סיסמה חדשה"
+                    placeholderTextColor={colors.ink4}
+                    style={styles.input}
+                  />
+                  <Button
+                    label="עדכן סיסמה"
+                    onPress={handleChangePassword}
+                    loading={securityLoading}
+                    fullWidth
+                    testID="profile-change-password-btn"
+                  />
+                </View>
+              ) : (
+                <Text style={styles.mutedNote}>
+                  החשבון שלך משתמש ב-Google Sign-In — אימות בסיסמה אינו מופעל.
+                </Text>
+              )}
+            </Card>
+
+            <Card style={styles.sectionCard}>
+              <Text style={styles.secHeading}>חשבונות מחוברים</Text>
+              <GoogleSignInButton
+                label={hasGoogleProvider ? 'ניתוק של חשבון Google' : 'חיבור של חשבון Google'}
+                onPress={handleToggleGoogle}
+                loading={securityLoading}
+                testID="profile-google-link-btn"
+              />
+            </Card>
+
+            <Card style={[styles.sectionCard, styles.dangerCard]}>
+              <Text style={styles.dangerHeading}>אזור מסוכן</Text>
+              <Text style={styles.mutedNote}>
+                מחיקת החשבון תסיר את הפרופיל, האווטאר, הארוחה הפעילה והתראות המכשיר לצמיתות.
+              </Text>
+              <Button
+                label="מחק חשבון"
+                variant="danger"
+                onPress={() => setDeleteDialogOpen(true)}
+                fullWidth
+                testID="profile-delete-btn"
+              />
+            </Card>
+          </View>
+        ) : null}
+      </ScrollView>
 
       <ConfirmDialog
         visible={deleteDialogOpen}
@@ -400,42 +436,117 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
 }
 
 const styles = StyleSheet.create({
-  wrap: {
+  root: {
+    flex: 1,
+  },
+  tabsBar: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.surface0,
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 46,
+    paddingVertical: 11,
+    position: 'relative',
+  },
+  tabPressed: {
+    opacity: 0.72,
+  },
+  tabLabel: {
+    fontSize: 14.5,
+    ...fontStyles.bodyMedium,
+    color: colors.ink3,
+    includeFontPadding: false,
+  },
+  tabLabelActive: {
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+  },
+  tabIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    left: spacing.md,
+    right: spacing.md,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: colors.primary,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
     gap: spacing.md,
   },
-  summaryRow: {
+  tabBody: {
+    gap: spacing.md,
+  },
+  sectionCard: {
+    gap: spacing.md,
+    padding: spacing.lg,
+    backgroundColor: colors.surface1,
+  },
+  avatarRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    backgroundColor: colors.surface1,
-    padding: spacing.md,
+    gap: spacing.md,
+    paddingVertical: 2,
     borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.hairline,
   },
-  summaryText: {
+  avatarRowPressed: {
+    opacity: 0.72,
+  },
+  avatarWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  avatarBuiltRing: {
+    borderWidth: 2,
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.surface1,
+  },
+  avatarImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  avatarInitial: {
+    color: colors.buttonColor,
+    fontSize: typeScale.step1,
+    ...fontStyles.bodyBold,
+    includeFontPadding: false,
+  },
+  avatarMeta: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
-  name: {
-    fontSize: typeScale.step1,
-    ...fontStyles.heading,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  email: {
+  emailText: {
     fontSize: typeScale.stepMinus1,
     ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'left',
   },
-  tabsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+  avatarLinkText: {
+    fontSize: 13,
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+    textAlign: 'left',
   },
-  tabBody: {
-    gap: spacing.md,
+  cardDivider: {
+    height: 1,
+    backgroundColor: colors.hairline,
   },
   field: {
     gap: 6,
@@ -457,7 +568,7 @@ const styles = StyleSheet.create({
     color: colors.ink3,
   },
   input: {
-    backgroundColor: colors.surface1,
+    backgroundColor: colors.surface0,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     borderRadius: radii.md,
@@ -469,21 +580,11 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   bioInput: {
-    minHeight: 80,
+    minHeight: 84,
     textAlignVertical: 'top',
   },
-  savedLabel: {
-    color: colors.primaryDark,
-    fontSize: typeScale.stepMinus1,
-    ...fontStyles.bodyBold,
-    textAlign: 'left',
-  },
-  secCard: {
-    gap: spacing.sm,
-    backgroundColor: colors.surface1,
-  },
   dangerCard: {
-    borderColor: colors.secondary,
+    borderColor: colors.secondaryLight,
   },
   secHeading: {
     fontSize: typeScale.step0,

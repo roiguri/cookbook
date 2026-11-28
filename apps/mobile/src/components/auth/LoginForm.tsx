@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button } from '@/components/ui';
 import { AuthService } from '@/services/auth/auth-service';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface LoginFormProps {
   onSuccess: () => void;
@@ -138,14 +139,11 @@ export function LoginForm({ onSuccess, onForgotPress }: LoginFormProps) {
         <View style={styles.dividerLine} />
       </View>
 
-      <Button
+      <GoogleSignInButton
         label="המשך עם Google"
-        variant="secondary"
         onPress={handleGoogle}
         disabled={loading}
-        fullWidth
         testID="auth-google-btn"
-        icon={<Ionicons name="logo-google" size={18} color={colors.ink} />}
       />
     </View>
   );
