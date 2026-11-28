@@ -7,7 +7,15 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -26,11 +34,7 @@ import {
   PHOTO_TYPES,
   RECIPE_NUMBER_LIMITS,
 } from '@cookbook/core/recipe-model';
-import {
-  calculateTotalTime,
-  formatCookingTime,
-  getLocalizedCategoryName,
-} from '@cookbook/core/recipe-utils/recipe-data-utils';
+import { getLocalizedCategoryName } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import {
   formatIngredientAmount,
   HEBREW_UNITS,
@@ -47,6 +51,7 @@ import {
   ModalSheet,
   PressableScale,
 } from '@/components/ui';
+import { RecipeContent, type RecipeContentRecipe } from '@/components/recipe-detail';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { MediaInstructionService } from '@/services/recipes/media-instruction-service';
 import { RecipeImageService } from '@/services/recipes/recipe-image-service';
@@ -531,6 +536,91 @@ function FormSectionHeader({
   );
 }
 
+type OptionalSectionKey = 'extra' | 'media' | 'comments' | 'attribution' | 'related';
+
+function computePopulatedOptionalSections(
+  s: FormStateSnapshot,
+): Record<OptionalSectionKey, boolean> {
+  return {
+    extra: Boolean(
+      s.mainIngredient.trim() || s.servingsUnit.trim() || s.description.trim() || s.tagsText.trim(),
+    ),
+    media: s.images.length > 0 || s.mediaItems.length > 0,
+    comments: s.comments.some((c) => c.text.trim().length > 0),
+    attribution: Boolean(s.attribution.trim()),
+    related: s.relatedRecipes.length > 0,
+  };
+}
+
+function CollapsibleOptionalCard({
+  sectionKey,
+  number,
+  title,
+  subtitle,
+  summaryLabel,
+  expanded,
+  onToggle,
+  children,
+}: {
+  sectionKey: OptionalSectionKey;
+  number: string;
+  title: string;
+  subtitle?: string;
+  summaryLabel?: string | null;
+  expanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card style={styles.sectionCard}>
+      <Pressable
+        testID={`section-toggle-${sectionKey}`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={onToggle}
+        style={({ pressed }) => [
+          styles.collapsibleHeaderBtn,
+          pressed && styles.collapsibleHeaderPressed,
+        ]}
+      >
+        <View style={styles.formSectionTopRow}>
+          <View style={styles.formSectionTitleGroup}>
+            <View style={styles.sectionNumPill}>
+              <Text style={styles.sectionNumPillText} allowFontScaling={false}>
+                {number}
+              </Text>
+            </View>
+            <Text style={styles.formSectionTitle}>{title}</Text>
+          </View>
+          <View style={styles.collapsibleEndCluster}>
+            {!expanded && summaryLabel ? (
+              <View style={styles.summaryPill}>
+                <Text style={styles.summaryPillText} maxFontSizeMultiplier={1.2}>
+                  {summaryLabel}
+                </Text>
+              </View>
+            ) : !expanded ? (
+              <View style={styles.optionalPill}>
+                <Text style={styles.optionalPillText} maxFontSizeMultiplier={1.2}>
+                  אופציונלי
+                </Text>
+              </View>
+            ) : null}
+            <Ionicons
+              name={expanded ? 'chevron-up' : 'chevron-down'}
+              size={18}
+              color={colors.ink3}
+            />
+          </View>
+        </View>
+        {expanded && subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
+      </Pressable>
+
+      {expanded ? children : null}
+    </Card>
+  );
+}
+
 /** Two-line ingredient editor shared between flat and sectioned ingredient lists. */
 function IngredientRowEditor({
   row,
@@ -672,6 +762,16 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
   const [blankWarningKeys, setBlankWarningKeys] = useState<Set<string>>(new Set());
   const [assetError, setAssetError] = useState<string | null>(null);
   const [isPreview, setIsPreview] = useState(false);
+  const [previewServings, setPreviewServings] = useState(1);
+  const [previewChecked, setPreviewChecked] = useState<Record<number, boolean>>({});
+  const [previewActiveStep, setPreviewActiveStep] = useState(-1);
+  const [openOptional, setOpenOptional] = useState<Record<OptionalSectionKey, boolean>>(() =>
+    computePopulatedOptionalSections(buildStateFromRecipe(initialRecipe)),
+  );
+
+  const toggleOptionalSection = useCallback((key: OptionalSectionKey) => {
+    setOpenOptional((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   // Modals / Pickers
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
@@ -755,6 +855,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     if (!initialRecipe) return;
     const seeded = buildStateFromRecipe(initialRecipe);
     setState(seeded);
+    setOpenOptional(computePopulatedOptionalSections(seeded));
     setFieldErrors({});
     setProblems([]);
     setBlankWarningKeys(new Set());
@@ -1217,6 +1318,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
   const doResetEmpty = useCallback(() => {
     const fresh = createEmptyState();
     setState(fresh);
+    setOpenOptional(computePopulatedOptionalSections(fresh));
     setFieldErrors({});
     setProblems([]);
     setBlankWarningKeys(new Set());
@@ -1233,6 +1335,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     if (initialRecipe) {
       const seeded = buildStateFromRecipe(initialRecipe);
       setState(seeded);
+      setOpenOptional(computePopulatedOptionalSections(seeded));
       setFieldErrors({});
       setProblems([]);
       setBlankWarningKeys(new Set());
@@ -1265,6 +1368,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
           next.attribution = sourceUrl;
         }
         setState(next);
+        setOpenOptional(computePopulatedOptionalSections(next));
         setFieldErrors({});
         setProblems([]);
         setBlankWarningKeys(new Set());
@@ -1396,8 +1500,8 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     await waitForModalDismiss();
     const result = await launchImageLibrarySafely({
       mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      selectionLimit: remaining,
+      allowsEditing: true,
+      aspect: [4, 3],
       quality: 0.85,
     });
     if (result.status === 'denied') {
@@ -1421,6 +1525,8 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     await waitForModalDismiss();
     const result = await launchCameraSafely({
       mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [4, 3],
       quality: 0.85,
     });
     if (result.status === 'denied') {
@@ -1574,10 +1680,123 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     });
   }, [publishedRecipes, excludeRecipeId, relatedSearch]);
 
-  const primaryPreviewPhoto = useMemo(() => {
-    const primary = state.images.find((i) => i.isPrimary) || state.images[0];
-    return primary?.previewUri || null;
-  }, [state.images]);
+  const previewRecipe = useMemo<RecipeContentRecipe>(() => {
+    const baseServings = Number(state.servings) > 0 ? Number(state.servings) : 1;
+    const ingredientSections = state.isSectionedIngredients
+      ? state.ingredientSections
+          .map((sec) => ({
+            title: sec.title.trim() || undefined,
+            items: sec.items
+              .filter((r) => r.item.trim())
+              .map((r) => ({
+                amount: parseAmount(r.amount) ?? (r.amount.trim() || undefined),
+                unit: r.unit.trim() || undefined,
+                item: r.item.trim(),
+              })),
+          }))
+          .filter((sec) => sec.items.length > 0)
+      : undefined;
+
+    const ingredients = !state.isSectionedIngredients
+      ? state.flatIngredients
+          .filter((r) => r.item.trim())
+          .map((r) => ({
+            amount: parseAmount(r.amount) ?? (r.amount.trim() || undefined),
+            unit: r.unit.trim() || undefined,
+            item: r.item.trim(),
+          }))
+      : undefined;
+
+    const stages = state.isStagedInstructions
+      ? state.stages
+          .map((stg) => ({
+            title: stg.title.trim() || undefined,
+            instructions: stg.items.map((r) => r.text.trim()).filter(Boolean),
+          }))
+          .filter((stg) => stg.instructions.length > 0)
+      : undefined;
+
+    const instructions = !state.isStagedInstructions
+      ? state.flatInstructions.map((r) => r.text.trim()).filter(Boolean)
+      : undefined;
+
+    return {
+      id: 'preview-draft',
+      name: state.name.trim() || 'מתכון ללא שם',
+      category: state.category || undefined,
+      description: state.description.trim() || undefined,
+      attribution: state.attribution.trim() || undefined,
+      difficulty: state.difficulty || undefined,
+      prepTime: Number(state.prepTime) || 0,
+      waitTime: Number(state.waitTime) || 0,
+      servings: baseServings,
+      servingsUnit: state.servingsUnit.trim() || undefined,
+      ingredients,
+      ingredientSections,
+      instructions,
+      stages,
+      images: state.images
+        .filter((img) => Boolean(img.previewUri))
+        .map((img) => ({
+          id: img.id,
+          url: img.previewUri,
+          preview: img.previewUri,
+          isPrimary: img.isPrimary,
+          access: 'public',
+        })),
+      mediaInstructions: state.mediaItems
+        .filter((m) => Boolean(m.previewUri))
+        .map((m, idx) => ({
+          id: m.id,
+          type: m.type,
+          url: m.previewUri,
+          caption: m.caption.trim(),
+          order: idx,
+        })),
+      comments: state.comments.map((c) => c.text.trim()).filter(Boolean),
+    };
+  }, [state]);
+
+  useEffect(() => {
+    if (isPreview) {
+      setPreviewServings(previewRecipe.servings || 1);
+      setPreviewChecked({});
+      setPreviewActiveStep(-1);
+    }
+  }, [isPreview, previewRecipe.servings]);
+
+  const handleTogglePreviewIngredient = useCallback((idx: number) => {
+    setPreviewChecked((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  }, []);
+
+  const noopPreview = useCallback(() => {}, []);
+
+  const extraFieldCount = [
+    state.mainIngredient.trim(),
+    state.servingsUnit.trim(),
+    state.description.trim(),
+    state.tagsText.trim(),
+  ].filter(Boolean).length;
+  const extraSummary = extraFieldCount > 0 ? `${extraFieldCount} שדות` : null;
+  const mediaTotalCount = state.images.length + state.mediaItems.length;
+  const mediaSummary =
+    mediaTotalCount > 0
+      ? state.images.length > 0 && state.mediaItems.length === 0
+        ? state.images.length === 1
+          ? 'תמונה אחת'
+          : `${state.images.length} תמונות`
+        : `${mediaTotalCount} קבצים`
+      : null;
+  const nonEmptyCommentsCount = state.comments.filter((c) => c.text.trim()).length;
+  const commentsSummary =
+    nonEmptyCommentsCount > 0
+      ? nonEmptyCommentsCount === 1
+        ? 'הערה אחת'
+        : `${nonEmptyCommentsCount} הערות`
+      : null;
+  const attributionSummary = state.attribution.trim() ? 'מולא' : null;
+  const relatedSummary =
+    state.relatedRecipes.length > 0 ? `${state.relatedRecipes.length} קשורים` : null;
 
   const missingProblems = useMemo(() => problems.filter((p) => p.kind === 'missing'), [problems]);
   const wrongAndRuleProblems = useMemo(
@@ -1631,163 +1850,23 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
           </View>
         ) : null}
 
-        {/* PREVIEW MODE */}
+        {/* PREVIEW MODE (Shared WYSIWYG RecipeContent renderer) */}
         {isPreview ? (
-          <Card style={styles.previewCard}>
-            {primaryPreviewPhoto ? (
-              <Image
-                source={{ uri: primaryPreviewPhoto }}
-                style={styles.previewHeroImage}
-                contentFit="cover"
-              />
-            ) : null}
-
-            <Text style={styles.previewTitle}>{state.name.trim() || 'מתכון ללא שם'}</Text>
-            {state.description.trim() ? (
-              <Text style={styles.previewDescription}>{state.description.trim()}</Text>
-            ) : null}
-
-            <View style={styles.previewMetaRow}>
-              {state.category ? (
-                <Badge label={CATEGORY_MAP[state.category] || state.category} tone="primary" />
-              ) : null}
-              {state.difficulty ? <Badge label={state.difficulty} tone="neutral" /> : null}
-              {Number(state.prepTime) > 0 || Number(state.waitTime) > 0 ? (
-                <Badge
-                  label={formatCookingTime(
-                    calculateTotalTime(Number(state.prepTime) || 0, Number(state.waitTime) || 0),
-                  )}
-                  tone="neutral"
-                />
-              ) : null}
-              {Number(state.servings) > 0 ? (
-                <Badge
-                  label={`${state.servings} ${state.servingsUnit.trim() || 'מנות'}`}
-                  tone="neutral"
-                />
-              ) : null}
-            </View>
-
-            <View style={styles.previewSection}>
-              <Text style={styles.previewSectionTitle}>מצרכים</Text>
-              {state.isSectionedIngredients
-                ? state.ingredientSections.map((sec) => (
-                    <View key={sec.id} style={styles.previewSubGroup}>
-                      {sec.title.trim() ? (
-                        <Text style={styles.previewSubTitle}>{sec.title.trim()}</Text>
-                      ) : null}
-                      {sec.items
-                        .filter((r) => r.item.trim())
-                        .map((r) => (
-                          <View key={r.id} style={styles.previewBulletRow}>
-                            <Text style={styles.previewBullet}>•</Text>
-                            <Text style={styles.previewBodyText}>
-                              {r.amount.trim() ? (
-                                <Text style={styles.ltrAmount}>
-                                  {formatIngredientAmount(parseAmount(r.amount)) ||
-                                    r.amount.trim()}{' '}
-                                </Text>
-                              ) : null}
-                              {r.unit.trim() ? `${r.unit.trim()} ` : ''}
-                              {r.item.trim()}
-                            </Text>
-                          </View>
-                        ))}
-                    </View>
-                  ))
-                : state.flatIngredients
-                    .filter((r) => r.item.trim())
-                    .map((r) => (
-                      <View key={r.id} style={styles.previewBulletRow}>
-                        <Text style={styles.previewBullet}>•</Text>
-                        <Text style={styles.previewBodyText}>
-                          {r.amount.trim() ? (
-                            <Text style={styles.ltrAmount}>
-                              {formatIngredientAmount(parseAmount(r.amount)) ||
-                                r.amount.trim()}{' '}
-                            </Text>
-                          ) : null}
-                          {r.unit.trim() ? `${r.unit.trim()} ` : ''}
-                          {r.item.trim()}
-                        </Text>
-                      </View>
-                    ))}
-            </View>
-
-            <View style={styles.previewSection}>
-              <Text style={styles.previewSectionTitle}>הוראות הכנה</Text>
-              {state.isStagedInstructions
-                ? state.stages.map((stg) => (
-                    <View key={stg.id} style={styles.previewSubGroup}>
-                      {stg.title.trim() ? (
-                        <Text style={styles.previewSubTitle}>{stg.title.trim()}</Text>
-                      ) : null}
-                      {stg.items
-                        .filter((r) => r.text.trim())
-                        .map((r, idx) => (
-                          <View key={r.id} style={styles.previewStepRow}>
-                            <View style={styles.stepNumBadge}>
-                              <Text style={styles.stepNumText}>{idx + 1}</Text>
-                            </View>
-                            <Text style={styles.previewBodyText}>{r.text.trim()}</Text>
-                          </View>
-                        ))}
-                    </View>
-                  ))
-                : state.flatInstructions
-                    .filter((r) => r.text.trim())
-                    .map((r, idx) => (
-                      <View key={r.id} style={styles.previewStepRow}>
-                        <View style={styles.stepNumBadge}>
-                          <Text style={styles.stepNumText}>{idx + 1}</Text>
-                        </View>
-                        <Text style={styles.previewBodyText}>{r.text.trim()}</Text>
-                      </View>
-                    ))}
-            </View>
-
-            {state.mediaItems.length > 0 ? (
-              <View style={styles.previewSection}>
-                <Text style={styles.previewSectionTitle}>הוראות מצולמות</Text>
-                {state.mediaItems.map((m) => (
-                  <View key={m.id} style={styles.previewMediaCard}>
-                    {m.type === 'image' && m.previewUri ? (
-                      <Image
-                        source={{ uri: m.previewUri }}
-                        style={styles.previewMediaImg}
-                        contentFit="cover"
-                      />
-                    ) : (
-                      <View style={styles.videoPlaceholder}>
-                        <Ionicons name="videocam-outline" size={28} color={colors.primaryDark} />
-                        <Text style={styles.previewBodyText}>סרטון שלב הכנה</Text>
-                      </View>
-                    )}
-                    {m.caption.trim() ? (
-                      <Text style={styles.previewCaption}>{m.caption.trim()}</Text>
-                    ) : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
-            {state.comments.some((c) => c.text.trim()) ? (
-              <View style={styles.previewSection}>
-                <Text style={styles.previewSectionTitle}>הערות משפחה</Text>
-                {state.comments
-                  .filter((c) => c.text.trim())
-                  .map((c) => (
-                    <Text key={c.id} style={styles.previewBodyText}>
-                      • {c.text.trim()}
-                    </Text>
-                  ))}
-              </View>
-            ) : null}
-
-            {state.attribution.trim() ? (
-              <Text style={styles.previewAttribution}>קרדיט: {state.attribution.trim()}</Text>
-            ) : null}
-          </Card>
+          <View style={styles.previewWrap}>
+            <RecipeContent
+              recipe={previewRecipe}
+              servings={previewServings}
+              onChangeServings={setPreviewServings}
+              checkedIngredients={previewChecked}
+              onToggleIngredient={handleTogglePreviewIngredient}
+              activeStepIndex={previewActiveStep}
+              onSelectStep={setPreviewActiveStep}
+              cookMode={false}
+              onToggleCookMode={noopPreview}
+              onOpenFullscreen={noopPreview}
+              hideCookMode
+            />
+          </View>
         ) : (
           /* EDIT / AUTHORING FORM */
           <View
@@ -2588,9 +2667,14 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
             </View>
 
             {/* 04 — פרטים נוספים */}
-            <Card style={styles.sectionCard}>
-              <FormSectionHeader number="04" title="פרטים נוספים" optional />
-
+            <CollapsibleOptionalCard
+              sectionKey="extra"
+              number="04"
+              title="פרטים נוספים"
+              summaryLabel={extraSummary}
+              expanded={openOptional.extra}
+              onToggle={() => toggleOptionalSection('extra')}
+            >
               <View style={styles.twoColRow}>
                 <View style={[styles.fieldGroup, styles.colHalf]}>
                   <Text style={styles.label}>מרכיב עיקרי</Text>
@@ -2647,17 +2731,18 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                 />
                 <Text style={styles.hintText}>מופרדות בפסיק.</Text>
               </View>
-            </Card>
+            </CollapsibleOptionalCard>
 
             {/* 05 — תמונות ומדיה */}
-            <Card style={styles.sectionCard}>
-              <FormSectionHeader
-                number="05"
-                title="תמונות ומדיה"
-                optional
-                subtitle={`עד ${MAX_PHOTOS} תמונות (JPG, PNG, WebP · עד 5MB לתמונה). ניתן לבחור תמונה ראשית.`}
-              />
-
+            <CollapsibleOptionalCard
+              sectionKey="media"
+              number="05"
+              title="תמונות ומדיה"
+              subtitle={`עד ${MAX_PHOTOS} תמונות (JPG, PNG, WebP · עד 5MB לתמונה). ניתן לבחור תמונה ראשית.`}
+              summaryLabel={mediaSummary}
+              expanded={openOptional.media}
+              onToggle={() => toggleOptionalSection('media')}
+            >
               {assetError ? <Text style={styles.fieldError}>{assetError}</Text> : null}
 
               {/* Recipe Photos */}
@@ -2671,6 +2756,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                             source={{ uri: img.previewUri }}
                             style={styles.photoThumb}
                             contentFit="cover"
+                            cachePolicy="memory-disk"
                           />
                         ) : (
                           <View style={styles.photoPlaceholder}>
@@ -2843,17 +2929,18 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                 onPress={handleAddStepMedia}
                 icon={<Ionicons name="videocam-outline" size={16} color={colors.ink} />}
               />
-            </Card>
+            </CollapsibleOptionalCard>
 
             {/* 06 — הערות משפחה */}
-            <Card style={styles.sectionCard}>
-              <FormSectionHeader
-                number="06"
-                title="הערות משפחה"
-                optional
-                subtitle="טיפים ווריאציות למי שמבשל את זה בפעם הראשונה."
-              />
-
+            <CollapsibleOptionalCard
+              sectionKey="comments"
+              number="06"
+              title="הערות משפחה"
+              subtitle="טיפים ווריאציות למי שמבשל את זה בפעם הראשונה."
+              summaryLabel={commentsSummary}
+              expanded={openOptional.comments}
+              onToggle={() => toggleOptionalSection('comments')}
+            >
               {state.comments.map((cmt, idx) => (
                 <View key={cmt.id} style={styles.stepRow}>
                   <TextInput
@@ -2899,17 +2986,18 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                   }))
                 }
               />
-            </Card>
+            </CollapsibleOptionalCard>
 
             {/* 07 — קרדיט */}
-            <Card style={styles.sectionCard}>
-              <FormSectionHeader
-                number="07"
-                title="קרדיט"
-                optional
-                subtitle="קרדיט לטבח המקורי — שם, קישור, או שניהם."
-              />
-
+            <CollapsibleOptionalCard
+              sectionKey="attribution"
+              number="07"
+              title="קרדיט"
+              subtitle="קרדיט לטבח המקורי — שם, קישור, או שניהם."
+              summaryLabel={attributionSummary}
+              expanded={openOptional.attribution}
+              onToggle={() => toggleOptionalSection('attribution')}
+            >
               <TextInput
                 testID="recipe-form-attribution"
                 editable={!disabled && !submitting}
@@ -2919,17 +3007,18 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                 placeholderTextColor={colors.ink4}
                 style={styles.input}
               />
-            </Card>
+            </CollapsibleOptionalCard>
 
             {/* 08 — מתכונים קשורים */}
-            <Card style={styles.sectionCard}>
-              <FormSectionHeader
-                number="08"
-                title="מתכונים קשורים"
-                optional
-                subtitle={`קשרו עד ${MAX_RELATED_RECIPES} מתכונים מפורסמים שמשתלבים יחד.`}
-              />
-
+            <CollapsibleOptionalCard
+              sectionKey="related"
+              number="08"
+              title="מתכונים קשורים"
+              subtitle={`קשרו עד ${MAX_RELATED_RECIPES} מתכונים מפורסמים שמשתלבים יחד.`}
+              summaryLabel={relatedSummary}
+              expanded={openOptional.related}
+              onToggle={() => toggleOptionalSection('related')}
+            >
               {state.relatedRecipes.length > 0 ? (
                 <View style={styles.relatedChipsWrap}>
                   {state.relatedRecipes.map((rid) => {
@@ -2967,7 +3056,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
                   void loadPublishedRecipes();
                 }}
               />
-            </Card>
+            </CollapsibleOptionalCard>
           </View>
         )}
       </ScrollView>
@@ -3408,6 +3497,36 @@ const styles = StyleSheet.create({
     color: colors.ink3,
     includeFontPadding: false,
   },
+  collapsibleHeaderBtn: {
+    gap: 4,
+    paddingVertical: 2,
+    borderRadius: radii.sm,
+  },
+  collapsibleHeaderPressed: {
+    opacity: 0.72,
+  },
+  collapsibleEndCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  summaryPill: {
+    backgroundColor: statusColors.approvedBg,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  summaryPillText: {
+    fontSize: 11,
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+    includeFontPadding: false,
+  },
+  previewWrap: {
+    gap: spacing.sm,
+  },
   compactLegendText: {
     fontSize: 11.5,
     ...fontStyles.body,
@@ -3730,7 +3849,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   photoImageWrap: {
-    height: 150,
+    width: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radii.sm,
     overflow: 'hidden',
     backgroundColor: colors.surface2,

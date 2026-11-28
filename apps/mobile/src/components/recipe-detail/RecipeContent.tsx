@@ -69,6 +69,8 @@ export interface RecipeContentProps {
   mealAction?: React.ReactNode;
   /** Reports the bottom Y offset of the hero title so parent screens can fade a sticky header title in. */
   onTitleLayout?: (bottomY: number) => void;
+  /** Hide the Cook Mode action bar & panel (used for WYSIWYG Preview inside RecipeForm). */
+  hideCookMode?: boolean;
   servingsTestIDPrefix?: string;
   cookModeToggleTestID?: string;
 }
@@ -162,6 +164,7 @@ export function RecipeContent({
   titleEndAction,
   mealAction,
   onTitleLayout,
+  hideCookMode = false,
   servingsTestIDPrefix = '',
   cookModeToggleTestID = 'cook-mode-toggle',
 }: RecipeContentProps) {
@@ -481,17 +484,19 @@ export function RecipeContent({
       </View>
 
       {/* Compact Action Bar + Non-Destructive Cook Mode Step Navigator (pushes photo & details down when ON) */}
-      <CookModePanel
-        enabled={cookMode}
-        onToggle={handleToggleCookMode}
-        steps={cookSteps}
-        activeStepIndex={activeStepIndex}
-        onSelectStep={onSelectStep}
-        ingredients={flatCookIngredients}
-        onToggleIngredient={onToggleIngredient}
-        secondaryAction={mealAction}
-        toggleTestID={cookModeToggleTestID}
-      />
+      {!hideCookMode ? (
+        <CookModePanel
+          enabled={cookMode}
+          onToggle={handleToggleCookMode}
+          steps={cookSteps}
+          activeStepIndex={activeStepIndex}
+          onSelectStep={onSelectStep}
+          ingredients={flatCookIngredients}
+          onToggleIngredient={onToggleIngredient}
+          secondaryAction={mealAction}
+          toggleTestID={cookModeToggleTestID}
+        />
+      ) : null}
 
       {/* Hero Photo Carousel */}
       {accessibleImages.length > 0 ? (
@@ -499,7 +504,6 @@ export function RecipeContent({
           recipeId={recipe.id}
           images={accessibleImages}
           onPressImage={onOpenFullscreen}
-          height={240}
         />
       ) : null}
 

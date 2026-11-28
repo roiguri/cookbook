@@ -503,7 +503,7 @@ export function RecipeImportModal({
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
             >
-              מתמונה
+              תמונה
             </Text>
           </PressableScale>
 
@@ -524,7 +524,7 @@ export function RecipeImportModal({
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
             >
-              מכתובת URL
+              קישור
             </Text>
           </PressableScale>
 
@@ -545,7 +545,7 @@ export function RecipeImportModal({
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
             >
-              מסרטון YouTube
+              YouTube
             </Text>
           </PressableScale>
         </View>

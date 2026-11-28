@@ -22,6 +22,7 @@ export interface ImageCarouselProps {
   images: RecipeImageEntry[];
   onPressImage?: (index: number, items: FullscreenMediaItem[]) => void;
   height?: number;
+  aspectRatio?: number;
 }
 
 interface ResolvedSlide {
@@ -37,6 +38,7 @@ function getImmediateUrl(entry: RecipeImageEntry): string | null {
     (entry.url.startsWith('http://') ||
       entry.url.startsWith('https://') ||
       entry.url.startsWith('file://') ||
+      entry.url.startsWith('content://') ||
       entry.url.startsWith('data:'))
   ) {
     return entry.url.trim();
@@ -54,7 +56,8 @@ export function ImageCarousel({
   recipeId,
   images,
   onPressImage,
-  height = 256,
+  height,
+  aspectRatio = 4 / 3,
 }: ImageCarouselProps) {
   const sortedImages = useMemo(() => {
     if (!Array.isArray(images) || images.length === 0) return [];
@@ -137,7 +140,7 @@ export function ImageCarousel({
   );
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    const w = Math.floor(event.nativeEvent.layout.width);
+    const w = event.nativeEvent.layout.width;
     if (w > 0) setContainerWidth(w);
   }, []);
 
@@ -171,6 +174,13 @@ export function ImageCarousel({
     flatListRef.current?.scrollToIndex({ index, animated: true });
   }, []);
 
+  const resolvedHeight =
+    typeof height === 'number'
+      ? height
+      : containerWidth > 0
+        ? Math.round(containerWidth / aspectRatio)
+        : 256;
+
   const renderSlide = useCallback(
     ({ item, index }: ListRenderItemInfo<ResolvedSlide>) => {
       const slideWidth = containerWidth > 0 ? containerWidth : 320;
@@ -180,7 +190,7 @@ export function ImageCarousel({
           accessibilityRole="button"
           accessibilityLabel={`צפייה בתמונת מתכון ${index + 1} במסך מלא`}
           onPress={() => handlePressSlide(index)}
-          style={[styles.slide, { width: slideWidth, height }]}
+          style={[styles.slide, { width: slideWidth, height: resolvedHeight }]}
         >
           {item.uri ? (
             <Image
@@ -191,7 +201,7 @@ export function ImageCarousel({
               transition={200}
             />
           ) : resolving ? (
-            <Skeleton width="100%" height={height} radius={0} />
+            <Skeleton width="100%" height={resolvedHeight} radius={0} />
           ) : (
             <View style={styles.fallbackBox}>
               <Ionicons name="image-outline" size={44} color={colors.ink4} />
@@ -200,7 +210,7 @@ export function ImageCarousel({
         </Pressable>
       );
     },
-    [containerWidth, height, handlePressSlide, resolving],
+    [containerWidth, resolvedHeight, handlePressSlide, resolving],
   );
 
   if (sortedImages.length === 0) {
@@ -215,7 +225,11 @@ export function ImageCarousel({
       testID="recipe-image-carousel"
       collapsable={false}
       onLayout={handleLayout}
-      style={[styles.container, shadows.level1, { height }]}
+      style={[
+        styles.container,
+        shadows.level1,
+        typeof height === 'number' ? { height } : { aspectRatio },
+      ]}
     >
       {containerWidth > 0 ? (
         <FlatList
@@ -224,7 +238,10 @@ export function ImageCarousel({
           keyExtractor={(item) => item.key}
           renderItem={renderSlide}
           horizontal
-          pagingEnabled
+          snapToInterval={containerWidth}
+          snapToAlignment="start"
+          decelerationRate="fast"
+          disableIntervalMomentum
           bounces={false}
           showsHorizontalScrollIndicator={false}
           getItemLayout={(_, index) => ({
@@ -245,7 +262,7 @@ export function ImageCarousel({
           extraData={resolvedUrls}
         />
       ) : (
-        <Skeleton width="100%" height={height} radius={radii.xl} />
+        <Skeleton width="100%" height={resolvedHeight} radius={radii.xl} />
       )}
 
       {multiple ? (
@@ -277,6 +294,8 @@ export function ImageCarousel({
           })}
         </View>
       ) : null}
+
+      <View style={styles.borderOverlay} pointerEvents="none" />
     </View>
   );
 }
@@ -287,9 +306,13 @@ const styles = StyleSheet.create({
     borderRadius: radii.xl,
     overflow: 'hidden',
     backgroundColor: colors.surface2,
+    position: 'relative',
+  },
+  borderOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: radii.xl,
     borderWidth: 1,
     borderColor: colors.hairline,
-    position: 'relative',
   },
   slide: {
     overflow: 'hidden',
