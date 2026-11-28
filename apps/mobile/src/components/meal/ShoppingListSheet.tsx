@@ -222,12 +222,46 @@ export function ShoppingListSheet({
     };
   }, []);
 
+  const hasMultipleRecipes = recipeIds.length > 1;
+  const effectiveView: ShoppingViewMode = hasMultipleRecipes ? view : 'all';
+
+  useEffect(() => {
+    if (!hasMultipleRecipes && view !== 'all') {
+      setView('all');
+    }
+  }, [hasMultipleRecipes, view]);
+
   const visibleRecipeIds = useMemo(() => {
-    if (view === 'current') {
+    if (effectiveView === 'current') {
       return activeRecipeId ? [activeRecipeId] : [];
     }
     return recipeIds;
-  }, [view, activeRecipeId, recipeIds]);
+  }, [effectiveView, activeRecipeId, recipeIds]);
+
+  const scaledByRecipeId = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        targetServings: number;
+        sections: Array<{ sectionIndex: number; title?: string; items: MealIngredient[] }>;
+        hasNamedSections: boolean;
+      }
+    > = {};
+    visibleRecipeIds.forEach((id) => {
+      const recipe = recipes[id];
+      if (!recipe) return;
+      const state = recipeStates?.[id];
+      const targetServings = state?.servings || recipe.servings || 1;
+      map[id] = {
+        targetServings,
+        sections: getScaledSectionsForRecipe(recipe, targetServings),
+        hasNamedSections: Boolean(
+          recipe.ingredientSections && recipe.ingredientSections.length > 0,
+        ),
+      };
+    });
+    return map;
+  }, [visibleRecipeIds, recipes, recipeStates]);
 
   const { totalCount, selectedCount } = useMemo(() => {
     let total = 0;
@@ -245,8 +279,9 @@ export function ShoppingListSheet({
   }, [visibleRecipeIds, recipes, unselectedSet]);
 
   const handleCopy = async () => {
+    if (selectedCount === 0) return;
     const text = buildShoppingListText({
-      view,
+      view: effectiveView,
       recipeIds,
       activeRecipeId,
       recipes,
@@ -265,8 +300,9 @@ export function ShoppingListSheet({
   };
 
   const handleShare = async () => {
+    if (selectedCount === 0) return;
     const text = buildShoppingListText({
-      view,
+      view: effectiveView,
       recipeIds,
       activeRecipeId,
       recipes,
@@ -307,10 +343,11 @@ export function ShoppingListSheet({
         <View style={styles.footerBar}>
           <PressableScale
             testID="shopping-copy-btn"
+            disabled={selectedCount === 0}
             onPress={handleCopy}
             accessibilityRole="button"
             accessibilityLabel="העתק ללוח"
-            style={styles.footerPrimaryBtn}
+            style={[styles.footerPrimaryBtn, selectedCount === 0 && styles.footerBtnDisabled]}
           >
             <Ionicons
               name={copiedFeedback ? 'checkmark-circle-outline' : 'copy-outline'}
@@ -324,10 +361,11 @@ export function ShoppingListSheet({
 
           <PressableScale
             testID="shopping-share-btn"
+            disabled={selectedCount === 0}
             onPress={handleShare}
             accessibilityRole="button"
             accessibilityLabel="שתף"
-            style={styles.footerSecondaryBtn}
+            style={[styles.footerSecondaryBtn, selectedCount === 0 && styles.footerBtnDisabled]}
           >
             <Ionicons name="share-social-outline" size={18} color={colors.primaryDark} />
             <Text style={styles.footerSecondaryLabel} maxFontSizeMultiplier={1.25}>
@@ -337,44 +375,49 @@ export function ShoppingListSheet({
         </View>
       }
     >
-      {/* View Mode Segmented Pills & Bulk Controls */}
+      {/* View Mode Segmented Pills (multi-recipe only) & Bulk Controls */}
       <View
         onLayout={(e) => setControlsHeight(e.nativeEvent.layout.height)}
         style={styles.controls}
       >
-        <View style={styles.segmented}>
-          <PressableScale
-            testID="shopping-view-all-btn"
-            onPress={() => setView('all')}
-            accessibilityRole="button"
-            accessibilityState={{ selected: view === 'all' }}
-            hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
-            style={[styles.segmentBtn, view === 'all' && styles.segmentBtnActive]}
-          >
-            <Text
-              style={[styles.segmentLabel, view === 'all' && styles.segmentLabelActive]}
-              maxFontSizeMultiplier={1.2}
+        {hasMultipleRecipes ? (
+          <View style={styles.segmented}>
+            <PressableScale
+              testID="shopping-view-all-btn"
+              onPress={() => setView('all')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: effectiveView === 'all' }}
+              hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
+              style={[styles.segmentBtn, effectiveView === 'all' && styles.segmentBtnActive]}
             >
-              כל המצרכים
-            </Text>
-          </PressableScale>
+              <Text
+                style={[styles.segmentLabel, effectiveView === 'all' && styles.segmentLabelActive]}
+                maxFontSizeMultiplier={1.2}
+              >
+                כל המצרכים
+              </Text>
+            </PressableScale>
 
-          <PressableScale
-            testID="shopping-view-current-btn"
-            onPress={() => setView('current')}
-            accessibilityRole="button"
-            accessibilityState={{ selected: view === 'current' }}
-            hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
-            style={[styles.segmentBtn, view === 'current' && styles.segmentBtnActive]}
-          >
-            <Text
-              style={[styles.segmentLabel, view === 'current' && styles.segmentLabelActive]}
-              maxFontSizeMultiplier={1.2}
+            <PressableScale
+              testID="shopping-view-current-btn"
+              onPress={() => setView('current')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: effectiveView === 'current' }}
+              hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
+              style={[styles.segmentBtn, effectiveView === 'current' && styles.segmentBtnActive]}
             >
-              מתכון נוכחי
-            </Text>
-          </PressableScale>
-        </View>
+              <Text
+                style={[
+                  styles.segmentLabel,
+                  effectiveView === 'current' && styles.segmentLabelActive,
+                ]}
+                maxFontSizeMultiplier={1.2}
+              >
+                מתכון נוכחי
+              </Text>
+            </PressableScale>
+          </View>
+        ) : null}
 
         <View style={styles.bulkRow}>
           <PressableScale
@@ -429,16 +472,13 @@ export function ShoppingListSheet({
           const someSelected = recipeKeys.some((k) => !unselectedSet.has(k));
           const indeterminate = someSelected && !allSelected;
 
-          const state = recipeStates?.[id];
-          const targetServings = state?.servings || recipe.servings || 1;
-          const sections = getScaledSectionsForRecipe(recipe, targetServings);
-          const hasNamedSections = Boolean(
-            recipe.ingredientSections && recipe.ingredientSections.length > 0,
-          );
+          const scaled = scaledByRecipeId[id];
+          if (!scaled) return null;
+          const { targetServings, sections, hasNamedSections } = scaled;
 
           return (
             <View key={id} style={styles.recipeGroup}>
-              {view === 'all' ? (
+              {hasMultipleRecipes && effectiveView === 'all' ? (
                 <PressableScale
                   variant="card"
                   onPress={() => onBulkSelectRecipes(!allSelected, [id])}
@@ -768,6 +808,9 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     paddingVertical: 12,
     paddingHorizontal: spacing.lg,
+  },
+  footerBtnDisabled: {
+    opacity: 0.42,
   },
   footerSecondaryLabel: {
     fontSize: typeScale.step0,

@@ -10,6 +10,7 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
+  HorizontalFadeScroll,
   ModalSheet,
   PressableScale,
   Skeleton,
@@ -28,6 +29,7 @@ import {
   RecipeContent,
   type FullscreenMediaItem,
 } from '@/components/recipe-detail';
+import { useHorizontalAutoCenter } from '@/hooks/useHorizontalAutoCenter';
 import { useSession } from '@/context/SessionContext';
 import {
   ActiveMealService,
@@ -97,53 +99,59 @@ const MealTabsBar = React.memo(function MealTabsBar({
   onSelectTab,
   onRequestRemove,
 }: MealTabsBarProps) {
+  const { scrollRef, onScrollLayout, onContentSizeChange, onItemLayout } = useHorizontalAutoCenter(
+    activeRecipeId,
+    items.length > 1,
+  );
+
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
+    <HorizontalFadeScroll
+      ref={scrollRef}
       contentContainerStyle={styles.tabsContent}
       style={styles.tabsScroll}
+      onLayout={onScrollLayout}
+      onContentSizeChange={onContentSizeChange}
     >
       {items.map((item) => {
         const isActive = item.id === activeRecipeId;
         return (
-          <View key={item.id} style={[styles.tabPill, isActive && styles.tabPillActive]}>
-            <Pressable
-              testID={`meal-tab-${item.id}`}
-              onPress={() => onSelectTab(item.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-              style={styles.tabSelectArea}
-            >
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={1.2}
+          <View key={item.id} onLayout={(e) => onItemLayout(item.id, e)}>
+            <View style={[styles.tabPill, isActive && styles.tabPillActive]}>
+              <Pressable
+                testID={`meal-tab-${item.id}`}
+                onPress={() => onSelectTab(item.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                style={styles.tabSelectArea}
               >
-                {item.name}
-              </Text>
-            </Pressable>
+                <Text
+                  style={[styles.tabLabel, isActive && styles.tabLabelActive]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  {item.name}
+                </Text>
+              </Pressable>
 
-            <PressableScale
-              variant="icon"
-              testID={`meal-tab-remove-${item.id}`}
-              onPress={() => onRequestRemove(item.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`הסר ${item.name} מהארוחה`}
-              hitSlop={9}
-              style={[styles.tabRemoveBtn, isActive && styles.tabRemoveBtnActive]}
-            >
-              <Ionicons
-                name="close"
-                size={15}
-                color={isActive ? colors.buttonColor : colors.ink3}
-              />
-            </PressableScale>
+              {isActive ? (
+                <PressableScale
+                  variant="icon"
+                  testID={`meal-tab-remove-${item.id}`}
+                  onPress={() => onRequestRemove(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`הסר ${item.name} מהארוחה`}
+                  hitSlop={9}
+                  style={styles.tabRemoveBtnActive}
+                >
+                  <Ionicons name="close" size={15} color={colors.buttonColor} />
+                </PressableScale>
+              ) : null}
+            </View>
           </View>
         );
       })}
-    </ScrollView>
+    </HorizontalFadeScroll>
   );
 });
 
@@ -621,6 +629,7 @@ export default function MyMealScreen() {
               { paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.md },
             ]}
             showsVerticalScrollIndicator={false}
+            keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
           >
             {activeRecipe ? (
@@ -638,17 +647,6 @@ export default function MyMealScreen() {
                 onOpenFullscreen={handleOpenFullscreen}
                 servingsTestIDPrefix="meal-"
                 cookModeToggleTestID="meal-cook-mode-toggle"
-                titleEndAction={
-                  <PressableScale
-                    variant="icon"
-                    onPress={() => router.push(`/recipe/${activeRecipe.id}`)}
-                    accessibilityRole="button"
-                    accessibilityLabel="פתח עמוד מתכון מלא"
-                    style={styles.openDetailBtn}
-                  >
-                    <Ionicons name="open-outline" size={18} color={colors.primaryDark} />
-                  </PressableScale>
-                }
               />
             ) : activeRecipeId && fetchingIds[activeRecipeId] ? (
               <View style={styles.loadingWrap}>
@@ -847,14 +845,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     minHeight: 38,
-    paddingStart: spacing.md,
-    paddingEnd: 6,
-    gap: 4,
+    paddingHorizontal: spacing.md,
+    gap: 6,
     maxWidth: 230,
   },
   tabPillActive: {
     backgroundColor: colors.primaryDark,
     borderColor: colors.primaryDark,
+    paddingEnd: 6,
   },
   tabSelectArea: {
     paddingVertical: 8,
@@ -872,15 +870,12 @@ const styles = StyleSheet.create({
     ...fontStyles.bodyBold,
     color: colors.buttonColor,
   },
-  tabRemoveBtn: {
+  tabRemoveBtnActive: {
     width: 26,
     height: 26,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface1,
-  },
-  tabRemoveBtnActive: {
     backgroundColor: colors.primary,
   },
   bodyScroll: {
@@ -890,16 +885,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
     gap: spacing.sm,
-  },
-  openDetailBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   optionsList: {
     gap: spacing.sm,
