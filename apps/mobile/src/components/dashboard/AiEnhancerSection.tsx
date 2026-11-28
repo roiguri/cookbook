@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Image as RNImage,
-  ScrollView,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -12,8 +12,17 @@ import * as FileSystem from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { Badge, Button, Card, Chip, PressableScale, useToast } from '@/components/ui';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
+import {
+  Badge,
+  Button,
+  Card,
+  Chip,
+  HorizontalFadeScroll,
+  ModalSheet,
+  PressableScale,
+  useToast,
+} from '@/components/ui';
 import { FullscreenMediaModal, type FullscreenMediaItem } from '@/components/recipe-detail';
 import { GameHostModal } from '@/games-host';
 import {
@@ -28,7 +37,7 @@ import {
 import { RecipeImageService } from '@/services/recipes/recipe-image-service';
 import type { RecipeDoc, RecipeImageEntry } from '@/services/recipes/recipe-service';
 
-const INITIAL_RECIPE_LIMIT = 20;
+const INITIAL_LIST_LIMIT = 10;
 
 export interface AiEnhancerSectionProps {
   recipes: RecipeDoc[];
@@ -134,16 +143,20 @@ export function AiEnhancerSection({
 }: AiEnhancerSectionProps) {
   const { showToast } = useToast();
 
+  // Accordion & picker list state
   const [expanded, setExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
-  const [stripUrls, setStripUrls] = useState<Record<string, string | null>>({});
+  const [showAllRecipes, setShowAllRecipes] = useState(false);
+  const [rowThumbs, setRowThumbs] = useState<Record<string, string | null>>({});
 
-  // Inline enhancer studio state
+  // Dedicated Studio Bottom Sheet state
+  const [studioRecipeId, setStudioRecipeId] = useState<string | null>(null);
+  const [stripUrls, setStripUrls] = useState<Record<string, string | null>>({});
   const [activeImage, setActiveImage] = useState<RecipeImageEntry | null>(null);
   const [beforeUrl, setBeforeUrl] = useState<string | null>(null);
   const [loadingBefore, setLoadingBefore] = useState(false);
   const [axisValues, setAxisValues] = useState<AxisSelectionMap>(EMPTY_AXIS_SELECTION);
+  const [styleOptionsOpen, setStyleOptionsOpen] = useState(false);
   const [instruction, setInstruction] = useState('');
   const [enhancedResult, setEnhancedResult] = useState<EnhancedImageResult | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
@@ -171,21 +184,46 @@ export function AiEnhancerSection({
     return eligibleRecipes.filter((r) => (r.name || '').toLowerCase().includes(q));
   }, [eligibleRecipes, searchQuery]);
 
-  // Auto-select first eligible recipe so enhancer controls are immediately ready
-  useEffect(() => {
-    if (eligibleRecipes.length === 0) {
-      setSelectedRecipeId(null);
-      return;
-    }
-    if (!selectedRecipeId || !eligibleRecipes.some((r) => r.id === selectedRecipeId)) {
-      setSelectedRecipeId(eligibleRecipes[0].id);
-    }
-  }, [eligibleRecipes, selectedRecipeId]);
+  const visibleRecipes = useMemo(() => {
+    if (showAllRecipes || searchQuery.trim()) return filteredRecipes;
+    return filteredRecipes.slice(0, INITIAL_LIST_LIMIT);
+  }, [filteredRecipes, showAllRecipes, searchQuery]);
 
-  const selectedRecipe = useMemo(() => {
-    if (!selectedRecipeId) return eligibleRecipes[0] || null;
-    return eligibleRecipes.find((r) => r.id === selectedRecipeId) || eligibleRecipes[0] || null;
-  }, [eligibleRecipes, selectedRecipeId]);
+  const studioRecipe = useMemo(() => {
+    if (!studioRecipeId) return null;
+    return eligibleRecipes.find((r) => r.id === studioRecipeId) || null;
+  }, [eligibleRecipes, studioRecipeId]);
+
+  // Lazily load primary thumbnails for visible picker rows only when accordion is open
+  useEffect(() => {
+    if (!expanded || visibleRecipes.length === 0) return;
+    const missing = visibleRecipes.filter((r) => !(r.id in rowThumbs));
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    Promise.all(
+      missing.map(async (recipe) => {
+        const primary = recipe.images?.find((i) => i.isPrimary) || recipe.images?.[0];
+        const url = primary
+          ? await RecipeImageService.getOptimizedUrl(primary, '400x400').catch(() => null)
+          : null;
+        return [recipe.id, url] as const;
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      setRowThumbs((prev) => {
+        const next = { ...prev };
+        for (const [id, url] of entries) {
+          next[id] = url;
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [expanded, visibleRecipes, rowThumbs]);
 
   const selectImageForEnhance = useCallback((image: RecipeImageEntry) => {
     enhanceSeqRef.current += 1;
@@ -196,6 +234,8 @@ export function AiEnhancerSection({
     setActiveImage(image);
     setEnhancedResult(null);
     setAxisValues({ ...EMPTY_AXIS_SELECTION });
+    setStyleOptionsOpen(false);
+    setInstruction('');
     setStatusMessage('');
     setIsEnhancing(false);
     setIsSaving(false);
@@ -217,23 +257,44 @@ export function AiEnhancerSection({
       });
   }, []);
 
-  // Auto-select primary (or first) photo whenever selectedRecipe changes
+  const openStudioForRecipe = useCallback(
+    (recipe: RecipeDoc) => {
+      const primary = recipe.images?.find((i) => i.isPrimary) || recipe.images?.[0];
+      if (!primary) return;
+      setStudioRecipeId(recipe.id);
+      selectImageForEnhance(primary);
+    },
+    [selectImageForEnhance],
+  );
+
+  const handleCloseStudio = useCallback(() => {
+    if (isSaving) return;
+    enhanceSeqRef.current += 1;
+    if (fillerDelayTimerRef.current) {
+      clearTimeout(fillerDelayTimerRef.current);
+      fillerDelayTimerRef.current = null;
+    }
+    setStudioRecipeId(null);
+    setActiveImage(null);
+    setBeforeUrl(null);
+    setEnhancedResult(null);
+    setStatusMessage('');
+    setIsEnhancing(false);
+    setFillerVisible(false);
+    setFillerReady(false);
+    setFullscreenVisible(false);
+  }, [isSaving]);
+
+  // Load multi-photo strip thumbnails inside the studio sheet
   useEffect(() => {
-    if (!selectedRecipe?.images?.length) {
-      setActiveImage(null);
-      setBeforeUrl(null);
+    if (!studioRecipe?.images?.length) {
       setStripUrls({});
       return;
     }
 
-    const primary = selectedRecipe.images.find((i) => i.isPrimary) || selectedRecipe.images[0];
-    if (!activeImage || !selectedRecipe.images.some((i) => i.id === activeImage.id)) {
-      selectImageForEnhance(primary);
-    }
-
     let cancelled = false;
     Promise.all(
-      selectedRecipe.images.map(async (img, idx) => {
+      studioRecipe.images.map(async (img, idx) => {
         const key = img.id || String(idx);
         const url = await RecipeImageService.getOptimizedUrl(img, '400x400').catch(() => null);
         return [key, url] as const;
@@ -250,7 +311,7 @@ export function AiEnhancerSection({
     return () => {
       cancelled = true;
     };
-  }, [selectedRecipe, activeImage, selectImageForEnhance]);
+  }, [studioRecipe]);
 
   useEffect(() => {
     return () => {
@@ -318,7 +379,7 @@ export function AiEnhancerSection({
         return next;
       });
 
-      setStatusMessage('התמונה שופרה. ניתן לשמור או לבטל.');
+      setStatusMessage('התמונה שופרה. הקישו על התמונות להשוואה במסך מלא.');
       setFillerReady(true);
     } catch (err) {
       if (seq !== enhanceSeqRef.current) return;
@@ -337,13 +398,13 @@ export function AiEnhancerSection({
   }, [activeImage, isEnhancing, isSaving, axisValues, instruction]);
 
   const handleApplyEnhanced = useCallback(async () => {
-    if (!enhancedResult || !selectedRecipe || !activeImage?.id || isSaving) return;
+    if (!enhancedResult || !studioRecipe || !activeImage?.id || isSaving) return;
 
     setIsSaving(true);
     setStatusMessage('שומר את התמונה החדשה...');
     try {
       await AiEnhancementService.replaceRecipeImageWithBackup({
-        recipeId: selectedRecipe.id,
+        recipeId: studioRecipe.id,
         imageId: activeImage.id,
         base64: enhancedResult.base64,
         mimeType: enhancedResult.mimeType,
@@ -351,16 +412,31 @@ export function AiEnhancerSection({
       });
 
       showToast('התמונה הוחלפה. התמונה המקורית נשמרה כגיבוי.', 'success');
+      setRowThumbs((prev) => {
+        const next = { ...prev };
+        delete next[studioRecipe.id];
+        return next;
+      });
       setEnhancedResult(null);
       setStatusMessage('התמונה הוחלפה בהצלחה.');
-      await onImageSaved(selectedRecipe.id);
+      await onImageSaved(studioRecipe.id);
+      handleCloseStudio();
     } catch (err) {
       setStatusMessage(AiEnhancementService.formatEnhancementError(err));
       showToast('שמירת התמונה המשופרת נכשלה. נסו שוב.', 'error');
     } finally {
       setIsSaving(false);
     }
-  }, [enhancedResult, selectedRecipe, activeImage, isSaving, managerUid, showToast, onImageSaved]);
+  }, [
+    enhancedResult,
+    studioRecipe,
+    activeImage,
+    isSaving,
+    managerUid,
+    showToast,
+    onImageSaved,
+    handleCloseStudio,
+  ]);
 
   const handleDiscardResult = useCallback(() => {
     if (isSaving) return;
@@ -397,7 +473,13 @@ export function AiEnhancerSection({
     [fullscreenItems],
   );
 
+  const selectedStyleCount = useMemo(
+    () => ENHANCEMENT_AXES.filter((axis) => Boolean(axisValues[axis])).length,
+    [axisValues],
+  );
+
   const formLocked = isEnhancing || isSaving || Boolean(enhancedResult);
+  const showComparison = isEnhancing || Boolean(enhancedResult);
 
   return (
     <View testID="dashboard-panel-enhancer" collapsable={false}>
@@ -436,14 +518,14 @@ export function AiEnhancerSection({
               <Text style={styles.emptyText}>אין מתכונים עם תמונות להצגה</Text>
             ) : (
               <>
-                {/* 1. Recipe Search Filter (at top for quick discovery) */}
+                {/* Search Bar */}
                 <View style={styles.searchWrap}>
                   <Ionicons name="search-outline" size={18} color={colors.ink3} />
                   <TextInput
                     testID="enhancer-search-input"
                     value={searchQuery}
                     onChangeText={setSearchQuery}
-                    placeholder="חיפוש מתכון..."
+                    placeholder="חיפוש מתכון לשיפור תמונה..."
                     placeholderTextColor={colors.ink4}
                     style={styles.searchInput}
                   />
@@ -458,260 +540,366 @@ export function AiEnhancerSection({
                   ) : null}
                 </View>
 
-                {/* 2. Compact Horizontal Recipe Picker Chips */}
-                {filteredRecipes.length === 0 ? (
+                {/* Clean Recipe Picker List with Thumbnails */}
+                {visibleRecipes.length === 0 ? (
                   <Text style={styles.emptyText}>לא נמצאו מתכונים תואמים לחיפוש</Text>
                 ) : (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.axisChips}
-                  >
-                    {filteredRecipes.slice(0, INITIAL_RECIPE_LIMIT).map((recipe) => {
-                      const isSelected = selectedRecipe?.id === recipe.id;
+                  <View style={styles.recipeList}>
+                    {visibleRecipes.map((recipe) => {
+                      const thumbUrl = rowThumbs[recipe.id];
+                      const photoCount = recipe.images?.length || 0;
+                      const hasAiEnhanced = Boolean(
+                        recipe.images?.some((img) =>
+                          Boolean((img as Record<string, any>).aiEnhanced),
+                        ),
+                      );
+
                       return (
-                        <Chip
+                        <Pressable
                           key={recipe.id}
                           testID={`enhancer-recipe-${recipe.id}`}
-                          label={recipe.name}
-                          selected={isSelected}
-                          onPress={() => {
-                            setSelectedRecipeId(recipe.id);
-                            const primary =
-                              recipe.images?.find((i) => i.isPrimary) || recipe.images?.[0];
-                            if (primary) selectImageForEnhance(primary);
-                          }}
-                        />
-                      );
-                    })}
-                  </ScrollView>
-                )}
-
-                {/* 3. Photo Selector Strip when selected recipe has multiple images */}
-                {selectedRecipe && selectedRecipe.images && selectedRecipe.images.length > 1 ? (
-                  <View style={styles.stripWrap}>
-                    <Text style={styles.stripTitle} numberOfLines={1}>
-                      תמונות נוספות של {selectedRecipe.name}
-                    </Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.stripRow}
-                    >
-                      {selectedRecipe.images.map((img, idx) => {
-                        const key = img.id || String(idx);
-                        const thumbUrl = stripUrls[key];
-                        const aiEnhanced = Boolean((img as Record<string, any>).aiEnhanced);
-                        const isTileSelected =
-                          activeImage?.id === img.id || (!activeImage?.id && activeImage === img);
-
-                        return (
-                          <PressableScale
-                            key={key}
-                            testID={`enhancer-image-${img.id || idx}`}
-                            variant="card"
-                            onPress={() => selectImageForEnhance(img)}
-                            accessibilityLabel={`שפר תמונה ${idx + 1} של ${selectedRecipe.name}`}
-                            style={[styles.imageTile, isTileSelected && styles.imageTileSelected]}
-                          >
+                          onPress={() => openStudioForRecipe(recipe)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`שיפור תמונת ${recipe.name}`}
+                          style={({ pressed }) => [
+                            styles.recipeRow,
+                            pressed && styles.recipeRowPressed,
+                          ]}
+                        >
+                          <View style={styles.rowThumbWrap}>
                             {thumbUrl ? (
                               <Image
                                 source={{ uri: thumbUrl }}
-                                style={styles.tileImg}
+                                style={styles.rowThumbImg}
                                 contentFit="cover"
+                                cachePolicy="memory-disk"
                                 transition={120}
                               />
                             ) : (
-                              <View style={styles.tilePlaceholder}>
-                                <ActivityIndicator size="small" color={colors.primary} />
-                              </View>
+                              <Ionicons name="image-outline" size={20} color={colors.ink4} />
                             )}
-                            <View style={styles.tileBadges}>
-                              {img.isPrimary ? <Badge label="ראשית" tone="primary" /> : null}
-                              {aiEnhanced ? <Badge label="AI" tone="success" /> : null}
+                          </View>
+
+                          <View style={styles.rowInfo}>
+                            <Text style={styles.rowTitle} numberOfLines={1}>
+                              {recipe.name}
+                            </Text>
+                            <View style={styles.rowMetaBadges}>
+                              <Text style={styles.rowMetaText}>
+                                {photoCount === 1 ? 'תמונה אחת' : `${photoCount} תמונות`}
+                              </Text>
+                              {hasAiEnhanced ? <Badge label="שופר ב-AI" tone="success" /> : null}
                             </View>
-                          </PressableScale>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                ) : null}
+                          </View>
 
-                {/* 4. Inline AI Enhancer Studio */}
-                <View testID="enhancer-modal" collapsable={false} style={styles.paramsCard}>
-                  {/* Before / After Comparison */}
-                  <View
-                    testID={enhancedResult ? 'enhancer-before-after' : 'enhancer-preview-grid'}
-                    collapsable={false}
-                    style={styles.compareGrid}
-                  >
-                    <PressableScale
-                      variant="card"
-                      disabled={!beforeUrl}
-                      onPress={() => openFullscreen('before')}
-                      style={styles.comparePane}
-                    >
-                      <View style={styles.paneLabelPill}>
-                        <Text style={styles.paneLabelText} maxFontSizeMultiplier={1.2}>
-                          לפני
-                        </Text>
-                      </View>
-                      {loadingBefore ? (
-                        <View style={styles.paneCenter}>
-                          <ActivityIndicator size="small" color={colors.primary} />
-                        </View>
-                      ) : beforeUrl ? (
-                        <Image
-                          source={{ uri: beforeUrl }}
-                          style={styles.paneImage}
-                          contentFit="contain"
-                        />
-                      ) : (
-                        <View style={styles.paneCenter}>
-                          <Ionicons name="image-outline" size={24} color={colors.ink4} />
-                        </View>
-                      )}
-                    </PressableScale>
+                          <Ionicons name="chevron-back" size={18} color={colors.ink3} />
+                        </Pressable>
+                      );
+                    })}
 
-                    <PressableScale
-                      variant="card"
-                      disabled={!enhancedResult}
-                      onPress={() => openFullscreen('after')}
-                      style={styles.comparePane}
-                    >
-                      <View style={styles.paneLabelPill}>
-                        <Text style={styles.paneLabelText} maxFontSizeMultiplier={1.2}>
-                          אחרי
-                        </Text>
-                      </View>
-                      {isEnhancing ? (
-                        <View style={styles.paneCenter}>
-                          <ActivityIndicator size="small" color={colors.primary} />
-                          <Text style={styles.paneHint}>משפר...</Text>
-                        </View>
-                      ) : enhancedResult ? (
-                        <RNImage
-                          source={{ uri: enhancedResult.dataUrl }}
-                          style={styles.paneImage}
-                          resizeMode="contain"
-                        />
-                      ) : (
-                        <View style={styles.paneCenter}>
-                          <Ionicons name="sparkles-outline" size={24} color={colors.ink4} />
-                          <Text style={styles.paneHint}>התוצאה תופיע כאן</Text>
-                        </View>
-                      )}
-                    </PressableScale>
-                  </View>
-
-                  {/* Free-text Instruction Input */}
-                  <View style={styles.instructionBlock}>
-                    <View style={styles.instructionHeader}>
-                      <Text style={styles.axisLabel}>הנחיה נוספת (אופציונלי)</Text>
-                      <Text style={styles.charCounter}>
-                        {instruction.length}/{MAX_ENHANCEMENT_INSTRUCTION_LENGTH}
-                      </Text>
-                    </View>
-                    <TextInput
-                      testID="enhancer-instruction-input"
-                      value={instruction}
-                      onChangeText={(text) =>
-                        setInstruction(text.slice(0, MAX_ENHANCEMENT_INSTRUCTION_LENGTH))
-                      }
-                      maxLength={MAX_ENHANCEMENT_INSTRUCTION_LENGTH}
-                      editable={!formLocked}
-                      placeholder="למשל: הוסף צמח תבלין טרי בצד, תאורה חמימה יותר..."
-                      placeholderTextColor={colors.ink4}
-                      returnKeyType="done"
-                      style={[
-                        styles.instructionInput,
-                        formLocked && styles.instructionInputDisabled,
-                      ]}
-                    />
-                  </View>
-
-                  {statusMessage ? <Text style={styles.statusText}>{statusMessage}</Text> : null}
-
-                  {/* Primary Action Row */}
-                  {!enhancedResult ? (
-                    <Button
-                      testID="enhancer-run-btn"
-                      label={isEnhancing ? 'מעבד...' : 'שפר תמונה'}
-                      variant="primary"
-                      loading={isEnhancing}
-                      disabled={isEnhancing || isSaving || !activeImage}
-                      onPress={() => {
-                        void handleRunEnhance();
-                      }}
-                      fullWidth
-                    />
-                  ) : (
-                    <View style={styles.resultActionsRow}>
+                    {!showAllRecipes && filteredRecipes.length > visibleRecipes.length ? (
                       <Button
-                        testID="enhancer-discard-btn"
-                        label="בטל תוצאה"
+                        label={`הצג את כל המתכונים (${filteredRecipes.length})`}
                         variant="secondary"
-                        disabled={isSaving}
-                        onPress={handleDiscardResult}
-                        style={styles.toolbarBtn}
+                        size="sm"
+                        onPress={() => setShowAllRecipes(true)}
                       />
-                      <Button
-                        testID="enhancer-apply-btn"
-                        label="שמור והחלף"
-                        variant="primary"
-                        loading={isSaving}
-                        disabled={isSaving}
-                        onPress={() => {
-                          void handleApplyEnhanced();
-                        }}
-                        style={styles.toolbarBtn}
-                      />
-                    </View>
-                  )}
-
-                  {/* 4 Parameter Axis Pickers */}
-                  {ENHANCEMENT_AXES.map((axis) => {
-                    const cfg = ENHANCEMENT_PARAMETERS[axis];
-                    const selectedValue = axisValues[axis];
-                    return (
-                      <View key={axis} style={styles.axisBlock}>
-                        <Text style={styles.axisLabel}>{cfg.label}</Text>
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={styles.axisChips}
-                        >
-                          <Chip
-                            testID={`enhancer-param-${axis}-auto`}
-                            label="אוטומטי"
-                            selected={selectedValue === ''}
-                            onPress={() => {
-                              if (formLocked) return;
-                              setAxisValues((prev) => ({ ...prev, [axis]: '' }));
-                            }}
-                          />
-                          {cfg.options.map((opt) => (
-                            <Chip
-                              key={opt.value}
-                              testID={`enhancer-param-${axis}-${opt.value}`}
-                              label={opt.label}
-                              selected={selectedValue === opt.value}
-                              onPress={() => {
-                                if (formLocked) return;
-                                setAxisValues((prev) => ({ ...prev, [axis]: opt.value }));
-                              }}
-                            />
-                          ))}
-                        </ScrollView>
-                      </View>
-                    );
-                  })}
-                </View>
+                    ) : null}
+                  </View>
+                )}
               </>
             )}
           </View>
         ) : null}
       </Card>
+
+      {/* Dedicated AI Image Enhancer Studio Bottom Sheet */}
+      <ModalSheet
+        visible={Boolean(studioRecipe)}
+        testID="enhancer-modal"
+        title={studioRecipe?.name || 'שיפור תמונה (AI)'}
+        subtitle="שיפור תמונה בעזרת AI · התמונה המקורית נשמרת כגיבוי"
+        headerTone="surface2"
+        footerTone="surface1"
+        size="full"
+        expandable
+        initialHeightRatio={0.9}
+        scrollable
+        swipeToDismiss={!isSaving}
+        onClose={handleCloseStudio}
+        footer={
+          <View style={styles.studioFooter}>
+            {statusMessage ? <Text style={styles.statusText}>{statusMessage}</Text> : null}
+            {!enhancedResult ? (
+              <Button
+                testID="enhancer-run-btn"
+                label={isEnhancing ? 'משפר תמונה...' : 'שפר תמונה'}
+                variant="primary"
+                loading={isEnhancing}
+                disabled={isEnhancing || isSaving || !activeImage}
+                onPress={() => {
+                  void handleRunEnhance();
+                }}
+                fullWidth
+                icon={
+                  !isEnhancing ? (
+                    <Ionicons name="sparkles" size={17} color={colors.buttonColor} />
+                  ) : undefined
+                }
+              />
+            ) : (
+              <View style={styles.resultActionsRow}>
+                <Button
+                  testID="enhancer-discard-btn"
+                  label="בטל תוצאה"
+                  variant="secondary"
+                  disabled={isSaving}
+                  onPress={handleDiscardResult}
+                  style={styles.toolbarBtn}
+                />
+                <Button
+                  testID="enhancer-apply-btn"
+                  label="שמור והחלף"
+                  variant="primary"
+                  loading={isSaving}
+                  disabled={isSaving}
+                  onPress={() => {
+                    void handleApplyEnhanced();
+                  }}
+                  style={styles.toolbarBtn}
+                />
+              </View>
+            )}
+          </View>
+        }
+      >
+        <View style={styles.studioBody}>
+          {/* Photo Selector Strip when selected recipe has multiple images */}
+          {studioRecipe && studioRecipe.images && studioRecipe.images.length > 1 ? (
+            <View style={styles.stripWrap}>
+              <Text style={styles.sectionSubLabel}>בחרו תמונה לשיפור</Text>
+              <HorizontalFadeScroll contentContainerStyle={styles.stripRow}>
+                {studioRecipe.images.map((img, idx) => {
+                  const key = img.id || String(idx);
+                  const thumbUrl = stripUrls[key];
+                  const aiEnhanced = Boolean((img as Record<string, any>).aiEnhanced);
+                  const isTileSelected =
+                    activeImage?.id === img.id || (!activeImage?.id && activeImage === img);
+
+                  return (
+                    <PressableScale
+                      key={key}
+                      testID={`enhancer-image-${img.id || idx}`}
+                      variant="card"
+                      disabled={isEnhancing || isSaving}
+                      onPress={() => selectImageForEnhance(img)}
+                      accessibilityLabel={`שפר תמונה ${idx + 1} של ${studioRecipe.name}`}
+                      style={[styles.imageTile, isTileSelected && styles.imageTileSelected]}
+                    >
+                      {thumbUrl ? (
+                        <Image
+                          source={{ uri: thumbUrl }}
+                          style={styles.tileImg}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
+                          transition={120}
+                        />
+                      ) : (
+                        <View style={styles.tilePlaceholder}>
+                          <ActivityIndicator size="small" color={colors.primary} />
+                        </View>
+                      )}
+                      <View style={styles.tileBadges}>
+                        {img.isPrimary ? <Badge label="ראשית" tone="primary" /> : null}
+                        {aiEnhanced ? <Badge label="AI" tone="success" /> : null}
+                      </View>
+                    </PressableScale>
+                  );
+                })}
+              </HorizontalFadeScroll>
+            </View>
+          ) : null}
+
+          {/* Generous Hero Preview (before AI) OR Side-by-Side Before/After (enhancing / ready) */}
+          {!showComparison ? (
+            <PressableScale
+              testID="enhancer-preview-grid"
+              variant="card"
+              disabled={!beforeUrl}
+              onPress={() => openFullscreen('before')}
+              accessibilityRole="button"
+              accessibilityLabel="הגדלת התמונה המקורית"
+              style={styles.singlePreviewCard}
+            >
+              {loadingBefore ? (
+                <View style={styles.paneCenter}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                </View>
+              ) : beforeUrl ? (
+                <Image
+                  source={{ uri: beforeUrl }}
+                  style={styles.paneImage}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={150}
+                />
+              ) : (
+                <View style={styles.paneCenter}>
+                  <Ionicons name="image-outline" size={28} color={colors.ink4} />
+                </View>
+              )}
+              <View style={styles.paneLabelPill} pointerEvents="none">
+                <Text style={styles.paneLabelText} maxFontSizeMultiplier={1.2}>
+                  מקור · הקישו להגדלה
+                </Text>
+              </View>
+            </PressableScale>
+          ) : (
+            <View testID="enhancer-before-after" collapsable={false} style={styles.compareGrid}>
+              <PressableScale
+                variant="card"
+                disabled={!beforeUrl}
+                onPress={() => openFullscreen('before')}
+                accessibilityRole="button"
+                accessibilityLabel="הגדלת תמונה לפני"
+                style={styles.comparePane}
+              >
+                <View style={styles.paneLabelPill} pointerEvents="none">
+                  <Text style={styles.paneLabelText} maxFontSizeMultiplier={1.2}>
+                    לפני
+                  </Text>
+                </View>
+                {beforeUrl ? (
+                  <Image
+                    source={{ uri: beforeUrl }}
+                    style={styles.paneImage}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                  />
+                ) : (
+                  <View style={styles.paneCenter}>
+                    <Ionicons name="image-outline" size={24} color={colors.ink4} />
+                  </View>
+                )}
+              </PressableScale>
+
+              <PressableScale
+                variant="card"
+                disabled={!enhancedResult}
+                onPress={() => openFullscreen('after')}
+                accessibilityRole="button"
+                accessibilityLabel="הגדלת תמונה אחרי"
+                style={styles.comparePane}
+              >
+                <View style={styles.paneLabelPill} pointerEvents="none">
+                  <Text style={styles.paneLabelText} maxFontSizeMultiplier={1.2}>
+                    אחרי
+                  </Text>
+                </View>
+                {isEnhancing ? (
+                  <View style={styles.paneCenter}>
+                    <ActivityIndicator size="small" color={colors.primary} />
+                    <Text style={styles.paneHint}>משפר...</Text>
+                  </View>
+                ) : enhancedResult ? (
+                  <RNImage
+                    source={{ uri: enhancedResult.dataUrl }}
+                    style={styles.paneImage}
+                    resizeMode="cover"
+                  />
+                ) : null}
+              </PressableScale>
+            </View>
+          )}
+
+          {/* Free-text Instruction Input */}
+          <View style={styles.instructionCard}>
+            <View style={styles.instructionHeader}>
+              <Text style={styles.sectionSubLabel}>הנחיה נוספת (אופציונלי)</Text>
+              <Text style={styles.charCounter}>
+                {instruction.length}/{MAX_ENHANCEMENT_INSTRUCTION_LENGTH}
+              </Text>
+            </View>
+            <TextInput
+              testID="enhancer-instruction-input"
+              value={instruction}
+              onChangeText={(text) =>
+                setInstruction(text.slice(0, MAX_ENHANCEMENT_INSTRUCTION_LENGTH))
+              }
+              maxLength={MAX_ENHANCEMENT_INSTRUCTION_LENGTH}
+              editable={!formLocked}
+              placeholder="למשל: הוסף צמח תבלין טרי בצד, תאורה חמימה יותר..."
+              placeholderTextColor={colors.ink4}
+              returnKeyType="done"
+              style={[styles.instructionInput, formLocked && styles.instructionInputDisabled]}
+            />
+          </View>
+
+          {/* Collapsible Advanced Style Presets (auto-chosen by AI unless customized) */}
+          <View style={styles.styleAccordionCard}>
+            <Pressable
+              onPress={() => setStyleOptionsOpen((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: styleOptionsOpen }}
+              style={({ pressed }) => [
+                styles.styleAccordionHeader,
+                pressed && styles.styleAccordionHeaderPressed,
+              ]}
+            >
+              <View style={styles.styleAccordionTitleGroup}>
+                <Ionicons name="options-outline" size={18} color={colors.primaryDark} />
+                <Text style={styles.styleAccordionTitle}>הגדרות סגנון מתקדמות</Text>
+                <Badge
+                  label={selectedStyleCount > 0 ? `${selectedStyleCount} נבחרו` : 'אוטומטי'}
+                  tone={selectedStyleCount > 0 ? 'primary' : 'neutral'}
+                />
+              </View>
+              <Ionicons
+                name={styleOptionsOpen ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={colors.ink3}
+              />
+            </Pressable>
+
+            {styleOptionsOpen ? (
+              <View style={styles.styleAccordionBody}>
+                {ENHANCEMENT_AXES.map((axis) => {
+                  const cfg = ENHANCEMENT_PARAMETERS[axis];
+                  const selectedValue = axisValues[axis];
+                  return (
+                    <View key={axis} style={styles.axisBlock}>
+                      <Text style={styles.axisLabel}>{cfg.label}</Text>
+                      <HorizontalFadeScroll contentContainerStyle={styles.axisChips}>
+                        <Chip
+                          testID={`enhancer-param-${axis}-auto`}
+                          label="אוטומטי"
+                          selected={selectedValue === ''}
+                          onPress={() => {
+                            if (formLocked) return;
+                            setAxisValues((prev) => ({ ...prev, [axis]: '' }));
+                          }}
+                        />
+                        {cfg.options.map((opt) => (
+                          <Chip
+                            key={opt.value}
+                            testID={`enhancer-param-${axis}-${opt.value}`}
+                            label={opt.label}
+                            selected={selectedValue === opt.value}
+                            onPress={() => {
+                              if (formLocked) return;
+                              setAxisValues((prev) => ({ ...prev, [axis]: opt.value }));
+                            }}
+                          />
+                        ))}
+                      </HorizontalFadeScroll>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </ModalSheet>
 
       {/* Sibling Filler Mini-Game during Gemini Enhancement */}
       <GameHostModal
@@ -813,50 +1001,77 @@ const styles = StyleSheet.create({
   recipeList: {
     gap: spacing.xs,
   },
-  recipeItem: {
+  recipeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: spacing.md,
     backgroundColor: colors.surface0,
-    borderRadius: radii.sm,
+    borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.hairline,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    padding: spacing.sm,
   },
-  recipeItemSelected: {
-    borderColor: colors.primary,
-    backgroundColor: statusColors.approvedBg,
+  recipeRowPressed: {
+    backgroundColor: colors.surface2,
   },
-  recipeItemName: {
+  rowThumbWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface2,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rowThumbImg: {
+    width: '100%',
+    height: '100%',
+  },
+  rowInfo: {
     flex: 1,
-    ...fontStyles.bodyMedium,
-    fontSize: typeScale.stepMinus1,
+    minWidth: 0,
+    gap: 3,
+  },
+  rowTitle: {
+    ...fontStyles.bodyBold,
+    fontSize: typeScale.step0,
     color: colors.ink,
     textAlign: 'left',
   },
-  stripWrap: {
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
-    paddingTop: spacing.md,
-    marginTop: spacing.xs,
-    gap: spacing.sm,
+  rowMetaBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
   },
-  stripTitle: {
-    ...fontStyles.bodyBold,
+  rowMetaText: {
+    ...fontStyles.body,
     fontSize: 12,
+    color: colors.ink3,
+    textAlign: 'left',
+  },
+  studioBody: {
+    gap: spacing.md,
+    paddingBottom: spacing.md,
+  },
+  sectionSubLabel: {
+    ...fontStyles.bodyBold,
+    fontSize: typeScale.stepMinus1,
     color: colors.ink2,
     textAlign: 'left',
+  },
+  stripWrap: {
+    gap: spacing.xs,
   },
   stripRow: {
     gap: spacing.sm,
     paddingVertical: 2,
   },
   imageTile: {
-    width: 96,
-    height: 96,
-    borderRadius: radii.sm,
+    width: 76,
+    height: 76,
+    borderRadius: radii.md,
     borderWidth: 1.5,
     borderColor: colors.hairlineStrong,
     backgroundColor: colors.surface2,
@@ -865,7 +1080,7 @@ const styles = StyleSheet.create({
   },
   imageTileSelected: {
     borderColor: colors.primary,
-    borderWidth: 2,
+    borderWidth: 2.5,
   },
   tileImg: {
     width: '100%',
@@ -883,44 +1098,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
   },
-  modalRoot: {
-    flex: 1,
-    backgroundColor: colors.surface0,
-  },
-  modalInner: {
-    flex: 1,
-    position: 'relative',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    gap: spacing.sm,
-  },
-  modalTitle: {
-    flex: 1,
-    ...fontStyles.heading,
-    fontSize: typeScale.step1,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
+  singlePreviewCard: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalBody: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    paddingBottom: spacing['2xl'],
+    overflow: 'hidden',
+    position: 'relative',
   },
   compareGrid: {
     flexDirection: 'row',
@@ -928,7 +1114,7 @@ const styles = StyleSheet.create({
   },
   comparePane: {
     flex: 1,
-    height: 108,
+    aspectRatio: 1,
     backgroundColor: colors.surface2,
     borderRadius: radii.md,
     borderWidth: 1,
@@ -938,12 +1124,12 @@ const styles = StyleSheet.create({
   },
   paneLabelPill: {
     position: 'absolute',
-    top: 6,
-    start: 6,
+    top: 8,
+    start: 8,
     zIndex: 2,
     backgroundColor: statusColors.darkScrim,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
+    paddingVertical: 3,
+    paddingHorizontal: 9,
     borderRadius: radii.pill,
   },
   paneLabelText: {
@@ -969,25 +1155,79 @@ const styles = StyleSheet.create({
     color: colors.ink3,
     textAlign: 'center',
   },
-  tapZoomHint: {
-    ...fontStyles.body,
-    fontSize: 12,
-    color: colors.ink3,
-    textAlign: 'center',
-  },
-  paramsCard: {
+  instructionCard: {
     backgroundColor: colors.surface1,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.hairline,
-    padding: spacing.sm,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  instructionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  charCounter: {
+    ...fontStyles.body,
+    fontSize: 11,
+    color: colors.ink3,
+  },
+  instructionInput: {
+    backgroundColor: colors.surface0,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    minHeight: 44,
+    ...fontStyles.body,
+    fontSize: typeScale.stepMinus1,
+    color: colors.ink,
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  instructionInputDisabled: {
+    opacity: 0.6,
+    backgroundColor: colors.surface2,
+  },
+  styleAccordionCard: {
+    backgroundColor: colors.surface1,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    overflow: 'hidden',
+  },
+  styleAccordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
     gap: spacing.sm,
   },
-  paramsCardTitle: {
+  styleAccordionHeaderPressed: {
+    backgroundColor: colors.surface2,
+  },
+  styleAccordionTitleGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minWidth: 0,
+  },
+  styleAccordionTitle: {
     ...fontStyles.bodyBold,
-    fontSize: 12,
-    color: colors.ink3,
+    fontSize: typeScale.stepMinus1,
+    color: colors.ink,
     textAlign: 'left',
+    flexShrink: 1,
+  },
+  styleAccordionBody: {
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    padding: spacing.md,
+    gap: spacing.md,
   },
   axisBlock: {
     gap: 6,
@@ -1002,50 +1242,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     paddingVertical: 2,
   },
-  instructionBlock: {
-    gap: 6,
-  },
-  instructionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  charCounter: {
-    ...fontStyles.body,
-    fontSize: 11,
-    color: colors.ink3,
-  },
-  instructionInput: {
-    backgroundColor: colors.surface0,
-    borderWidth: 1.5,
-    borderColor: colors.hairlineStrong,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    minHeight: 42,
-    ...fontStyles.body,
-    fontSize: typeScale.stepMinus1,
-    color: colors.ink,
-    textAlign: 'right',
-    writingDirection: 'rtl',
-  },
-  instructionInputDisabled: {
-    opacity: 0.6,
-    backgroundColor: colors.surface2,
+  studioFooter: {
+    gap: spacing.xs,
   },
   statusText: {
     ...fontStyles.bodyMedium,
-    fontSize: typeScale.stepMinus1,
+    fontSize: 12.5,
     color: colors.ink2,
     textAlign: 'left',
-  },
-  modalToolbar: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    ...shadows.level2,
   },
   resultActionsRow: {
     flexDirection: 'row',
@@ -1053,26 +1257,5 @@ const styles = StyleSheet.create({
   },
   toolbarBtn: {
     flex: 1,
-  },
-  savingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: statusColors.overlayBackdrop,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  savingCard: {
-    backgroundColor: colors.surface1,
-    borderRadius: radii.lg,
-    padding: spacing.xl,
-    alignItems: 'center',
-    gap: spacing.md,
-    ...shadows.level3,
-  },
-  savingText: {
-    ...fontStyles.bodyMedium,
-    fontSize: typeScale.step0,
-    color: colors.ink,
-    textAlign: 'center',
   },
 });

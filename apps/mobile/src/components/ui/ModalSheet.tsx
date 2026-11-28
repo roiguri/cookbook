@@ -237,7 +237,7 @@ export function ModalSheet({
 
   // Reserve room at the bottom of the content so TrueSheet's floating footer never covers content
   // and `auto` detent accounts for the full height of content + footer.
-  const reservedBottomPadding = footer ? Math.max(footerHeight, 76) : spacing.lg;
+  const reservedBottomPadding = footer ? Math.max(footerHeight, 76) : bodyPadding ? spacing.lg : 0;
 
   return (
     <TrueSheet

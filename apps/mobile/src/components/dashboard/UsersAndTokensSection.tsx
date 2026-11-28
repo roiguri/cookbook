@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Modal,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -19,6 +18,7 @@ import {
   Card,
   Chip,
   ConfirmDialog,
+  HorizontalFadeScroll,
   ModalSheet,
   PressableScale,
   useToast,
@@ -412,15 +412,17 @@ export function UsersAndTokensSection({
                               <Ionicons name="chevron-down" size={16} color={colors.ink3} />
                             </PressableScale>
 
-                            <Button
-                              testID={`user-role-save-${u.id}`}
-                              label="שמור"
-                              variant={hasRoleChange ? 'primary' : 'secondary'}
-                              size="sm"
-                              loading={isSaving}
-                              disabled={!hasRoleChange || Boolean(savingUid && !isSaving)}
-                              onPress={() => handleSaveRolePress(u)}
-                            />
+                            {hasRoleChange || isSaving ? (
+                              <Button
+                                testID={`user-role-save-${u.id}`}
+                                label="שמור"
+                                variant="primary"
+                                size="sm"
+                                loading={isSaving}
+                                disabled={Boolean(savingUid && !isSaving)}
+                                onPress={() => handleSaveRolePress(u)}
+                              />
+                            ) : null}
                           </View>
                         </View>
                       );
@@ -534,11 +536,7 @@ export function UsersAndTokensSection({
                     {eligibleUsers.length > 0 ? (
                       <View style={styles.tokenCreateBox}>
                         <Text style={styles.subSectionLabel}>הנפקת טוקן אישי למשתמש מאושר:</Text>
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={styles.ownerChipStrip}
-                        >
+                        <HorizontalFadeScroll contentContainerStyle={styles.ownerChipStrip}>
                           {eligibleUsers.map((u) => {
                             const count = tokenCountByUid[u.id] || 0;
                             const label = `${u.fullName || u.email || u.id} (${count}/${effectiveMaxPerUser})`;
@@ -554,7 +552,7 @@ export function UsersAndTokensSection({
                               />
                             );
                           })}
-                        </ScrollView>
+                        </HorizontalFadeScroll>
 
                         {atPerUserLimit ? (
                           <Text style={styles.limitNote}>

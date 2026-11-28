@@ -1,19 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP, STAGE } from '@cookbook/core/recipe-model';
-import { formatIngredientAmount } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
-import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
 import {
   Badge,
   Button,
@@ -23,8 +12,14 @@ import {
   PressableScale,
   useToast,
 } from '@/components/ui';
+import {
+  FullscreenMediaModal,
+  RecipeContent,
+  type FullscreenMediaItem,
+  type RecipeContentRecipe,
+} from '@/components/recipe-detail';
 import { captureError } from '@/services/logger';
-import { RecipeImageService } from '@/services/recipes/recipe-image-service';
+import type { RecipeDoc } from '@/services/recipes/recipe-service';
 import {
   RecipeSubmissionService,
   type PendingSubmissionRow,
@@ -34,6 +29,7 @@ import { UserService, type UserProfileDoc } from '@/services/users/user-service'
 export interface SubmissionsSectionProps {
   items: PendingSubmissionRow[];
   usersById: Record<string, UserProfileDoc>;
+  allRecipesById?: Record<string, RecipeDoc>;
   loading: boolean;
   managerUid: string;
   onMutated: () => void | Promise<void>;
@@ -54,30 +50,22 @@ function formatShortDate(ts: any): string {
   return `${d.getDate()}.${d.getMonth() + 1}`;
 }
 
-function formatBidiAmount(rawAmount: any): string {
-  const formatted = formatIngredientAmount(rawAmount);
-  if (!formatted) return '';
-  return formatted.includes(' ') ? `\u2066${formatted}\u2069` : formatted;
-}
-
-function renderIngredientText(ing: any): string {
-  if (typeof ing === 'string') return ing;
-  if (!ing || typeof ing !== 'object') return String(ing ?? '');
-  const parts = [formatBidiAmount(ing.amount), ing.unit, ing.item]
-    .map((p) => (p ?? '').toString().trim())
-    .filter(Boolean);
-  return parts.join(' ');
-}
-
 export function SubmissionsSection({
   items,
   usersById,
+  allRecipesById = {},
   loading,
   managerUid,
   onMutated,
 }: SubmissionsSectionProps) {
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
+  const rejectDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rejectDelayRef.current) clearTimeout(rejectDelayRef.current);
+    };
+  }, []);
 
   const [expanded, setExpanded] = useState(() => items.length > 0);
   const autoExpandedRef = useRef(items.length > 0);
@@ -92,9 +80,13 @@ export function SubmissionsSection({
   const [extraAuthors, setExtraAuthors] = useState<Record<string, UserProfileDoc | null>>({});
   const [busyRecipeId, setBusyRecipeId] = useState<string | null>(null);
 
-  // Preview modal state
+  // Preview modal state (WYSIWYG RecipeContent + inline fullscreen media viewer)
   const [previewRow, setPreviewRow] = useState<PendingSubmissionRow | null>(null);
-  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [previewServings, setPreviewServings] = useState(4);
+  const [previewChecked, setPreviewChecked] = useState<Record<number, boolean>>({});
+  const [fullscreenVisible, setFullscreenVisible] = useState(false);
+  const [fullscreenItems, setFullscreenItems] = useState<FullscreenMediaItem[]>([]);
+  const [fullscreenIndex, setFullscreenIndex] = useState(0);
 
   // Dual-mode rejection modals
   const [rejectNoteTarget, setRejectNoteTarget] = useState<PendingSubmissionRow | null>(null);
@@ -144,24 +136,39 @@ export function SubmissionsSection({
     };
   }, [items, usersById, extraAuthors]);
 
-  // Load preview primary image when opening recipe preview
+  // Reset interactive preview state when opening/switching a pending submission
   useEffect(() => {
     if (!previewRow?.recipe) {
-      setPreviewImageUrl(null);
+      setFullscreenVisible(false);
+      setFullscreenItems([]);
+      setFullscreenIndex(0);
+      setPreviewChecked({});
       return;
     }
-    let cancelled = false;
-    RecipeImageService.getPrimaryUrl(previewRow.recipe, 'full')
-      .then((url) => {
-        if (!cancelled) setPreviewImageUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setPreviewImageUrl(null);
-      });
-    return () => {
-      cancelled = true;
-    };
+    const baseServings = Number(previewRow.recipe.servings) || 4;
+    setPreviewServings(baseServings);
+    setPreviewChecked({});
+    setFullscreenVisible(false);
   }, [previewRow]);
+
+  const handleTogglePreviewIngredient = useCallback((idx: number) => {
+    setPreviewChecked((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  }, []);
+
+  const handleOpenPreviewFullscreen = useCallback((index: number, media: FullscreenMediaItem[]) => {
+    if (!media.length) return;
+    setFullscreenItems(media);
+    setFullscreenIndex(index);
+    setFullscreenVisible(true);
+  }, []);
+
+  const handleClosePreview = useCallback(() => {
+    if (fullscreenVisible) {
+      setFullscreenVisible(false);
+      return;
+    }
+    setPreviewRow(null);
+  }, [fullscreenVisible]);
 
   const getAuthorDoc = useCallback(
     (row: PendingSubmissionRow): UserProfileDoc | null => {
@@ -212,9 +219,11 @@ export function SubmissionsSection({
   );
 
   const openRejectFlow = useCallback(
-    async (row: PendingSubmissionRow) => {
-      // Close preview modal first so iOS never stacks two native Modals
-      setPreviewRow(null);
+    async (row: PendingSubmissionRow, opts?: { fromPreview?: boolean }) => {
+      const wasPreviewOpen = Boolean(opts?.fromPreview);
+      if (wasPreviewOpen) {
+        setPreviewRow(null);
+      }
 
       // Ensure we know the author's exact role even if users list is still loading
       let author = getAuthorDoc(row);
@@ -227,12 +236,21 @@ export function SubmissionsSection({
       }
 
       const mode: 'note' | 'discard' = author?.role === 'user' ? 'discard' : 'note';
-      if (mode === 'discard') {
-        setDiscardTarget(row);
+      const openTarget = () => {
+        if (mode === 'discard') {
+          setDiscardTarget(row);
+        } else {
+          setRejectReason('');
+          setRejectValidationError(null);
+          setRejectNoteTarget(row);
+        }
+      };
+
+      if (wasPreviewOpen) {
+        if (rejectDelayRef.current) clearTimeout(rejectDelayRef.current);
+        rejectDelayRef.current = setTimeout(openTarget, 240);
       } else {
-        setRejectReason('');
-        setRejectValidationError(null);
-        setRejectNoteTarget(row);
+        openTarget();
       }
     },
     [getAuthorDoc],
@@ -284,10 +302,19 @@ export function SubmissionsSection({
   const previewMeta = useMemo(() => {
     if (!previewRow?.recipe) return null;
     const recipe = previewRow.recipe;
-    const totalTime = (Number(recipe.prepTime) || 0) + (Number(recipe.waitTime) || 0);
+    const mainIngredient =
+      typeof recipe.mainIngredient === 'string' ? recipe.mainIngredient.trim() : '';
+    const tags: string[] = Array.isArray(recipe.tags)
+      ? recipe.tags.map((t: any) => String(t ?? '').trim()).filter(Boolean)
+      : [];
+    const relatedRecipes: Array<{ id: string; name: string }> = Array.isArray(recipe.relatedRecipes)
+      ? recipe.relatedRecipes
+          .map((rid: any) => String(rid ?? '').trim())
+          .filter(Boolean)
+          .map((rid: string) => ({ id: rid, name: allRecipesById[rid]?.name || rid }))
+      : [];
+
     return {
-      categoryLabel: CATEGORY_MAP[recipe.category] || recipe.category || '—',
-      totalTime,
       authorName: getAuthorName(previewRow),
       sentDate: formatShortDate(
         previewRow.resubmittedAt || previewRow.submittedAt || previewRow.createdAt,
@@ -295,8 +322,36 @@ export function SubmissionsSection({
       untested: recipe.stage === STAGE.TO_TRY,
       resubmitted: Boolean(previewRow.resubmittedAt),
       rejectMode: getRejectMode(previewRow),
+      mainIngredient,
+      tags,
+      relatedRecipes,
+      hasExtraMeta: Boolean(mainIngredient) || tags.length > 0 || relatedRecipes.length > 0,
     };
-  }, [previewRow, getAuthorName, getRejectMode]);
+  }, [previewRow, getAuthorName, getRejectMode, allRecipesById]);
+
+  const previewContentRecipe = useMemo<RecipeContentRecipe | null>(() => {
+    if (!previewRow?.recipe) return null;
+    const r = previewRow.recipe;
+    return {
+      id: r.id || previewRow.recipeId || previewRow.id,
+      name: r.name || previewRow.recipeName || '',
+      category: r.category,
+      description: r.description,
+      attribution: r.attribution,
+      difficulty: r.difficulty,
+      prepTime: r.prepTime,
+      waitTime: r.waitTime,
+      servings: r.servings,
+      servingsUnit: r.servingsUnit,
+      ingredients: r.ingredients,
+      ingredientSections: r.ingredientSections,
+      instructions: r.instructions,
+      stages: r.stages,
+      mediaInstructions: r.mediaInstructions,
+      comments: r.comments,
+      images: r.images,
+    };
+  }, [previewRow]);
 
   return (
     <View testID="dashboard-panel-submissions" collapsable={false}>
@@ -357,20 +412,31 @@ export function SubmissionsSection({
                       collapsable={false}
                       style={styles.itemRow}
                     >
-                      <View style={styles.itemHeader}>
+                      <Pressable
+                        onPress={() => setPreviewRow(row)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`תצוגה מקדימה של ${recipe.name || row.recipeName || recipeId}`}
+                        style={({ pressed }) => [
+                          styles.itemHeader,
+                          pressed && styles.itemHeaderPressed,
+                        ]}
+                      >
                         <View style={styles.itemTitleCol}>
                           <Text style={styles.itemName} numberOfLines={2}>
                             {recipe.name || row.recipeName || recipeId}
                           </Text>
-                          <View style={styles.flagsRow}>
-                            {isUntested ? <Badge label="עוד לא נוסה" tone="warning" /> : null}
-                            {isResubmitted ? <Badge label="הגשה חוזרת" tone="neutral" /> : null}
-                          </View>
+                          {isUntested || isResubmitted ? (
+                            <View style={styles.flagsRow}>
+                              {isUntested ? <Badge label="עוד לא נוסה" tone="warning" /> : null}
+                              {isResubmitted ? <Badge label="הגשה חוזרת" tone="neutral" /> : null}
+                            </View>
+                          ) : null}
                           <Text style={styles.itemMeta} numberOfLines={2}>
                             {[categoryLabel, authorName, sentDate].filter(Boolean).join(' · ')}
                           </Text>
                         </View>
-                      </View>
+                        <Ionicons name="chevron-back" size={18} color={colors.ink3} />
+                      </Pressable>
 
                       <View style={styles.itemActions}>
                         <Button
@@ -414,160 +480,127 @@ export function SubmissionsSection({
         ) : null}
       </Card>
 
-      {/* Recipe Preview Modal */}
-      <Modal
+      {/* Full WYSIWYG Recipe Approval Preview Bottom Sheet */}
+      <ModalSheet
         visible={Boolean(previewRow)}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => setPreviewRow(null)}
-      >
-        <View
-          style={[
-            styles.modalRoot,
-            { paddingTop: Math.max(insets.top, 8), paddingBottom: Math.max(insets.bottom, 8) },
-          ]}
-        >
-          <View style={styles.modalHeader}>
-            <View style={styles.modalHeaderText}>
-              <Text style={styles.modalTitle} numberOfLines={1}>
-                {previewRow?.recipe?.name || 'תצוגה מקדימה'}
+        title="סקירת מתכון לאישור"
+        subtitle={
+          previewMeta
+            ? [
+                `הוגש על ידי ${previewMeta.authorName}`,
+                previewMeta.sentDate ? `ב־${previewMeta.sentDate}` : '',
+              ]
+                .filter(Boolean)
+                .join(' ')
+            : undefined
+        }
+        headerTone="surface2"
+        footerTone="surface1"
+        size="full"
+        expandable
+        initialHeightRatio={0.86}
+        scrollable
+        onClose={handleClosePreview}
+        footer={
+          previewRow ? (
+            <View style={styles.previewFooterInner}>
+              <Text style={styles.reviewFooterNote}>
+                באישור המתכון יתפרסם בספר המשפחתי ויישאר גם בספרייה של מי ששלח אותו.
               </Text>
-              {previewMeta ? (
-                <Text style={styles.modalSubtitle} numberOfLines={2}>
-                  {[previewMeta.authorName, previewMeta.sentDate].filter(Boolean).join(' · ')}
-                </Text>
+              <View style={styles.previewToolbar}>
+                <Button
+                  label={previewMeta?.rejectMode === 'discard' ? 'דחייה ומחיקה' : 'דחה'}
+                  variant="danger"
+                  onPress={() => {
+                    void openRejectFlow(previewRow, { fromPreview: true });
+                  }}
+                  style={styles.toolbarBtn}
+                />
+                <Button
+                  label="אשר ופרסם"
+                  variant="primary"
+                  loading={Boolean(busyRecipeId)}
+                  onPress={() => {
+                    void handleApprove(previewRow);
+                  }}
+                  style={styles.toolbarBtn}
+                />
+              </View>
+            </View>
+          ) : undefined
+        }
+      >
+        <View style={styles.previewBody}>
+          {previewMeta && (previewMeta.untested || previewMeta.resubmitted) ? (
+            <View style={styles.reviewBannerBadges}>
+              {previewMeta.untested ? <Badge label="עוד לא נוסה" tone="warning" /> : null}
+              {previewMeta.resubmitted ? <Badge label="הגשה חוזרת" tone="neutral" /> : null}
+            </View>
+          ) : null}
+
+          {/* Full 1:1 WYSIWYG Recipe Detail (all images, prep/wait/servings, attribution, step media, comments) */}
+          {previewContentRecipe ? (
+            <RecipeContent
+              recipe={previewContentRecipe}
+              role="manager"
+              servings={previewServings}
+              onChangeServings={setPreviewServings}
+              checkedIngredients={previewChecked}
+              onToggleIngredient={handleTogglePreviewIngredient}
+              activeStepIndex={0}
+              onSelectStep={() => {}}
+              cookMode={false}
+              onToggleCookMode={() => {}}
+              onOpenFullscreen={handleOpenPreviewFullscreen}
+              hideCookMode
+              servingsTestIDPrefix="submission-preview"
+            />
+          ) : null}
+
+          {/* Review-Only Extra Metadata (fields hidden on Recipe Detail: mainIngredient, tags, relatedRecipes) */}
+          {previewMeta?.hasExtraMeta ? (
+            <View style={styles.extraMetaCard}>
+              <Text style={styles.extraMetaHeading}>פרטי סיווג וקישורים</Text>
+
+              {previewMeta.mainIngredient ? (
+                <View style={styles.extraMetaRow}>
+                  <Text style={styles.extraMetaLabel}>רכיב עיקרי:</Text>
+                  <Text style={styles.extraMetaValue}>{previewMeta.mainIngredient}</Text>
+                </View>
               ) : null}
-            </View>
-            <PressableScale
-              variant="icon"
-              onPress={() => setPreviewRow(null)}
-              accessibilityLabel="סגור"
-              style={styles.closeBtn}
-            >
-              <Ionicons name="close" size={22} color={colors.ink2} />
-            </PressableScale>
-          </View>
 
-          <ScrollView
-            contentContainerStyle={styles.previewBody}
-            showsVerticalScrollIndicator={false}
-          >
-            {previewImageUrl ? (
-              <Image
-                source={{ uri: previewImageUrl }}
-                style={styles.previewImage}
-                contentFit="cover"
-                transition={150}
-              />
-            ) : null}
-
-            {previewMeta ? (
-              <View style={styles.previewBadges}>
-                <Badge label={previewMeta.categoryLabel} tone="neutral" />
-                {previewMeta.totalTime > 0 ? (
-                  <Badge label={`${previewMeta.totalTime} דק׳`} tone="neutral" />
-                ) : null}
-                {previewRow?.recipe?.difficulty ? (
-                  <Badge label={String(previewRow.recipe.difficulty)} tone="neutral" />
-                ) : null}
-                {previewMeta.untested ? <Badge label="עוד לא נוסה" tone="warning" /> : null}
-                {previewMeta.resubmitted ? <Badge label="הגשה חוזרת" tone="neutral" /> : null}
-              </View>
-            ) : null}
-
-            {previewRow?.recipe?.description ? (
-              <Text style={styles.previewDesc}>{previewRow.recipe.description}</Text>
-            ) : null}
-
-            {/* Ingredients */}
-            <View style={styles.previewSection}>
-              <Text style={styles.previewSectionTitle}>מצרכים</Text>
-              {Array.isArray(previewRow?.recipe?.ingredientSections) &&
-              previewRow.recipe.ingredientSections.length > 0 ? (
-                previewRow.recipe.ingredientSections.map((sec: any, sIdx: number) => (
-                  <View key={`sec-${sIdx}`} style={styles.previewSubBlock}>
-                    {sec.title ? <Text style={styles.previewSubTitle}>{sec.title}</Text> : null}
-                    {(sec.items || []).map((ing: any, iIdx: number) => (
-                      <Text key={`ing-${sIdx}-${iIdx}`} style={styles.previewLine}>
-                        • {renderIngredientText(ing)}
-                      </Text>
+              {previewMeta.tags.length > 0 ? (
+                <View style={styles.extraMetaBlock}>
+                  <Text style={styles.extraMetaLabel}>תגיות:</Text>
+                  <View style={styles.extraMetaBadges}>
+                    {previewMeta.tags.map((tag) => (
+                      <Badge key={tag} label={tag} tone="neutral" />
                     ))}
                   </View>
-                ))
-              ) : Array.isArray(previewRow?.recipe?.ingredients) &&
-                previewRow.recipe.ingredients.length > 0 ? (
-                previewRow.recipe.ingredients.map((ing: any, iIdx: number) => (
-                  <Text key={`ing-${iIdx}`} style={styles.previewLine}>
-                    • {renderIngredientText(ing)}
-                  </Text>
-                ))
-              ) : (
-                <Text style={styles.emptyText}>אין מצרכים</Text>
-              )}
-            </View>
+                </View>
+              ) : null}
 
-            {/* Instructions */}
-            <View style={styles.previewSection}>
-              <Text style={styles.previewSectionTitle}>הוראות הכנה</Text>
-              {Array.isArray(previewRow?.recipe?.stages) && previewRow.recipe.stages.length > 0 ? (
-                previewRow.recipe.stages.map((stage: any, stIdx: number) => (
-                  <View key={`stg-${stIdx}`} style={styles.previewSubBlock}>
-                    {stage.title ? <Text style={styles.previewSubTitle}>{stage.title}</Text> : null}
-                    {(stage.instructions || []).map((step: any, stepIdx: number) => (
-                      <Text key={`step-${stIdx}-${stepIdx}`} style={styles.previewLine}>
-                        {stepIdx + 1}. {typeof step === 'string' ? step : step?.text || ''}
-                      </Text>
+              {previewMeta.relatedRecipes.length > 0 ? (
+                <View style={styles.extraMetaBlock}>
+                  <Text style={styles.extraMetaLabel}>מתכונים קשורים:</Text>
+                  <View style={styles.extraMetaBadges}>
+                    {previewMeta.relatedRecipes.map((rel) => (
+                      <Badge key={rel.id} label={rel.name} tone="neutral" />
                     ))}
                   </View>
-                ))
-              ) : Array.isArray(previewRow?.recipe?.instructions) &&
-                previewRow.recipe.instructions.length > 0 ? (
-                previewRow.recipe.instructions.map((step: any, stepIdx: number) => (
-                  <Text key={`step-${stepIdx}`} style={styles.previewLine}>
-                    {stepIdx + 1}. {typeof step === 'string' ? step : step?.text || ''}
-                  </Text>
-                ))
-              ) : (
-                <Text style={styles.emptyText}>אין הוראות הכנה</Text>
-              )}
-            </View>
-
-            {Array.isArray(previewRow?.recipe?.comments) &&
-            previewRow.recipe.comments.length > 0 ? (
-              <View style={styles.previewSection}>
-                <Text style={styles.previewSectionTitle}>הערות</Text>
-                {previewRow.recipe.comments.map((comment: string, cIdx: number) => (
-                  <Text key={`cmt-${cIdx}`} style={styles.previewLine}>
-                    • {comment}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-          </ScrollView>
-
-          {previewRow ? (
-            <View style={styles.previewToolbar}>
-              <Button
-                label={previewMeta?.rejectMode === 'discard' ? 'דחייה ומחיקה' : 'דחה'}
-                variant="danger"
-                onPress={() => {
-                  void openRejectFlow(previewRow);
-                }}
-                style={styles.toolbarBtn}
-              />
-              <Button
-                label="אשר ופרסם"
-                variant="primary"
-                loading={Boolean(busyRecipeId)}
-                onPress={() => {
-                  void handleApprove(previewRow);
-                }}
-                style={styles.toolbarBtn}
-              />
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>
-      </Modal>
+      </ModalSheet>
+
+      <FullscreenMediaModal
+        visible={fullscreenVisible}
+        items={fullscreenItems}
+        initialIndex={fullscreenIndex}
+        onClose={() => setFullscreenVisible(false)}
+      />
 
       {/* Dual-Mode Reject #1: Family / Manager Author -> Mandatory Rejection Note */}
       <ModalSheet
@@ -723,9 +756,13 @@ const styles = StyleSheet.create({
   },
   itemHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+    borderRadius: radii.sm,
+  },
+  itemHeaderPressed: {
+    opacity: 0.72,
   },
   itemTitleCol: {
     flex: 1,
@@ -757,109 +794,68 @@ const styles = StyleSheet.create({
   actionBtn: {
     flex: 1,
   },
-  modalRoot: {
-    flex: 1,
-    backgroundColor: colors.surface0,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    gap: spacing.sm,
-  },
-  modalHeaderText: {
-    flex: 1,
-    gap: 2,
-  },
-  modalTitle: {
-    ...fontStyles.heading,
-    fontSize: typeScale.step2,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  modalSubtitle: {
-    ...fontStyles.body,
-    fontSize: typeScale.stepMinus1,
-    color: colors.ink3,
-    textAlign: 'left',
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   previewBody: {
-    padding: spacing.lg,
     gap: spacing.md,
-    paddingBottom: spacing['2xl'],
+    paddingBottom: spacing.md,
   },
-  previewImage: {
-    width: '100%',
-    height: 220,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface2,
-  },
-  previewBadges: {
+  reviewBannerBadges: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
   },
-  previewDesc: {
-    ...fontStyles.body,
-    fontSize: typeScale.step0,
-    color: colors.ink2,
-    lineHeight: 22,
-    textAlign: 'left',
-  },
-  previewSection: {
+  extraMetaCard: {
     backgroundColor: colors.surface1,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.hairline,
     padding: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
-  previewSectionTitle: {
-    ...fontStyles.heading,
-    fontSize: typeScale.step1,
-    color: colors.ink,
-    textAlign: 'left',
-    marginBottom: 4,
-  },
-  previewSubBlock: {
-    gap: 4,
-    marginBottom: spacing.xs,
-  },
-  previewSubTitle: {
+  extraMetaHeading: {
     ...fontStyles.bodyBold,
     fontSize: typeScale.step0,
-    color: colors.primaryDark,
+    color: colors.ink,
     textAlign: 'left',
   },
-  previewLine: {
-    ...fontStyles.body,
-    fontSize: typeScale.step0,
-    color: colors.ink,
-    lineHeight: 22,
+  extraMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexWrap: 'wrap',
+  },
+  extraMetaBlock: {
+    gap: 6,
+  },
+  extraMetaLabel: {
+    ...fontStyles.bodyBold,
+    fontSize: typeScale.stepMinus1,
+    color: colors.ink3,
     textAlign: 'left',
+  },
+  extraMetaValue: {
+    ...fontStyles.body,
+    fontSize: typeScale.stepMinus1,
+    color: colors.ink,
+    textAlign: 'left',
+  },
+  extraMetaBadges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  previewFooterInner: {
+    gap: spacing.sm,
+  },
+  reviewFooterNote: {
+    ...fontStyles.body,
+    fontSize: 12,
+    color: colors.ink3,
+    textAlign: 'left',
+    lineHeight: 17,
   },
   previewToolbar: {
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    ...shadows.level2,
   },
   toolbarBtn: {
     flex: 1,

@@ -32,6 +32,8 @@ export interface FullscreenMediaModalProps {
   items: FullscreenMediaItem[];
   initialIndex?: number;
   onClose: () => void;
+  /** Render as an absolute overlay instead of a native Modal (safe inside another Modal). */
+  inline?: boolean;
 }
 
 const MIN_ZOOM_SCALE = 1;
@@ -92,6 +94,7 @@ export function FullscreenMediaModal({
   items,
   initialIndex = 0,
   onClose,
+  inline = false,
 }: FullscreenMediaModalProps) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -362,6 +365,167 @@ export function FullscreenMediaModal({
     return Gesture.Simultaneous(doubleTap, pinch, pan);
   }, [animateToTransform, clampTranslations, scaleAnim, translateXAnim, translateYAnim]);
 
+  const viewerBody = (
+    <GestureHandlerRootView style={styles.root}>
+      <View testID="recipe-fullscreen-viewer" collapsable={false} style={styles.root}>
+        <StatusBar barStyle="light-content" />
+
+        {/* Top Bar */}
+        <View style={[styles.topBar, { paddingTop: Math.max(insets.top, spacing.md) }]}>
+          <PressableScale
+            variant="icon"
+            testID="fullscreen-viewer-close-btn"
+            accessibilityRole="button"
+            accessibilityLabel="סגור"
+            onPress={onClose}
+            style={styles.topIconBtn}
+          >
+            <Ionicons name="close" size={24} color={colors.buttonColor} />
+          </PressableScale>
+
+          {hasMultiple ? (
+            <View style={styles.counterPill}>
+              <Text style={styles.counterText} maxFontSizeMultiplier={1.2}>
+                {`\u2066${activeIndex + 1} / ${items.length}\u2069`}
+              </Text>
+            </View>
+          ) : (
+            <View />
+          )}
+
+          {currentItem?.type === 'image' ? (
+            <PressableScale
+              variant="icon"
+              testID="fullscreen-viewer-zoom-btn"
+              accessibilityRole="button"
+              accessibilityLabel={zoomed ? 'הקטן תמונה' : 'הגדל תמונה'}
+              onPress={toggleZoom}
+              style={styles.topIconBtn}
+            >
+              <Ionicons
+                name={zoomed ? 'contract-outline' : 'expand-outline'}
+                size={21}
+                color={colors.buttonColor}
+              />
+            </PressableScale>
+          ) : (
+            <View style={styles.topPlaceholder} />
+          )}
+        </View>
+
+        {/* Media Stage */}
+        <View style={[styles.stage, { height: stageHeight }]} onLayout={handleStageLayout}>
+          {visible && currentItem ? (
+            currentItem.type === 'video' ? (
+              <View style={styles.videoWrap}>
+                <WebView
+                  key={currentItem.uri}
+                  source={{ html: buildVideoHtml(currentItem.uri) }}
+                  style={styles.videoWebView}
+                  originWhitelist={['*']}
+                  javaScriptEnabled
+                  allowsInlineMediaPlayback
+                  allowsFullscreenVideo
+                  mediaPlaybackRequiresUserAction={false}
+                  onLoadEnd={() => setMediaLoading(false)}
+                />
+                {mediaLoading ? (
+                  <View pointerEvents="none" style={styles.loaderOverlay}>
+                    <ActivityIndicator size="large" color={colors.buttonColor} />
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <GestureDetector gesture={composedGesture}>
+                <Animated.View style={styles.gestureFill}>
+                  <Animated.View
+                    style={[
+                      styles.imageTransformWrap,
+                      {
+                        transform: [
+                          { translateX: translateXAnim },
+                          { translateY: translateYAnim },
+                          { scale: scaleAnim },
+                        ],
+                      },
+                    ]}
+                  >
+                    <Image
+                      source={{ uri: currentItem.uri }}
+                      style={styles.fullscreenImage}
+                      contentFit="contain"
+                      transition={150}
+                      onLoadEnd={() => setMediaLoading(false)}
+                    />
+                  </Animated.View>
+                </Animated.View>
+              </GestureDetector>
+            )
+          ) : null}
+        </View>
+
+        {/* Bottom Caption & Navigation Bar */}
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+          {currentItem?.caption ? (
+            <Text style={styles.captionText}>{currentItem.caption}</Text>
+          ) : currentItem?.type === 'image' ? (
+            <Text style={styles.hintText} maxFontSizeMultiplier={1.25}>
+              הקישו פעמיים או צבטו כדי להגדיל
+            </Text>
+          ) : null}
+
+          {hasMultiple ? (
+            <View style={styles.navRow}>
+              <PressableScale
+                testID="fullscreen-viewer-prev-btn"
+                disabled={activeIndex === 0}
+                onPress={handlePrev}
+                accessibilityRole="button"
+                accessibilityLabel="הקודם"
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
+              >
+                <Ionicons name="chevron-forward" size={18} color={colors.buttonColor} />
+                <Text style={styles.navBtnText} maxFontSizeMultiplier={1.2}>
+                  הקודם
+                </Text>
+              </PressableScale>
+
+              <View style={styles.dotsWrap}>
+                {items.map((item, idx) => (
+                  <View
+                    key={item.id || String(idx)}
+                    style={[styles.dot, idx === activeIndex && styles.dotActive]}
+                  />
+                ))}
+              </View>
+
+              <PressableScale
+                testID="fullscreen-viewer-next-btn"
+                disabled={activeIndex >= items.length - 1}
+                onPress={handleNext}
+                accessibilityRole="button"
+                accessibilityLabel="הבא"
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                style={[styles.navBtn, activeIndex >= items.length - 1 && styles.navBtnDisabled]}
+              >
+                <Text style={styles.navBtnText} maxFontSizeMultiplier={1.2}>
+                  הבא
+                </Text>
+                <Ionicons name="chevron-back" size={18} color={colors.buttonColor} />
+              </PressableScale>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </GestureHandlerRootView>
+  );
+
+  if (inline) {
+    if (!visible) return null;
+    return <View style={styles.inlineOverlay}>{viewerBody}</View>;
+  }
+
   return (
     <Modal
       visible={visible}
@@ -370,164 +534,17 @@ export function FullscreenMediaModal({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <GestureHandlerRootView style={styles.root}>
-        <View testID="recipe-fullscreen-viewer" collapsable={false} style={styles.root}>
-          <StatusBar barStyle="light-content" />
-
-          {/* Top Bar */}
-          <View style={[styles.topBar, { paddingTop: Math.max(insets.top, spacing.md) }]}>
-            <PressableScale
-              variant="icon"
-              testID="fullscreen-viewer-close-btn"
-              accessibilityRole="button"
-              accessibilityLabel="סגור"
-              onPress={onClose}
-              style={styles.topIconBtn}
-            >
-              <Ionicons name="close" size={24} color={colors.buttonColor} />
-            </PressableScale>
-
-            {hasMultiple ? (
-              <View style={styles.counterPill}>
-                <Text style={styles.counterText} maxFontSizeMultiplier={1.2}>
-                  {`\u2066${activeIndex + 1} / ${items.length}\u2069`}
-                </Text>
-              </View>
-            ) : (
-              <View />
-            )}
-
-            {currentItem?.type === 'image' ? (
-              <PressableScale
-                variant="icon"
-                testID="fullscreen-viewer-zoom-btn"
-                accessibilityRole="button"
-                accessibilityLabel={zoomed ? 'הקטן תמונה' : 'הגדל תמונה'}
-                onPress={toggleZoom}
-                style={styles.topIconBtn}
-              >
-                <Ionicons
-                  name={zoomed ? 'contract-outline' : 'expand-outline'}
-                  size={21}
-                  color={colors.buttonColor}
-                />
-              </PressableScale>
-            ) : (
-              <View style={styles.topPlaceholder} />
-            )}
-          </View>
-
-          {/* Media Stage */}
-          <View style={[styles.stage, { height: stageHeight }]} onLayout={handleStageLayout}>
-            {visible && currentItem ? (
-              currentItem.type === 'video' ? (
-                <View style={styles.videoWrap}>
-                  <WebView
-                    key={currentItem.uri}
-                    source={{ html: buildVideoHtml(currentItem.uri) }}
-                    style={styles.videoWebView}
-                    originWhitelist={['*']}
-                    javaScriptEnabled
-                    allowsInlineMediaPlayback
-                    allowsFullscreenVideo
-                    mediaPlaybackRequiresUserAction={false}
-                    onLoadEnd={() => setMediaLoading(false)}
-                  />
-                  {mediaLoading ? (
-                    <View pointerEvents="none" style={styles.loaderOverlay}>
-                      <ActivityIndicator size="large" color={colors.buttonColor} />
-                    </View>
-                  ) : null}
-                </View>
-              ) : (
-                <GestureDetector gesture={composedGesture}>
-                  <Animated.View style={styles.gestureFill}>
-                    <Animated.View
-                      style={[
-                        styles.imageTransformWrap,
-                        {
-                          transform: [
-                            { translateX: translateXAnim },
-                            { translateY: translateYAnim },
-                            { scale: scaleAnim },
-                          ],
-                        },
-                      ]}
-                    >
-                      <Image
-                        source={{ uri: currentItem.uri }}
-                        style={styles.fullscreenImage}
-                        contentFit="contain"
-                        transition={150}
-                        onLoadEnd={() => setMediaLoading(false)}
-                      />
-                    </Animated.View>
-                  </Animated.View>
-                </GestureDetector>
-              )
-            ) : null}
-          </View>
-
-          {/* Bottom Caption & Navigation Bar */}
-          <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-            {currentItem?.caption ? (
-              <Text style={styles.captionText}>{currentItem.caption}</Text>
-            ) : currentItem?.type === 'image' ? (
-              <Text style={styles.hintText} maxFontSizeMultiplier={1.25}>
-                הקישו פעמיים או צבטו כדי להגדיל
-              </Text>
-            ) : null}
-
-            {hasMultiple ? (
-              <View style={styles.navRow}>
-                <PressableScale
-                  testID="fullscreen-viewer-prev-btn"
-                  disabled={activeIndex === 0}
-                  onPress={handlePrev}
-                  accessibilityRole="button"
-                  accessibilityLabel="הקודם"
-                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                  style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
-                >
-                  <Ionicons name="chevron-forward" size={18} color={colors.buttonColor} />
-                  <Text style={styles.navBtnText} maxFontSizeMultiplier={1.2}>
-                    הקודם
-                  </Text>
-                </PressableScale>
-
-                <View style={styles.dotsWrap}>
-                  {items.map((item, idx) => (
-                    <View
-                      key={item.id || String(idx)}
-                      style={[styles.dot, idx === activeIndex && styles.dotActive]}
-                    />
-                  ))}
-                </View>
-
-                <PressableScale
-                  testID="fullscreen-viewer-next-btn"
-                  disabled={activeIndex >= items.length - 1}
-                  onPress={handleNext}
-                  accessibilityRole="button"
-                  accessibilityLabel="הבא"
-                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                  style={[styles.navBtn, activeIndex >= items.length - 1 && styles.navBtnDisabled]}
-                >
-                  <Text style={styles.navBtnText} maxFontSizeMultiplier={1.2}>
-                    הבא
-                  </Text>
-                  <Ionicons name="chevron-back" size={18} color={colors.buttonColor} />
-                </PressableScale>
-              </View>
-            ) : null}
-          </View>
-        </View>
-      </GestureHandlerRootView>
+      {viewerBody}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  inlineOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 999,
+    backgroundColor: colors.ink,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.ink,

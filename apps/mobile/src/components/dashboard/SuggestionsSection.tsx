@@ -1,13 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP } from '@cookbook/core/recipe-model';
 import { buildRecipeDiffModel } from '@cookbook/core/recipe-utils/recipe-diff-utils';
 import { formatIngredientAmount } from '@cookbook/core/recipe-utils/recipe-ingredients-utils';
-import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import { Badge, Button, Card, PressableScale, useToast } from '@/components/ui';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
+import {
+  Badge,
+  Button,
+  Card,
+  HorizontalFadeScroll,
+  ModalSheet,
+  PressableScale,
+  useToast,
+} from '@/components/ui';
+import { FullscreenMediaModal, type FullscreenMediaItem } from '@/components/recipe-detail';
 import { captureError } from '@/services/logger';
 import { MediaInstructionService } from '@/services/recipes/media-instruction-service';
 import {
@@ -69,7 +77,6 @@ export function SuggestionsSection({
   onApproved,
   onRejected,
 }: SuggestionsSectionProps) {
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
   const [expanded, setExpanded] = useState(() => suggestions.length > 0);
@@ -89,6 +96,9 @@ export function SuggestionsSection({
 
   const [resolvedImages, setResolvedImages] = useState<ResolvedDiffImage[]>([]);
   const [resolvedMedia, setResolvedMedia] = useState<ResolvedDiffMedia[]>([]);
+  const [fullscreenVisible, setFullscreenVisible] = useState(false);
+  const [fullscreenItems, setFullscreenItems] = useState<FullscreenMediaItem[]>([]);
+  const [fullscreenIndex, setFullscreenIndex] = useState(0);
 
   const perRecipeCount = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -210,9 +220,65 @@ export function SuggestionsSection({
   }, [diffModel]);
 
   const handleCloseReview = useCallback(() => {
+    if (fullscreenVisible) {
+      setFullscreenVisible(false);
+      return;
+    }
     if (actionBusy) return;
     setActiveSuggestion(null);
-  }, [actionBusy]);
+  }, [fullscreenVisible, actionBusy]);
+
+  const handleOpenDiffImage = useCallback(
+    (clickedKey: string) => {
+      const withUrls = resolvedImages.filter((img) => Boolean(img.url));
+      if (!withUrls.length) return;
+      const items: FullscreenMediaItem[] = withUrls.map((img) => ({
+        id: img.key,
+        type: 'image',
+        uri: img.url!,
+        caption:
+          img.kind === 'added'
+            ? 'תמונה שנוספה'
+            : img.kind === 'removed'
+              ? 'תמונה שהוסרה'
+              : img.isPrimary
+                ? 'תמונה ראשית'
+                : undefined,
+      }));
+      const idx = Math.max(
+        0,
+        withUrls.findIndex((img) => img.key === clickedKey),
+      );
+      setFullscreenItems(items);
+      setFullscreenIndex(idx);
+      setFullscreenVisible(true);
+    },
+    [resolvedImages],
+  );
+
+  const handleOpenDiffMedia = useCallback(
+    (clickedKey: string) => {
+      const withUrls = resolvedMedia.filter((m) => Boolean(m.url));
+      if (!withUrls.length) return;
+      const items: FullscreenMediaItem[] = withUrls.map((m) => ({
+        id: m.key,
+        type: m.type,
+        uri: m.url!,
+        caption:
+          m.kind === 'changed'
+            ? `${m.captionBefore || '—'} ← ${m.captionAfter || '—'}`
+            : m.caption || undefined,
+      }));
+      const idx = Math.max(
+        0,
+        withUrls.findIndex((m) => m.key === clickedKey),
+      );
+      setFullscreenItems(items);
+      setFullscreenIndex(idx);
+      setFullscreenVisible(true);
+    },
+    [resolvedMedia],
+  );
 
   const handleApprove = useCallback(async () => {
     if (!activeSuggestion || actionBusy) return;
@@ -364,43 +430,54 @@ export function SuggestionsSection({
         ) : null}
       </Card>
 
-      {/* Edit Suggestion Diff Review Modal */}
-      <Modal
+      {/* Edit Suggestion Diff Review Bottom Sheet */}
+      <ModalSheet
         visible={Boolean(activeSuggestion)}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={handleCloseReview}
-      >
-        <View
-          testID="suggestion-review-modal"
-          collapsable={false}
-          style={[
-            styles.modalRoot,
-            { paddingTop: Math.max(insets.top, 8), paddingBottom: Math.max(insets.bottom, 8) },
-          ]}
-        >
-          {/* Header */}
-          <View style={styles.modalHeader}>
-            <View style={styles.modalHeaderText}>
-              <Text style={styles.modalTitle}>סקירת הצעת עריכה</Text>
-              {activeSuggestion ? (
-                <Text style={styles.modalSubtitle} numberOfLines={2}>
-                  מתכון: {activeSuggestion.recipeName || activeSuggestion.recipeId} · הוצע על ידי{' '}
-                  {activeSuggestion.suggestedByName || activeSuggestion.suggestedBy}
-                </Text>
-              ) : null}
-            </View>
-            <PressableScale
-              variant="icon"
-              disabled={Boolean(actionBusy)}
-              onPress={handleCloseReview}
-              accessibilityLabel="סגור"
-              style={styles.closeBtn}
-            >
-              <Ionicons name="close" size={22} color={colors.ink2} />
-            </PressableScale>
+        testID="suggestion-review-modal"
+        title="סקירת הצעת עריכה"
+        subtitle={
+          activeSuggestion
+            ? `מתכון: ${activeSuggestion.recipeName || activeSuggestion.recipeId} · הוצע על ידי ${
+                activeSuggestion.suggestedByName || activeSuggestion.suggestedBy
+              }`
+            : undefined
+        }
+        headerTone="surface2"
+        footerTone="surface1"
+        size="full"
+        expandable
+        initialHeightRatio={0.86}
+        scrollable
+        swipeToDismiss={!actionBusy}
+        onClose={handleCloseReview}
+        footer={
+          <View style={styles.modalToolbar}>
+            <Button
+              testID="suggestion-reject-btn"
+              label="דחה"
+              variant="danger"
+              loading={actionBusy === 'reject'}
+              disabled={actionBusy === 'approve' || loadingDiff}
+              onPress={() => {
+                void handleReject();
+              }}
+              style={styles.toolbarBtn}
+            />
+            <Button
+              testID="suggestion-approve-btn"
+              label="אשר והחל"
+              variant="primary"
+              loading={actionBusy === 'approve'}
+              disabled={actionBusy === 'reject' || loadingDiff}
+              onPress={() => {
+                void handleApprove();
+              }}
+              style={styles.toolbarBtn}
+            />
           </View>
-
+        }
+      >
+        <View style={styles.diffSheetBody}>
           {/* Optional note & multi-suggestion warning */}
           {activeSuggestion?.note ? (
             <View style={styles.modalNoteBanner}>
@@ -429,10 +506,7 @@ export function SuggestionsSection({
               <Text style={styles.emptyText}>אין שינויים בתוכן.</Text>
             </View>
           ) : (
-            <ScrollView
-              contentContainerStyle={styles.diffScrollContent}
-              showsVerticalScrollIndicator={false}
-            >
+            <View style={styles.diffScrollContent}>
               {/* Metadata Diff */}
               {Array.isArray(diffModel.meta) && diffModel.meta.length > 0 ? (
                 <View style={styles.diffSection}>
@@ -482,14 +556,15 @@ export function SuggestionsSection({
                       <Badge label="התמונה הראשית עודכנה" tone="warning" />
                     ) : null}
                   </View>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.thumbsRow}
-                  >
+                  <HorizontalFadeScroll contentContainerStyle={styles.thumbsRow}>
                     {resolvedImages.map((img) => (
-                      <View
+                      <PressableScale
                         key={img.key}
+                        variant="card"
+                        disabled={!img.url}
+                        onPress={() => handleOpenDiffImage(img.key)}
+                        accessibilityRole="button"
+                        accessibilityLabel="הגדלת תמונה"
                         style={[
                           styles.thumbCard,
                           img.kind === 'added' && styles.thumbAdded,
@@ -501,6 +576,7 @@ export function SuggestionsSection({
                             source={{ uri: img.url }}
                             style={styles.thumbImage}
                             contentFit="cover"
+                            cachePolicy="memory-disk"
                           />
                         ) : (
                           <View style={styles.thumbPlaceholder}>
@@ -512,9 +588,9 @@ export function SuggestionsSection({
                           {img.kind === 'removed' ? <Badge label="הוסר" tone="danger" /> : null}
                           {img.isPrimary ? <Badge label="ראשי" tone="neutral" /> : null}
                         </View>
-                      </View>
+                      </PressableScale>
                     ))}
-                  </ScrollView>
+                  </HorizontalFadeScroll>
                 </View>
               ) : null}
 
@@ -624,14 +700,15 @@ export function SuggestionsSection({
               {resolvedMedia.length > 0 ? (
                 <View style={styles.diffSection}>
                   <Text style={styles.diffSectionTitle}>מדיה (הוראות מצולמות)</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.thumbsRow}
-                  >
+                  <HorizontalFadeScroll contentContainerStyle={styles.thumbsRow}>
                     {resolvedMedia.map((m) => (
                       <View key={m.key} style={styles.mediaDiffCol}>
-                        <View
+                        <PressableScale
+                          variant="card"
+                          disabled={!m.url}
+                          onPress={() => handleOpenDiffMedia(m.key)}
+                          accessibilityRole="button"
+                          accessibilityLabel="הגדלת מדיה"
                           style={[
                             styles.thumbCard,
                             m.kind === 'added' && styles.thumbAdded,
@@ -643,6 +720,7 @@ export function SuggestionsSection({
                               source={{ uri: m.url }}
                               style={styles.thumbImage}
                               contentFit="cover"
+                              cachePolicy="memory-disk"
                             />
                           ) : (
                             <View style={styles.thumbPlaceholder}>
@@ -671,7 +749,7 @@ export function SuggestionsSection({
                               }
                             />
                           </View>
-                        </View>
+                        </PressableScale>
                         {m.kind === 'changed' ? (
                           <Text style={styles.mediaCaptionDiff} numberOfLines={2}>
                             {m.captionBefore || '—'} ← {m.captionAfter || '—'}
@@ -683,7 +761,7 @@ export function SuggestionsSection({
                         ) : null}
                       </View>
                     ))}
-                  </ScrollView>
+                  </HorizontalFadeScroll>
                 </View>
               ) : null}
 
@@ -740,36 +818,17 @@ export function SuggestionsSection({
                   </View>
                 </View>
               ) : null}
-            </ScrollView>
+            </View>
           )}
-
-          {/* Pinned Bottom Toolbar */}
-          <View style={styles.modalToolbar}>
-            <Button
-              testID="suggestion-reject-btn"
-              label="דחה"
-              variant="danger"
-              loading={actionBusy === 'reject'}
-              disabled={actionBusy === 'approve' || loadingDiff}
-              onPress={() => {
-                void handleReject();
-              }}
-              style={styles.toolbarBtn}
-            />
-            <Button
-              testID="suggestion-approve-btn"
-              label="אשר והחל"
-              variant="primary"
-              loading={actionBusy === 'approve'}
-              disabled={actionBusy === 'reject' || loadingDiff}
-              onPress={() => {
-                void handleApprove();
-              }}
-              style={styles.toolbarBtn}
-            />
-          </View>
         </View>
-      </Modal>
+      </ModalSheet>
+
+      <FullscreenMediaModal
+        visible={fullscreenVisible}
+        items={fullscreenItems}
+        initialIndex={fullscreenIndex}
+        onClose={() => setFullscreenVisible(false)}
+      />
     </View>
   );
 }
@@ -900,51 +959,17 @@ const styles = StyleSheet.create({
     color: colors.ink3,
     textAlign: 'left',
   },
-  modalRoot: {
-    flex: 1,
-    backgroundColor: colors.surface0,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    gap: spacing.sm,
-  },
-  modalHeaderText: {
-    flex: 1,
-    gap: 2,
-  },
-  modalTitle: {
-    ...fontStyles.heading,
-    fontSize: typeScale.step2,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  modalSubtitle: {
-    ...fontStyles.body,
-    fontSize: typeScale.stepMinus1,
-    color: colors.ink3,
-    textAlign: 'left',
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
+  diffSheetBody: {
+    gap: spacing.md,
+    paddingBottom: spacing.md,
   },
   modalNoteBanner: {
     backgroundColor: colors.surface2,
-    paddingHorizontal: spacing.lg,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
+    borderWidth: 1,
+    borderColor: colors.hairline,
   },
   modalNoteText: {
     ...fontStyles.bodyMedium,
@@ -957,10 +982,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: statusColors.pendingBg,
-    paddingHorizontal: spacing.lg,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
+    borderWidth: 1,
+    borderColor: colors.hairline,
   },
   multiWarningText: {
     flex: 1,
@@ -970,16 +996,13 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   centerState: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
     padding: spacing.xl,
   },
   diffScrollContent: {
-    padding: spacing.lg,
     gap: spacing.lg,
-    paddingBottom: spacing['2xl'],
   },
   diffSection: {
     gap: spacing.sm,
@@ -1145,12 +1168,6 @@ const styles = StyleSheet.create({
   modalToolbar: {
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    ...shadows.level2,
   },
   toolbarBtn: {
     flex: 1,

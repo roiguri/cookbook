@@ -1,16 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP } from '@cookbook/core/recipe-model';
 import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
@@ -20,6 +10,8 @@ import {
   Card,
   Chip,
   ConfirmDialog,
+  HorizontalFadeScroll,
+  ModalSheet,
   PressableScale,
   useToast,
 } from '@/components/ui';
@@ -28,7 +20,6 @@ import {
   type RecipeFormCollectedData,
   type RecipeFormHandle,
 } from '@/components/recipe-form';
-import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { captureError } from '@/services/logger';
 import { updateRecipeWithAssets } from '@/services/recipes/recipe-edit-suggestion-service';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
@@ -50,8 +41,6 @@ export function AllRecipesSection({
   managerUid,
   onMutated,
 }: AllRecipesSectionProps) {
-  const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardVisible();
   const { showToast } = useToast();
 
   const [expanded, setExpanded] = useState(false);
@@ -256,13 +245,9 @@ export function AllRecipesSection({
 
             {/* Category Filter Chips */}
             {categories.length > 0 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.categoryStrip}
-              >
+              <HorizontalFadeScroll contentContainerStyle={styles.categoryStrip}>
                 <Chip
-                  label="סינון לפי קטגוריה: הכל"
+                  label="הכל"
                   selected={selectedCategory === ''}
                   onPress={() => setSelectedCategory('')}
                 />
@@ -274,7 +259,7 @@ export function AllRecipesSection({
                     onPress={() => setSelectedCategory((prev) => (prev === cat.key ? '' : cat.key))}
                   />
                 ))}
-              </ScrollView>
+              </HorizontalFadeScroll>
             ) : null}
 
             {/* Recipe Rows */}
@@ -298,15 +283,26 @@ export function AllRecipesSection({
                       collapsable={false}
                       style={styles.recipeRow}
                     >
-                      <View style={styles.recipeInfo}>
-                        <Text style={styles.recipeName} numberOfLines={2}>
-                          {recipe.name}
-                        </Text>
-                        <View style={styles.chipsRow}>
-                          <Badge label={categoryLabel} tone="neutral" />
-                          <Badge label={`${totalTime} דק׳`} tone="neutral" />
+                      <Pressable
+                        onPress={() => router.push(`/recipe/${recipe.id}`)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`פתיחת ${recipe.name}`}
+                        style={({ pressed }) => [
+                          styles.recipeInfoRow,
+                          pressed && styles.recipeInfoPressed,
+                        ]}
+                      >
+                        <View style={styles.recipeInfo}>
+                          <Text style={styles.recipeName} numberOfLines={2}>
+                            {recipe.name}
+                          </Text>
+                          <View style={styles.chipsRow}>
+                            <Badge label={categoryLabel} tone="neutral" />
+                            <Badge label={`${totalTime} דק׳`} tone="neutral" />
+                          </View>
                         </View>
-                      </View>
+                        <Ionicons name="chevron-back" size={18} color={colors.ink3} />
+                      </Pressable>
 
                       <View style={styles.recipeActions}>
                         <Button
@@ -347,71 +343,49 @@ export function AllRecipesSection({
         ) : null}
       </Card>
 
-      {/* Direct-Publish Recipe Edit Modal */}
-      <Modal
+      {/* Direct-Publish Recipe Edit Bottom Sheet */}
+      <ModalSheet
         visible={Boolean(editingRecipe)}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={handleRequestCloseEdit}
+        title={isPreview ? 'תצוגה מקדימה' : 'עריכת מתכון'}
+        subtitle={editingRecipe ? `${editingRecipe.name} · פרסום ישיר לספר המשפחתי` : undefined}
+        headerTone="surface2"
+        size="full"
+        expandable
+        initialHeightRatio={0.92}
+        scrollable={false}
+        bodyPadding={false}
+        swipeToDismiss={!editDirty && !savingEdit}
+        onClose={handleRequestCloseEdit}
       >
-        <KeyboardAvoidingView
-          behavior="padding"
-          enabled={Platform.OS === 'ios' || keyboardVisible}
-          style={[styles.modalRoot, { paddingTop: Math.max(insets.top, 8) }]}
-        >
-          <View style={styles.modalHeader}>
-            <View style={styles.modalHeaderText}>
-              <Text style={styles.modalTitle} numberOfLines={1}>
-                {isPreview ? 'תצוגה מקדימה' : 'עריכת מתכון'}
-              </Text>
-              {editingRecipe ? (
-                <Text style={styles.modalSubtitle} numberOfLines={1}>
-                  {editingRecipe.name} · פרסום ישיר לספר המשפחתי
-                </Text>
-              ) : null}
-            </View>
-            <PressableScale
-              variant="icon"
-              disabled={savingEdit}
-              onPress={handleRequestCloseEdit}
-              accessibilityLabel="סגור"
-              style={styles.closeBtn}
-            >
-              <Ionicons name="close" size={22} color={colors.ink2} />
-            </PressableScale>
-          </View>
+        <View style={styles.modalBody}>
+          {editingRecipe ? (
+            <RecipeForm
+              ref={formRef}
+              initialRecipe={editingRecipe}
+              excludeRecipeId={editingRecipe.id}
+              directPublish
+              showAiImport={false}
+              showPreviewToggle
+              submitLabel="שמור ופרסם"
+              submitting={savingEdit}
+              onDirtyChange={setEditDirty}
+              onPreviewChange={setIsPreview}
+              onSubmit={handleEditSubmit}
+            />
+          ) : null}
+        </View>
+      </ModalSheet>
 
-          <View style={styles.modalBody}>
-            {editingRecipe ? (
-              <RecipeForm
-                ref={formRef}
-                initialRecipe={editingRecipe}
-                excludeRecipeId={editingRecipe.id}
-                directPublish
-                showAiImport={false}
-                showPreviewToggle
-                submitLabel="שמור ופרסם"
-                submitting={savingEdit}
-                onDirtyChange={setEditDirty}
-                onPreviewChange={setIsPreview}
-                onSubmit={handleEditSubmit}
-              />
-            ) : null}
-          </View>
-        </KeyboardAvoidingView>
-
-        <ConfirmDialog
-          inline
-          visible={discardEditConfirmOpen}
-          title="שינויים לא נשמרו"
-          message="יש לך שינויים שלא נשמרו שיאבדו. האם לסגור בלי לשמור?"
-          confirmLabel="סגור בלי לשמור"
-          cancelLabel="המשך עריכה"
-          destructive
-          onConfirm={handleForceCloseEdit}
-          onCancel={() => setDiscardEditConfirmOpen(false)}
-        />
-      </Modal>
+      <ConfirmDialog
+        visible={discardEditConfirmOpen}
+        title="שינויים לא נשמרו"
+        message="יש לך שינויים שלא נשמרו שיאבדו. האם לסגור בלי לשמור?"
+        confirmLabel="סגור בלי לשמור"
+        cancelLabel="המשך עריכה"
+        destructive
+        onConfirm={handleForceCloseEdit}
+        onCancel={() => setDiscardEditConfirmOpen(false)}
+      />
 
       {/* Delete Recipe Confirmation Dialog */}
       <ConfirmDialog
@@ -526,8 +500,19 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.sm,
   },
+  recipeInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  recipeInfoPressed: {
+    opacity: 0.72,
+  },
   recipeInfo: {
+    flex: 1,
     gap: 6,
+    minWidth: 0,
   },
   recipeName: {
     ...fontStyles.bodyBold,
@@ -544,45 +529,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-  },
-  modalRoot: {
-    flex: 1,
-    backgroundColor: colors.surface0,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    gap: spacing.sm,
-  },
-  modalHeaderText: {
-    flex: 1,
-    gap: 2,
-  },
-  modalTitle: {
-    ...fontStyles.heading,
-    fontSize: typeScale.step2,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  modalSubtitle: {
-    ...fontStyles.body,
-    fontSize: typeScale.stepMinus1,
-    color: colors.ink3,
-    textAlign: 'left',
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   modalBody: {
     flex: 1,

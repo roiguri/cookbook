@@ -1,16 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontStyles, radii, spacing } from '@/theme';
+import { colors, radii, spacing } from '@/theme';
 import { PressableScale, StackHeader, useToast } from '@/components/ui';
 import {
   AiEnhancerSection,
@@ -266,7 +259,7 @@ export default function DashboardScreen() {
         endAction={
           <PressableScale
             testID="dashboard-refresh-btn"
-            variant="button"
+            variant="icon"
             disabled={refreshingAll}
             onPress={() => {
               void refreshAll({ notify: true });
@@ -278,11 +271,8 @@ export default function DashboardScreen() {
             {refreshingAll ? (
               <ActivityIndicator size="small" color={colors.primaryDark} />
             ) : (
-              <Ionicons name="refresh" size={16} color={colors.primaryDark} />
+              <Ionicons name="refresh" size={20} color={colors.primaryDark} />
             )}
-            <Text style={styles.masterRefreshLabel} maxFontSizeMultiplier={1.2}>
-              רענן הכל
-            </Text>
           </PressableScale>
         }
       />
@@ -313,6 +303,7 @@ export default function DashboardScreen() {
         <SubmissionsSection
           items={submissions}
           usersById={usersById}
+          allRecipesById={allRecipesById}
           loading={isInitialLoading}
           managerUid={managerUid}
           onMutated={handleRecipesAndQueueMutated}
@@ -371,21 +362,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface0,
   },
   masterRefreshBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
     backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    borderRadius: radii.pill,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-  },
-  masterRefreshLabel: {
-    ...fontStyles.bodyBold,
-    fontSize: 12,
-    color: colors.primaryDark,
-    includeFontPadding: false,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContent: {
     paddingHorizontal: spacing.md,
