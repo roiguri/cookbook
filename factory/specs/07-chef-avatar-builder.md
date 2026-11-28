@@ -26,14 +26,14 @@ Signed-in users customize a playful, flat-illustrated family Chef Avatar inside 
      8. `hat` — `כובע` (10 hat tiles + embedded `צבע בד` palette)
      9. `outfit` — `מדים` (4 outfit tiles + embedded `צבע בד` palette)
      10. `background` — `רקע` (colour swatches only)
-   - Option tiles render cropped SVG thumbnails (`renderAvatarSvg(..., { viewBox: part.crop })` with transparent background `'none'`).
+   - Option tiles render cropped SVG thumbnails inside a `HorizontalFadeScroll` strip using square-normalized `viewBox` (`squareViewBox(part.crop)`, avoiding Android `react-native-svg` `ViewBox.java` non-square offset bugs) and DiceBear `<mask>` stripping (`cleanAvatarSvg`) with transparent background `'none'`.
    - Action controls:
      - **`הפתע אותי`** (`avatar-randomize-btn`): calls `randomAvatarConfig()` from `chef-avatar.js`.
      - **`ביטול השינויים`** (`avatar-undo-btn`): reverts edits back to initial baseline config.
      - **`שמירת האווטאר`** (`avatar-save-btn`, displays `שומר…` while saving): checks `isBuilt = isBuiltAvatarUrl(avatarUrl) && !!avatarConfig`. Disabled with status text `'זה האווטאר שלך כרגע.'` when `isBuilt && !hasUnsavedChanges`; stays enabled when `!isBuilt` (so users on initial/Google avatar can save the default chef immediately).
 3. **Unsaved-Changes Close Guard:**
    - Computes `hasUnsavedChanges` by comparing normalized current config against the tab's initial baseline (`users/{uid}.avatarConfig ? normalizeAvatarConfig(saved) : DEFAULT_AVATAR_CONFIG`) so opening & closing unedited NEVER falsely prompts when `avatarConfig` is `null`!
-   - Attempting to close the profile modal (✕ button, Android hardware back button, backdrop tap, or footer `הארוחה שלי` button) while `hasUnsavedChanges === true` opens a confirmation dialog (`avatar-unsaved-dialog`):
+   - Attempting to leave the avatar editor (stack back button, Android hardware back button, or switching profile tabs) while `hasUnsavedChanges === true` opens a confirmation dialog (`avatar-unsaved-dialog`):
      - Title: **`לסגור בלי לשמור?`**
      - Body: **`השינויים באווטאר לא נשמרו ויאבדו.`**
      - Buttons: **`סגור בלי לשמור`** (`avatar-discard-btn`) and **`המשך לערוך`** (`avatar-keep-editing-btn`, default/dismiss keeps editing).

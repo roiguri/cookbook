@@ -18,7 +18,11 @@ export const SLICES = Object.freeze([
       'apps/mobile/app.config.ts',
       'apps/mobile/app/_layout.tsx',
       'apps/mobile/app/(tabs)/_layout.tsx',
+      'apps/mobile/app/(tabs)/more.tsx',
       'apps/mobile/src/theme/',
+      'apps/mobile/src/context/',
+      'apps/mobile/src/hooks/useHorizontalAutoCenter.ts',
+      'apps/mobile/src/hooks/useKeyboardVisible.ts',
       'apps/mobile/src/services/_firebase/',
       'apps/mobile/src/services/logger.ts',
       'apps/mobile/src/components/ui/',
@@ -73,7 +77,7 @@ export const SLICES = Object.freeze([
     spec: 'factory/specs/05-my-meal-and-offline.md',
     dependsOn: ['01'],
     ownedPaths: [
-      'apps/mobile/app/(tabs)/my-meal.tsx',
+      'apps/mobile/app/my-meal.tsx',
       'apps/mobile/src/services/meals/active-meal-service.ts',
       'apps/mobile/src/components/meal/',
     ],
@@ -93,7 +97,7 @@ export const SLICES = Object.freeze([
     spec: 'factory/specs/08-grandmas-cookbook.md',
     dependsOn: ['01'],
     ownedPaths: [
-      'apps/mobile/app/(tabs)/grandmas-cooking.tsx',
+      'apps/mobile/app/grandmas-cooking.tsx',
       'apps/mobile/src/services/pdf/pdf-service.ts',
       'apps/mobile/src/components/grandma/',
     ],
@@ -129,7 +133,7 @@ export const SLICES = Object.freeze([
     spec: 'factory/specs/06-create-ai-import-share-target.md',
     dependsOn: ['03', '10'],
     ownedPaths: [
-      'apps/mobile/app/(tabs)/propose-recipe.tsx',
+      'apps/mobile/app/propose-recipe.tsx',
       'apps/mobile/src/services/recipes/recipe-import-service.ts',
       'apps/mobile/src/services/recipes/recipe-edit-suggestion-service.ts',
       'apps/mobile/src/components/recipe-form/',
@@ -143,7 +147,7 @@ export const SLICES = Object.freeze([
     spec: 'factory/specs/09-manager-dashboard.md',
     dependsOn: ['03', '06', '10'],
     ownedPaths: [
-      'apps/mobile/app/(tabs)/dashboard.tsx',
+      'apps/mobile/app/dashboard.tsx',
       'apps/mobile/src/services/recipes/ai-enhancement-service.ts',
       'apps/mobile/src/services/admin/',
       'apps/mobile/src/components/dashboard/',

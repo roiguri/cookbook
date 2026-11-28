@@ -22,13 +22,13 @@ Family members and guests can sign in via Email/Password or native Google Sign-I
    - `changePassword(currentPassword, newPassword)` & `linkWithGoogle()` / `unlinkGoogle()`: implements re-authentication (`reauthenticateWithCredential` + `updatePassword`) and provider link/unlink, blocking unlink when Google is the sole sign-in provider (`לא ניתן לנתק — אין שיטת כניסה נוספת`).
    - `signOut()` (mirrors Web `logout()`): invokes registered before-sign-out hooks (deleting `users/{uid}/devices/{deviceId}` best-effort) BEFORE Firebase `signOut()`, then clears user-scoped caches.
    - `deleteAccount()`: verifies recent authentication (prompting re-auth cleanly if `auth/requires-recent-login` would fail, so Firestore is never deleted while Auth remains), then deletes `user-avatars/{uid}.png` (best effort), `users/{uid}/devices/{deviceId}`, `active_meals/{uid}` (best effort), `users/{uid}`, and finally the Firebase Auth user.
-2. **Auth Modal / Screen (`app/auth.tsx`):**
-   - **When signed out:** Segmented tabs for `התחברות` (Login: email, password with show/hide eye toggle, `שכחת סיסמה?` link, `התחבר` CTA, `המשך עם Google` button) and `הרשמה` (Signup: `שם מלא` / `שם פרטי`, email, password with 4-level strength meter `חלשה`/`בינונית`/`חזקה`/`מצוינת` + eye toggle, password confirmation, `הרשמה` CTA, `הרשמה עם Google`), plus `שכחת סיסמה?` reset view.
-   - **When signed in:** Profile sheet with **3 tabs** matching Web `auth-content.js` + `user-profile.js`:
-     1. **`פרטים` (`profile-tab-info`):** Editable `שם תצוגה` (`displayName` / `fullName`) and `קצת עליי` (`bio`, max 160 chars) with save/auto-save (`✓ נשמר`), read-only email, Hebrew role badge (`משתמש` / `מאושר` / `מנהל`), and `התנתק` sign-out button.
-     2. **`אווטאר` (`profile-tab-avatar`):** Hosts Slice `07` Chef Avatar Builder, enforcing unsaved-changes close guard on modal close, back button, and footer `הארוחה שלי` button.
-     3. **`אבטחה` (`profile-tab-security`):** Password change section (or Google-only notice `החשבון שלך משתמש ב-Google Sign-In — אימות בסיסמה אינו מופעל.`), Connected accounts (`חשבונות מחוברים` — `חבר`/`נתק` Google), and Danger Zone (`אזור מסוכן` — `מחק חשבון` with confirmation dialog).
-   - Footer shortcut button `הארוחה שלי` navigates to `/my-meal` (checking avatar close guard first).
+2. **Auth & Profile Screen (`app/auth.tsx` + shared `AuthFormCard` on signed-out `app/(tabs)/more.tsx`):**
+   - Pushed as a standard stack screen with `<StackHeader>` (replacing modal slide-up presentation).
+   - **When signed out:** Shared `AuthFormCard` (with constant top heading `ברוכים הבאים לספר המשפחתי` and full-width underline tabs `התחברות` | `הרשמה`) across both `/auth` and the signed-out `התחברות` tab (`more.tsx`): Login (email, password with show/hide eye toggle, `שכחת סיסמה?` link, `התחבר` CTA, official Light-theme `GoogleSignInButton` `המשך עם Google`), Signup (`שם מלא` / `שם פרטי`, email, password with 4-level strength meter `חלשה`/`בינונית`/`חזקה`/`מצוינת` + eye toggle, password confirmation, `הרשמה` CTA, `"או"` divider + `GoogleSignInButton` `הרשמה עם Google`), plus `שכחת סיסמה?` reset view.
+   - **When signed in (`UserProfileSheet`):** Pinned full-width 3-tab underline bar (`פרטים`, `אווטאר`, `אבטחה`) directly under `<StackHeader>`:
+     1. **`פרטים` (`profile-tab-info`):** Card with tappable avatar quick-jump row, editable `שם תצוגה` (`displayName` / `fullName`) and `קצת עליי` (`bio`, max 160 chars) with save (`✓ נשמר`), read-only email, and Hebrew role badge (`משתמש` / `מאושר` / `מנהל`). _(Sign out with confirmation lives cleanly on the Profile Hub `more.tsx`.)_
+     2. **`אווטאר` (`profile-tab-avatar`):** Hosts Slice `07` Chef Avatar Builder, enforcing unsaved-changes close guard on stack back button, Android hardware back, and tab switches.
+     3. **`אבטחה` (`profile-tab-security`):** Password change section (or Google-only notice `החשבון שלך משתמש ב-Google Sign-In — אימות בסיסמה אינו מופעל.`), Connected accounts (`חשבונות מחוברים` using official `GoogleSignInButton` — disabled with an explanatory note when `hasGoogleProvider && !hasPasswordProvider` so Google-only accounts cannot hit a no-op unlink error), and Danger Zone (`אזור מסוכן` — `מחק חשבון` with confirmation dialog).
 3. **Role Guards:**
    - Navigating to `/my-recipes`, `/my-meal`, or `/grandmas-cooking` (as guest or plain `user`) or `/dashboard` (as non-manager) immediately redirects to `/home` cleanly (with `/propose-recipe` showing its login prompt modal when signed out, matching Web).
    - Signing out while on any gated screen immediately redirects to `/home`.
@@ -36,7 +36,7 @@ Family members and guests can sign in via Email/Password or native Google Sign-I
 ## 3. Required `testID` Contracts
 
 - `auth-modal`, `auth-tab-login`, `auth-tab-signup`, `auth-email-input`, `auth-password-input`, `auth-fullname-input`, `auth-password-confirm-input`, `auth-submit-btn`, `auth-google-btn`, `auth-forgot-link`, `auth-forgot-submit-btn`, `auth-error-msg`
-- `profile-tab-info`, `profile-tab-avatar`, `profile-tab-security`, `profile-role-badge`, `profile-fullname-input`, `profile-bio-input`, `profile-save-btn`, `profile-signout-btn`, `profile-change-password-btn`, `profile-google-link-btn`, `profile-delete-btn`, `confirm-delete-account-btn`
+- `profile-tab-info`, `profile-tab-avatar`, `profile-tab-security`, `profile-role-badge`, `profile-fullname-input`, `profile-bio-input`, `profile-save-btn`, `more-sign-out-row`, `profile-change-password-btn`, `profile-google-link-btn`, `profile-delete-btn`, `confirm-delete-account-btn`
 
 ## 4. Acceptance & Edge Cases
 

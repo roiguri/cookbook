@@ -13,6 +13,8 @@ appId: com.roiguri.cookbook.e2e
 - assertVisible:
     id: 'tab-categories'
 - assertVisible:
+    id: 'tab-more'
+- assertVisible:
     id: 'auth-open-btn'
 - extendedWaitUntil:
     visible: '.*DTU: מחובר.*'

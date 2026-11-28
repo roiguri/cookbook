@@ -34,15 +34,16 @@ While planning a Shabbat dinner or cooking multiple dishes simultaneously, signe
      - `updateRecipeState(uid, recipeId, partialState)`: patches via **dot-notation** (`recipeStates.${recipeId}.${key}`) + `lastUpdated` so concurrent edits to different recipes never clobber each other.
      - `clearMeal(uid)`: deletes `active_meals/{uid}` after confirmation (`האם לנקות את כל הארוחה? פעולה זו תסיר את כל המתכונים.`).
    - Empty meal (`!meal || recipeIds.length === 0`) renders Hebrew empty state: heading **`אין ארוחה פעילה`**, subtitle **`התחל להוסיף מתכונים לארוחה שלך כדי לראות אותם כאן`**, CTA **`חפש מתכונים`** (`/categories`).
-2. **Multi-Recipe Kitchen Switcher (`app/(tabs)/my-meal.tsx`):**
-   - Horizontal RTL pill tabs for every recipe in `recipeIds` (each with recipe name and remove `×` button showing confirmation dialog `האם להסיר את המתכון מהארוחה?`).
-   - Switching tabs updates `activeRecipeId` and displays the active recipe's full ingredients (scaled to `recipeStates[id].servings`), instructions (preserving `currentStepIndex`), and Cook Mode toggle right inside My Meal without rebuilding tabs on ingredient checkoffs.
-3. **Ingredients / Shopping List Bottom Sheet (`רשימת מצרכים`):**
-   - Trigger button (`testID="shopping-list-open-btn"`) opens a modal/bottom sheet with:
-     - Two view pills: **`כל המצרכים`** (`all`: combines scaled ingredients across every recipe grouped by recipe + `ingredientSections` subheaders with per-recipe tri-state header checkbox) and **`מתכון נוכחי`** (`current`: scaled ingredients for the active recipe only).
+2. **Multi-Recipe Kitchen Switcher (`app/my-meal.tsx`):**
+   - Pushed root-stack screen with `<StackHeader>` hosting `shopping-list-open-btn` (`מצרכים`) and `meal-menu-btn` (`⋮`, opening `meal-options-sheet` containing `"פתח עמוד מתכון מלא"` and destructive `meal-clear-btn`).
+   - Horizontal RTL pill tabs (`MealTabsBar` using `HorizontalFadeScroll` + `useHorizontalAutoCenter`) for every recipe in `recipeIds`; the `×` remove button (`meal-tab-remove-<recipeId>`, with confirmation dialog `האם להסיר את המתכון מהארוחה?`) appears on the **active** tab only to prevent accidental removals while switching recipes.
+   - Switching tabs updates `activeRecipeId` and renders the active recipe through the shared `RecipeContent` component (editorial header, 3-column metadata strip, `ImageCarousel`, fullscreen media, inline servings stepper `meal-servings-*`, AsyncStorage-persisted cooking checkoffs, instructions preserving `currentStepIndex`, and `CookModePanel` `meal-cook-mode-toggle`) without rebuilding tabs on checkoffs.
+3. **Ingredients / Shopping List Bottom Sheet (`רשימת מצרכים` on expandable `ModalSheet`):**
+   - Trigger button (`testID="shopping-list-open-btn"` in `<StackHeader>`) opens an expandable native `ModalSheet` (`initialHeightRatio={0.72}`, content-capped pull-up expand detent) with:
+     - Two view pills (hidden when the meal contains only 1 recipe): **`כל המצרכים`** (`all`: combines scaled ingredients across every recipe grouped by recipe + `ingredientSections` subheaders with per-recipe tri-state header checkbox) and **`מתכון נוכחי`** (`current`: scaled ingredients for the active recipe only).
      - Bulk controls: **`בחר הכל`** (`shopping-select-all-btn`) and **`בטל הכל`** (`shopping-deselect-all-btn`).
      - Checking/unchecking an ingredient toggles its exact key **`${recipeId}-${sectionIndex}-${itemIndex}`** (`sectionIndex = 0` for flat `ingredients[]`) in `recipeStates[recipeId].unselectedIngredients` via dot-notation update.
-     - **Copy (`העתק ללוח`, `shopping-copy-btn`) & Share (`שתף`, `shopping-share-btn`):** Formats remaining selected scaled ingredients via `@cookbook/core` `ingredientLine` matching Web `my-meal-page.js` (`רשימת מצרכים:\n\n`, recipe header + `---`, section headers, `- <line>` items) and invokes clipboard copy or native `Share.share`.
+     - **Pinned Footer Copy (`העתק ללוח`, `shopping-copy-btn`) & Share (`שתף`, `shopping-share-btn`):** Single set on the pinned sheet footer (disabled when `0` items are selected), formatting remaining selected scaled ingredients via `@cookbook/core` `ingredientLine` matching Web `my-meal-page.js` (`רשימת מצרכים:\n\n`, recipe header + `---`, section headers, `- <line>` items).
 4. **Offline Kitchen Mode Resilience:**
    - Native `@react-native-firebase/firestore` SQLite persistence serves cached `active_meals/{uid}` and previously viewed `recipes/{id}` immediately when offline (airplane mode).
    - Non-blocking offline indicator banner (`testID="offline-banner"`, `מצב לא מקוון — השינויים יישמרו כשתחזרו לרשת`) appears via `@react-native-community/netinfo` when disconnected.
@@ -50,7 +51,7 @@ While planning a Shabbat dinner or cooking multiple dishes simultaneously, signe
 
 ## 3. Required `testID` Contracts
 
-- `my-meal-screen`, `meal-empty-state`, `meal-clear-btn`, `meal-tab-<recipeId>`, `meal-tab-remove-<recipeId>`
+- `my-meal-screen`, `meal-empty-state`, `meal-menu-btn`, `meal-options-sheet`, `meal-clear-btn`, `meal-tab-<recipeId>`, `meal-tab-remove-<recipeId>`, `meal-cook-mode-toggle`
 - `meal-servings-value`, `meal-servings-inc-btn`, `meal-servings-dec-btn`
 - `shopping-list-open-btn`, `shopping-list-sheet`, `shopping-view-all-btn`, `shopping-view-current-btn`, `shopping-select-all-btn`, `shopping-deselect-all-btn`, `shopping-item-<idx>`, `shopping-copy-btn`, `shopping-share-btn`, `shopping-list-close-btn`
 - `offline-banner`

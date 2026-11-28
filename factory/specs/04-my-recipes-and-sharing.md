@@ -11,11 +11,11 @@ Signed-in users manage all personal recipes in **הספרייה שלי** across 
 ## 2. Behavioral Contract
 
 1. **Library Views (`app/(tabs)/my-recipes.tsx`):**
-   - Uses `@cookbook/core` `buildLibraryViews(mine, saved, shared)` verbatim to compute all 5 lists and chip counts:
+   - Uses `@cookbook/core` `buildLibraryViews(mine, saved, shared)` verbatim to compute all 5 lists and counts rendered in a pinned scrollable **underline scope tab strip** (`HorizontalFadeScroll` + `useHorizontalAutoCenter`, immediate highlight via `React.startTransition` + tuned `FlatList` virtualization):
      - `all` (`הכל`), `mine` (`המתכונים שלי`), `saved` (`שמרתי`), `shared` (`שותפו איתי` — shown when count > 0 or active), `to-try` (`לנסות`).
-   - Plain `user` accounts have no personal private library and see only their `saved` recipes (scope chips and `מתכון חדש` CTA hidden; empty state links to `לספר המשפחתי` → `/categories`, matching Web `my-recipes-page.js`).
-   - Supports category & text filtering inside the current view, plus per-view Hebrew lede and empty states matching `src/app/pages/my-recipes-page.js` (empty states for `saved`/`shared` link to `לספר המשפחתי`). Cards show `+` Add-to-Meal and hide duplicate heart icon in My Recipes.
-   - In `to-try` view, cards display a quick `סימון כנבדק` action (`RecipeService.markTested(id)`).
+   - Plain `user` accounts have no personal private library and see only their `saved` recipes (scope tabs and bottom `+` FAB hidden; empty state links to `לספר המשפחתי` → `/categories`, matching Web `my-recipes-page.js`).
+   - Pinned `SearchFilterBar` (search + `library-filter-open-btn` opening multi-facet `FilterSheet`) + `<Chip>` category strip + `ActiveFilterChipsBar` above the 2-column virtualized `FlatList` (`keyboardDismissMode="on-drag"`), plus thumb-reachable bottom `+` FAB (`library-new-recipe-btn` for approved/manager). Reuses shared `RecipeCard` exposing both `+` Add-to-Meal (`card-add-meal-<id>`) and Favorite heart (`fav-btn-<id>`) alongside a bottom-start status badge overlay.
+   - In `to-try` view, cards display a quick `סימון כנבדק` footer button (`RecipeService.markTested(id)`).
 2. **Status Badges, Rejection Notes & Submission Lifecycle (`RecipeSubmissionService`):**
    - Displays exact status badges from `@cookbook/core/recipe-utils/recipe-status`: `פרטי`, `לנסות`, `ממתין`, `נדחה`, `פורסם`. Card badge for shared recipes shows **`מ־<firstName>`** (fallback `שותף איתך`); detail header shows **`שותף איתך ע״י <fullName>`**.
    - Rejected submissions (`recipe_submissions/{id}.status === 'rejected'`) show `הערה ממנהלי הספר` (`rejection-note-banner`) with exact `rejectionReason` (`rejection-reason-text`) on the recipe detail screen and allow the author to edit & resubmit (`עריכה ושליחה מחדש` / `resubmit-recipe-btn` — updating ONLY `['status', 'resubmittedAt']` to `'pending'` + `serverTimestamp()` per `firestore.rules`, triggering `onRecipeResubmitted`).
@@ -31,8 +31,8 @@ Signed-in users manage all personal recipes in **הספרייה שלי** across 
 
 ## 3. Required `testID` Contracts
 
-- `my-recipes-screen`, `library-chip-all`, `library-chip-mine`, `library-chip-saved`, `library-chip-shared`, `library-chip-to-try`, `library-new-recipe-btn`, `library-empty-state`
-- `card-badge-private-<id>`, `card-badge-pending-<id>`, `card-badge-rejected-<id>`, `card-badge-shared-<id>`, `card-mark-tested-<id>`
+- `my-recipes-screen`, `library-chip-all`, `library-chip-mine`, `library-chip-saved`, `library-chip-shared`, `library-chip-to-try`, `library-search-input`, `library-filter-open-btn`, `library-new-recipe-btn`, `library-empty-state`
+- `card-add-meal-<id>`, `fav-btn-<id>`, `card-badge-private-<id>`, `card-badge-pending-<id>`, `card-badge-rejected-<id>`, `card-badge-shared-<id>`, `card-mark-tested-<id>`
 - `rejection-note-banner`, `rejection-reason-text`, `resubmit-recipe-btn`, `submit-for-approval-btn`, `cancel-submission-btn`
 - `share-family-modal`, `share-family-access-section`, `share-family-member-<uid>`, `share-family-toggle-<uid>`, `share-family-remove-<uid>`, `share-family-submit-btn`, `share-family-send-link-btn`, `share-family-close-btn`, `leave-shared-recipe-btn`
 

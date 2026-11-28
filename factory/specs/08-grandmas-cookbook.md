@@ -10,7 +10,8 @@ Approved family members and managers browse Grandma's original scanned handwritt
 
 ## 2. Behavioral Contract
 
-1. **Strict Role Gate (`app/(tabs)/grandmas-cooking.tsx`):**
+1. **Strict Role Gate (`app/grandmas-cooking.tsx`):**
+   - Pushed root-stack screen with `<StackHeader>` (hosting fullscreen toggle and `grandma-toc-btn`).
    - Accessible ONLY when `role === 'approved' || role === 'manager'`.
    - Guests and plain `user` accounts attempting to open `/grandmas-cooking` (including via deep link `cookbook-e2e://grandmas-cooking`) are immediately redirected to `/home`; zero `cookbook/recipes` Firestore read is fired while unauthorized.
    - Signing out while viewing immediately redirects to `/home`.
@@ -24,16 +25,16 @@ Approved family members and managers browse Grandma's original scanned handwritt
      }
      ```
    - Derives `totalPages` as `92` in staging/production (matching `documents-page.html:3` `total-pages="92"`), or when running in `e2e` DTU mode computes `Math.max(...categoryEndPages, ...recipePages)` (yielding `3` for seeded DTU fixtures).
-   - Resolves Storage URLs at **`grandmas_cookbook/original/page.${pageNumber}.jpg`** (`pageNumber = 1..totalPages`), caching resolved URLs in memory and image bytes on disk via `expo-image` (`cachePolicy="disk"`) while prefetching adjacent pages (`n-1`, `n+1`) for flicker-free turning.
-3. **Pinch-to-Zoom Horizontal Pager & Controls:**
-   - Displays current page indicator formatted consistently as **`עמוד X מתוך Y`** (`grandma-page-indicator`, e.g. `עמוד 3 מתוך 3`), previous/next page buttons (`הקודם` / `הבא`) respecting RTL reading flow, and smooth horizontal paging (`FlatList` / `PagerView`) with gesture-handler pinch-to-zoom, double-tap zoom / fullscreen mode toggle (`1x` ↔ `2.5x`), and pan while zoomed.
+   - Resolves Storage URLs at **`grandmas_cookbook/original/page.${pageNumber}.jpg`** (`pageNumber = 1..totalPages`), caching resolved URLs in memory and image bytes via `expo-image` (`cachePolicy="memory-disk"`) while prefetching adjacent pages (`n-1`, `n+1`) for flicker-free turning.
+3. **Maximized Pinch-to-Zoom Horizontal Pager & Controls:**
+   - Displays a tappable bottom page indicator formatted consistently as **`עמוד X מתוך Y`** (`grandma-page-indicator`, tapping opens TOC), previous/next page buttons (`הקודם` / `הבא`) respecting RTL reading flow, a subtle floating corner zoom pill (`זום 2.5x` / `איפוס 1x`, `grandma-zoom-reset-btn`), and smooth horizontal paging (`FlatList`) with gesture-handler pinch-to-zoom, double-tap zoom, fullscreen toggle in `<StackHeader>`, and pan while zoomed.
    - _(Mobile enhancement)_ Persists last viewed page number locally (`AsyncStorage`) so returning to Grandma's Cookbook resumes where the user left off (clamped to `1..totalPages`).
-4. **Searchable 2-Level RTL Table of Contents Drawer (`תוכן עניינים`):**
-   - Header button (`testID="grandma-toc-btn"`) opens an RTL slide-over drawer displaying:
-     - Live search input (`grandma-toc-search-input`, placeholder **`חיפוש מתכון או קטגוריה...`**) filtering both category names and recipe names and auto-expanding matching categories.
+4. **Searchable 2-Level RTL Table of Contents Bottom Sheet (`תוכן עניינים` on expandable `ModalSheet`):**
+   - Header button (`testID="grandma-toc-btn"`) or tapping `grandma-page-indicator` opens the shared expandable `ModalSheet` (`grandma-toc-drawer`) displaying:
+     - Pinned live search input (`grandma-toc-search-input`, placeholder **`חיפוש מתכון או קטגוריה...`**) with `keyboardDismissMode="on-drag"` filtering both category names and recipe names and auto-expanding matching categories.
      - Collapsible category sections sorted by `startPage` showing category name + page range (`${startPage}–${endPage}`), expanding to list clickable recipes grouped into that category's page range with page numbers (`grandma-toc-item-<pageNum>`).
      - Highlights the currently viewed recipe & category.
-   - Tapping any category or recipe closes the drawer and jumps immediately to its target page.
+   - Tapping any category or recipe closes the sheet and jumps immediately to its target page.
 
 ## 3. Required `testID` Contracts
 
