@@ -329,7 +329,7 @@ export function ZoomablePage({
                 <Image
                   testID={exposeTestID ? `grandma-page-image-${pageNumber}` : undefined}
                   source={{ uri: imageUrl }}
-                  cachePolicy="disk"
+                  cachePolicy="memory-disk"
                   contentFit="contain"
                   transition={150}
                   accessibilityLabel={`עמוד ${pageNumber} מספר המתכונים של סבתא`}

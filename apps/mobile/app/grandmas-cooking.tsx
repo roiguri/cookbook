@@ -254,71 +254,35 @@ export default function GrandmasCookingScreen() {
         titleTestID="grandma-title"
         subtitle={activeSubtitle ?? undefined}
         endAction={
-          <PressableScale
-            variant="button"
-            testID="grandma-toc-btn"
-            hitSlop={4}
-            onPress={() => setTocOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="פתח תוכן עניינים"
-            style={styles.tocBtn}
-          >
-            <Ionicons name="list-outline" size={18} color={colors.primaryDark} />
-            <Text style={styles.tocBtnText} maxFontSizeMultiplier={1.2}>
-              תוכן עניינים
-            </Text>
-          </PressableScale>
+          <View style={styles.headerActions}>
+            <PressableScale
+              variant="button"
+              testID="grandma-toc-btn"
+              hitSlop={4}
+              onPress={() => setTocOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="פתח תוכן עניינים"
+              style={styles.tocBtn}
+            >
+              <Ionicons name="list-outline" size={18} color={colors.primaryDark} />
+              <Text style={styles.tocBtnText} maxFontSizeMultiplier={1.2}>
+                תוכן
+              </Text>
+            </PressableScale>
+
+            <PressableScale
+              variant="icon"
+              testID="grandma-fullscreen-btn"
+              onPress={() => setFullscreen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="מסך מלא"
+              style={styles.fullscreenBtn}
+            >
+              <Ionicons name="expand-outline" size={18} color={colors.ink2} />
+            </PressableScale>
+          </View>
         }
       />
-
-      {/* Viewer Tools Strip */}
-      <View style={styles.toolsBar}>
-        <View style={styles.toolsHintWrap}>
-          <Ionicons
-            name={isZoomed ? 'hand-left-outline' : 'book-outline'}
-            size={14}
-            color={colors.ink3}
-          />
-          <Text style={styles.toolsHintText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-            {isZoomed ? `מוגדל ${zoomScale.toFixed(1)}x · גררו להזזה` : 'צבוט או הקש פעמיים להגדלה'}
-          </Text>
-        </View>
-
-        <View style={styles.toolsActions}>
-          <PressableScale
-            variant="button"
-            testID="grandma-zoom-reset-btn"
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            onPress={handleToggleZoom}
-            accessibilityRole="button"
-            accessibilityLabel={isZoomed ? 'איפוס זום' : 'הגדלת עמוד'}
-            style={[styles.toolPill, isZoomed && styles.toolPillActive]}
-          >
-            <Ionicons
-              name={isZoomed ? 'contract-outline' : 'search-outline'}
-              size={15}
-              color={isZoomed ? colors.primaryDark : colors.ink2}
-            />
-            <Text
-              style={[styles.toolPillText, isZoomed && styles.toolPillTextActive]}
-              maxFontSizeMultiplier={1.2}
-            >
-              {isZoomed ? 'איפוס 1x' : 'זום 2.5x'}
-            </Text>
-          </PressableScale>
-
-          <PressableScale
-            variant="icon"
-            testID="grandma-fullscreen-btn"
-            onPress={() => setFullscreen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="מסך מלא"
-            style={styles.fullscreenBtn}
-          >
-            <Ionicons name="expand-outline" size={17} color={colors.ink2} />
-          </PressableScale>
-        </View>
-      </View>
 
       {/* Main Scanned Book Stage */}
       <View style={styles.stageContainer}>
@@ -337,25 +301,50 @@ export default function GrandmasCookingScreen() {
             onAction={() => setIndexRetrySeq((s) => s + 1)}
           />
         ) : (
-          <ZoomablePage
-            pageNumber={currentPage}
-            imageUrl={currentImageUrl}
-            loadingUrl={loadingPageUrl}
-            errorText={pageError}
-            onRetry={handleRetryPage}
-            onImageError={handleImageError}
-            canGoPrev={canGoPrev}
-            canGoNext={canGoNext}
-            onSwipePrev={handlePrevPage}
-            onSwipeNext={handleNextPage}
-            zoomCommand={zoomCommand}
-            onZoomChange={setZoomScale}
-            exposeTestID={!fullscreen}
-          />
+          <View style={styles.stageWrap}>
+            <ZoomablePage
+              pageNumber={currentPage}
+              imageUrl={currentImageUrl}
+              loadingUrl={loadingPageUrl}
+              errorText={pageError}
+              onRetry={handleRetryPage}
+              onImageError={handleImageError}
+              canGoPrev={canGoPrev}
+              canGoNext={canGoNext}
+              onSwipePrev={handlePrevPage}
+              onSwipeNext={handleNextPage}
+              zoomCommand={zoomCommand}
+              onZoomChange={setZoomScale}
+              exposeTestID={!fullscreen}
+            />
+
+            {/* Floating Compact Zoom Pill (keeps maximum reading canvas height) */}
+            <PressableScale
+              variant="button"
+              testID="grandma-zoom-reset-btn"
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              onPress={handleToggleZoom}
+              accessibilityRole="button"
+              accessibilityLabel={isZoomed ? 'איפוס זום' : 'הגדלת עמוד'}
+              style={[styles.floatingZoomPill, isZoomed && styles.floatingZoomPillActive]}
+            >
+              <Ionicons
+                name={isZoomed ? 'contract-outline' : 'search-outline'}
+                size={15}
+                color={isZoomed ? colors.primaryDark : colors.ink2}
+              />
+              <Text
+                style={[styles.toolPillText, isZoomed && styles.toolPillTextActive]}
+                maxFontSizeMultiplier={1.2}
+              >
+                {isZoomed ? 'איפוס 1x' : 'זום 2.5x'}
+              </Text>
+            </PressableScale>
+          </View>
         )}
       </View>
 
-      {/* RTL Page Navigation Bar (Start/Right = הקודם, Center = עמוד X מתוך Y, End/Left = הבא) */}
+      {/* RTL Page Navigation Bar (Start/Right = הקודם, Center = tappable עמוד X מתוך Y, End/Left = הבא) */}
       <View style={[styles.navBar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
         <PressableScale
           variant="button"
@@ -381,7 +370,13 @@ export default function GrandmasCookingScreen() {
           </Text>
         </PressableScale>
 
-        <View style={styles.pageIndicatorPill}>
+        <PressableScale
+          variant="button"
+          onPress={() => setTocOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`${pageIndicatorLabel}, פתח תוכן עניינים`}
+          style={styles.pageIndicatorPill}
+        >
           <Text
             testID="grandma-page-indicator"
             style={styles.pageIndicatorText}
@@ -389,7 +384,8 @@ export default function GrandmasCookingScreen() {
           >
             {pageIndicatorLabel}
           </Text>
-        </View>
+          <Ionicons name="chevron-up" size={14} color={colors.ink3} />
+        </PressableScale>
 
         <PressableScale
           variant="button"
@@ -541,15 +537,21 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface0,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 0,
+  },
   tocBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: colors.surface1,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 11,
     paddingVertical: 7,
     minHeight: 36,
     flexShrink: 0,
@@ -560,48 +562,41 @@ const styles = StyleSheet.create({
     color: colors.ink,
     includeFontPadding: false,
   },
-  toolsBar: {
-    flexDirection: 'row',
+  fullscreenBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+  },
+  stageContainer: {
+    flex: 1,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.xs,
-    gap: spacing.sm,
+    paddingVertical: spacing.sm,
   },
-  toolsHintWrap: {
+  stageWrap: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    position: 'relative',
   },
-  toolsHintText: {
-    flex: 1,
-    ...fontStyles.body,
-    fontSize: typeScale.stepMinus1,
-    color: colors.ink3,
-    textAlign: 'left',
-    includeFontPadding: false,
-  },
-  toolsActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    flexShrink: 0,
-  },
-  toolPill: {
+  floatingZoomPill: {
+    position: 'absolute',
+    bottom: spacing.sm,
+    start: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.surface1,
+    backgroundColor: statusColors.whiteAlpha85,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6,
     minHeight: 32,
   },
-  toolPillActive: {
+  floatingZoomPillActive: {
     backgroundColor: statusColors.approvedBg,
     borderColor: colors.primary,
   },
@@ -614,21 +609,6 @@ const styles = StyleSheet.create({
   toolPillTextActive: {
     ...fontStyles.bodyBold,
     color: colors.primaryDark,
-  },
-  fullscreenBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stageContainer: {
-    flex: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
   },
   skeletonCard: {
     flex: 1,
@@ -679,15 +659,17 @@ const styles = StyleSheet.create({
     color: colors.ink4,
   },
   pageIndicatorPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
     backgroundColor: colors.surface1,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     paddingHorizontal: spacing.md,
     paddingVertical: 7,
-    minHeight: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 36,
   },
   pageIndicatorText: {
     ...fontStyles.bodyMedium,

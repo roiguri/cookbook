@@ -1,32 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  I18nManager,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { I18nManager, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  colors,
-  fontStyles,
-  motion,
-  radii,
-  shadows,
-  spacing,
-  statusColors,
-  typeScale,
-} from '@/theme';
-import { PressableScale } from '@/components/ui';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
+import { ModalSheet, PressableScale } from '@/components/ui';
 import type { TocCategorySection, TocRecipeEntry } from '@/services/pdf/pdf-service';
 
 export interface TocDrawerProps {
@@ -52,38 +30,14 @@ export function TocDrawer({
   onClose,
 }: TocDrawerProps) {
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(350, Math.round(windowWidth * 0.86));
-
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedByName, setCollapsedByName] = useState<Record<string, boolean>>({});
 
-  const slideAnim = useRef(
-    new Animated.Value(I18nManager.isRTL ? drawerWidth : -drawerWidth),
-  ).current;
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-
   useEffect(() => {
-    if (visible) {
-      const startOffset = I18nManager.isRTL ? drawerWidth : -drawerWidth;
-      slideAnim.setValue(startOffset);
-      backdropAnim.setValue(0);
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: motion.dur2,
-          useNativeDriver: true,
-        }),
-        Animated.timing(backdropAnim, {
-          toValue: 1,
-          duration: motion.dur1,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
+    if (!visible) {
       setSearchQuery('');
     }
-  }, [visible, drawerWidth, slideAnim, backdropAnim]);
+  }, [visible]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
@@ -126,279 +80,184 @@ export function TocDrawer({
   const collapsedChevronName = I18nManager.isRTL ? 'chevron-back' : 'chevron-forward';
 
   return (
-    <Modal
+    <ModalSheet
       visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onClose}
+      testID="grandma-toc-drawer"
+      closeTestID="grandma-toc-close-btn"
+      title="תוכן עניינים"
+      subtitle={`${sections.length} פרקים · ${totalPages} עמודים`}
+      headerTone="surface2"
+      size="full"
+      expandable
+      initialHeightRatio={0.78}
+      scrollable={false}
+      bodyPadding={false}
+      onClose={onClose}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.modalRoot}
-      >
-        <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="סגור תוכן עניינים"
-          />
-        </Animated.View>
+      <View style={styles.sheetBody}>
+        {/* Pinned Search Bar */}
+        <View style={styles.searchWrap}>
+          <View style={styles.searchField}>
+            <Ionicons name="search-outline" size={18} color={colors.ink3} />
+            <TextInput
+              testID="grandma-toc-search-input"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="חיפוש מתכון או קטגוריה..."
+              placeholderTextColor={colors.ink4}
+              returnKeyType="search"
+              autoCorrect={false}
+              style={styles.searchInput}
+            />
+            {searchQuery.length > 0 ? (
+              <PressableScale
+                variant="icon"
+                hitSlop={11}
+                onPress={() => setSearchQuery('')}
+                accessibilityRole="button"
+                accessibilityLabel="נקה חיפוש"
+                style={styles.clearBtn}
+              >
+                <Ionicons name="close-circle" size={18} color={colors.ink3} />
+              </PressableScale>
+            ) : null}
+          </View>
+        </View>
 
-        <Animated.View
-          testID="grandma-toc-drawer"
-          style={[
-            styles.drawer,
-            {
-              width: drawerWidth,
-              transform: [{ translateX: slideAnim }],
-            },
+        {/* 2-Level Collapsible Category & Recipe Tree */}
+        <ScrollView
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          style={styles.listScroll}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom + spacing.lg, spacing.xl) },
           ]}
         >
-          {/* Drawer Header */}
-          <View
-            style={[styles.header, { paddingTop: Math.max(insets.top + spacing.sm, spacing.lg) }]}
-          >
-            <View style={styles.headerTitleCol}>
-              <Text style={styles.headerTitle} maxFontSizeMultiplier={1.25}>
-                תוכן עניינים
-              </Text>
-              <Text style={styles.headerMeta} maxFontSizeMultiplier={1.2}>
-                {`${sections.length} פרקים · ${totalPages} עמודים`}
-              </Text>
+          {filteredSections.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Ionicons name="search-outline" size={28} color={colors.ink4} />
+              <Text style={styles.emptyText}>לא נמצאו מתכונים או קטגוריות תואמות</Text>
             </View>
+          ) : (
+            filteredSections.map(({ section, recipes }) => {
+              const isActiveCategory =
+                currentPage >= section.startPage && currentPage <= section.endPage;
+              const isExpanded = isSearching ? true : !collapsedByName[section.name];
+              const hasRecipes = recipes.length > 0;
 
-            <PressableScale
-              variant="icon"
-              testID="grandma-toc-close-btn"
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="סגור תוכן עניינים"
-              style={styles.closeBtn}
-            >
-              <Ionicons name="close" size={20} color={colors.ink2} />
-            </PressableScale>
-          </View>
-
-          {/* Search Bar */}
-          <View style={styles.searchWrap}>
-            <View style={styles.searchField}>
-              <Ionicons name="search-outline" size={18} color={colors.ink3} />
-              <TextInput
-                testID="grandma-toc-search-input"
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="חיפוש מתכון או קטגוריה..."
-                placeholderTextColor={colors.ink4}
-                returnKeyType="search"
-                autoCorrect={false}
-                style={styles.searchInput}
-              />
-              {searchQuery.length > 0 ? (
-                <PressableScale
-                  variant="icon"
-                  hitSlop={11}
-                  onPress={() => setSearchQuery('')}
-                  accessibilityRole="button"
-                  accessibilityLabel="נקה חיפוש"
-                  style={styles.clearBtn}
-                >
-                  <Ionicons name="close-circle" size={18} color={colors.ink3} />
-                </PressableScale>
-              ) : null}
-            </View>
-          </View>
-
-          {/* 2-Level Collapsible Category & Recipe Tree */}
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: Math.max(insets.bottom + spacing.lg, spacing.xl) },
-            ]}
-          >
-            {filteredSections.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Ionicons name="search-outline" size={28} color={colors.ink4} />
-                <Text style={styles.emptyText}>לא נמצאו מתכונים או קטגוריות תואמות</Text>
-              </View>
-            ) : (
-              filteredSections.map(({ section, recipes }) => {
-                const isActiveCategory =
-                  currentPage >= section.startPage && currentPage <= section.endPage;
-                const isExpanded = isSearching ? true : !collapsedByName[section.name];
-                const hasRecipes = recipes.length > 0;
-
-                return (
-                  <View key={`${section.index}-${section.name}`} style={styles.categoryBlock}>
-                    <View
-                      style={[
-                        styles.categoryHeaderRow,
-                        isActiveCategory && styles.categoryHeaderActive,
-                      ]}
-                    >
-                      {hasRecipes ? (
-                        <PressableScale
-                          variant="icon"
-                          hitSlop={7}
-                          onPress={() => toggleCategoryCollapse(section.name)}
-                          accessibilityRole="button"
-                          accessibilityLabel={isExpanded ? 'כווץ קטגוריה' : 'הרחב קטגוריה'}
-                          style={styles.chevronBtn}
-                        >
-                          <Ionicons
-                            name={isExpanded ? 'chevron-down' : collapsedChevronName}
-                            size={16}
-                            color={isActiveCategory ? colors.primaryDark : colors.ink3}
-                          />
-                        </PressableScale>
-                      ) : (
-                        <View style={styles.chevronSpacer} />
-                      )}
-
+              return (
+                <View key={`${section.index}-${section.name}`} style={styles.categoryBlock}>
+                  <View
+                    style={[
+                      styles.categoryHeaderRow,
+                      isActiveCategory && styles.categoryHeaderActive,
+                    ]}
+                  >
+                    {hasRecipes ? (
                       <PressableScale
-                        variant="button"
-                        testID={`grandma-toc-category-${section.index}`}
-                        onPress={() => handleJump(section.startPage)}
+                        variant="icon"
+                        hitSlop={7}
+                        onPress={() => toggleCategoryCollapse(section.name)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${section.name}, עמודים ${section.startPage} עד ${section.endPage}`}
-                        style={styles.categoryJumpBtn}
+                        accessibilityLabel={isExpanded ? 'כווץ קטגוריה' : 'הרחב קטגוריה'}
+                        style={styles.chevronBtn}
+                      >
+                        <Ionicons
+                          name={isExpanded ? 'chevron-down' : collapsedChevronName}
+                          size={16}
+                          color={isActiveCategory ? colors.primaryDark : colors.ink3}
+                        />
+                      </PressableScale>
+                    ) : (
+                      <View style={styles.chevronSpacer} />
+                    )}
+
+                    <PressableScale
+                      variant="button"
+                      testID={`grandma-toc-category-${section.index}`}
+                      onPress={() => handleJump(section.startPage)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${section.name}, עמודים ${section.startPage} עד ${section.endPage}`}
+                      style={styles.categoryJumpBtn}
+                    >
+                      <Text
+                        style={[styles.categoryName, isActiveCategory && styles.categoryNameActive]}
+                        numberOfLines={1}
+                      >
+                        {section.name}
+                      </Text>
+                      <View
+                        style={[styles.rangeBadge, isActiveCategory && styles.rangeBadgeActive]}
                       >
                         <Text
-                          style={[
-                            styles.categoryName,
-                            isActiveCategory && styles.categoryNameActive,
-                          ]}
-                          numberOfLines={1}
+                          style={[styles.rangeText, isActiveCategory && styles.rangeTextActive]}
+                          maxFontSizeMultiplier={1.2}
                         >
-                          {section.name}
+                          {`${section.startPage}–${section.endPage}`}
                         </Text>
-                        <View
-                          style={[styles.rangeBadge, isActiveCategory && styles.rangeBadgeActive]}
-                        >
-                          <Text
-                            style={[styles.rangeText, isActiveCategory && styles.rangeTextActive]}
-                            maxFontSizeMultiplier={1.2}
-                          >
-                            {`${section.startPage}–${section.endPage}`}
-                          </Text>
-                        </View>
-                      </PressableScale>
-                    </View>
+                      </View>
+                    </PressableScale>
+                  </View>
 
-                    {hasRecipes && isExpanded ? (
-                      <View style={styles.recipeList}>
-                        {recipes.map((recipe) => {
-                          const isActiveRecipe = recipe.page === currentPage;
-                          return (
-                            <PressableScale
-                              key={`${section.index}-${recipe.name}-${recipe.page}`}
-                              variant="button"
-                              testID={`grandma-toc-item-${recipe.page}`}
-                              onPress={() => handleJump(recipe.page)}
-                              accessibilityRole="button"
-                              accessibilityLabel={`${recipe.name}, עמוד ${recipe.page}`}
-                              style={[styles.recipeRow, isActiveRecipe && styles.recipeRowActive]}
+                  {hasRecipes && isExpanded ? (
+                    <View style={styles.recipeList}>
+                      {recipes.map((recipe) => {
+                        const isActiveRecipe = recipe.page === currentPage;
+                        return (
+                          <PressableScale
+                            key={`${section.index}-${recipe.name}-${recipe.page}`}
+                            variant="button"
+                            testID={`grandma-toc-item-${recipe.page}`}
+                            onPress={() => handleJump(recipe.page)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${recipe.name}, עמוד ${recipe.page}`}
+                            style={[styles.recipeRow, isActiveRecipe && styles.recipeRowActive]}
+                          >
+                            <Text
+                              style={[styles.recipeName, isActiveRecipe && styles.recipeNameActive]}
+                              numberOfLines={2}
+                            >
+                              {recipe.name}
+                            </Text>
+                            <View
+                              style={[styles.pageBadge, isActiveRecipe && styles.pageBadgeActive]}
                             >
                               <Text
                                 style={[
-                                  styles.recipeName,
-                                  isActiveRecipe && styles.recipeNameActive,
+                                  styles.pageBadgeText,
+                                  isActiveRecipe && styles.pageBadgeTextActive,
                                 ]}
-                                numberOfLines={2}
+                                maxFontSizeMultiplier={1.2}
                               >
-                                {recipe.name}
+                                {String(recipe.page)}
                               </Text>
-                              <View
-                                style={[styles.pageBadge, isActiveRecipe && styles.pageBadgeActive]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.pageBadgeText,
-                                    isActiveRecipe && styles.pageBadgeTextActive,
-                                  ]}
-                                  maxFontSizeMultiplier={1.2}
-                                >
-                                  {String(recipe.page)}
-                                </Text>
-                              </View>
-                            </PressableScale>
-                          );
-                        })}
-                      </View>
-                    ) : null}
-                  </View>
-                );
-              })
-            )}
-          </ScrollView>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>
+                            </View>
+                          </PressableScale>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
+      </View>
+    </ModalSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
+  sheetBody: {
     flex: 1,
-    flexDirection: 'row',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: statusColors.overlayBackdrop,
-  },
-  drawer: {
-    height: '100%',
-    backgroundColor: colors.surface1,
-    borderEndWidth: 1,
-    borderEndColor: colors.hairline,
-    ...shadows.level3,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    backgroundColor: colors.surface2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    gap: spacing.sm,
-  },
-  headerTitleCol: {
-    flex: 1,
-    gap: 2,
-  },
-  headerTitle: {
-    ...fontStyles.heading,
-    fontSize: typeScale.step2,
-    color: colors.ink,
-    textAlign: 'left',
-    includeFontPadding: false,
-  },
-  headerMeta: {
-    ...fontStyles.body,
-    fontSize: typeScale.stepMinus1,
-    color: colors.ink3,
-    textAlign: 'left',
-    includeFontPadding: false,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   searchWrap: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    backgroundColor: colors.surface1,
+    backgroundColor: colors.surface0,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
@@ -406,8 +265,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surface0,
-    borderRadius: radii.sm,
+    backgroundColor: colors.surface1,
+    borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     paddingHorizontal: spacing.md,
@@ -426,8 +285,11 @@ const styles = StyleSheet.create({
   clearBtn: {
     padding: 2,
   },
+  listScroll: {
+    flex: 1,
+  },
   listContent: {
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
     gap: spacing.xs,
   },
@@ -450,8 +312,8 @@ const styles = StyleSheet.create({
   categoryHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: radii.sm,
-    backgroundColor: colors.surface0,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface1,
     borderWidth: 1,
     borderColor: colors.hairline,
     paddingVertical: 4,
@@ -493,7 +355,7 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   rangeBadge: {
-    backgroundColor: colors.surface1,
+    backgroundColor: colors.surface0,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.hairline,
@@ -523,7 +385,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 9,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.xs,
+    borderRadius: radii.sm,
     gap: spacing.sm,
   },
   recipeRowActive: {
