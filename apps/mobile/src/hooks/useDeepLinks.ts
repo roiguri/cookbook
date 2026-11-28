@@ -362,16 +362,13 @@ export function useDeepLinks(): void {
     if (pathname === '/' || pathname === '') return;
     if (pendingLink.route.requiresAuthHydration && sessionLoading) return;
 
-    const { id: linkId, route, source } = pendingLink;
+    const { id: linkId, route } = pendingLink;
     setPendingLink(null);
 
     const routeKey = `${route.canonicalPathname}|${JSON.stringify(route.href)}`;
     const now = Date.now();
-    if (
-      source === 'initial' &&
-      !route.hasParams &&
-      pathnameRef.current === route.canonicalPathname
-    ) {
+    // Skip duplicate push if Expo Router's native URL linking already landed on the exact route
+    if (!route.hasParams && pathnameRef.current === route.canonicalPathname) {
       return;
     }
     if (lastDispatchedRef.current.key === routeKey && now - lastDispatchedRef.current.at < 1500) {
@@ -397,10 +394,7 @@ export function useDeepLinks(): void {
     }
 
     try {
-      if (
-        pathnameRef.current === '/propose-recipe' &&
-        route.canonicalPathname === '/propose-recipe'
-      ) {
+      if (pathnameRef.current === route.canonicalPathname) {
         router.replace(targetHref);
       } else {
         router.push(targetHref);

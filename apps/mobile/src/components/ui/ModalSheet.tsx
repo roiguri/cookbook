@@ -170,6 +170,10 @@ export function ModalSheet({
     }
   }, []);
 
+  const handleClosePress = useCallback(() => {
+    onCloseRef.current();
+  }, []);
+
   const headerElement = useMemo(() => {
     if (header) {
       return (
@@ -205,7 +209,7 @@ export function ModalSheet({
           <PressableScale
             variant="icon"
             testID={closeTestID}
-            onPress={onClose}
+            onPress={handleClosePress}
             accessibilityRole="button"
             accessibilityLabel="סגור"
             hitSlop={4}
@@ -216,7 +220,7 @@ export function ModalSheet({
         </View>
       </View>
     );
-  }, [header, title, subtitle, closeTestID, onClose]);
+  }, [header, title, subtitle, closeTestID, handleClosePress]);
 
   const footerElement = useMemo(() => {
     if (!footer) return undefined;

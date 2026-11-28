@@ -606,6 +606,7 @@ export function SubmissionsSection({
       <ModalSheet
         visible={Boolean(rejectNoteTarget)}
         title={`לדחות את ״${rejectNoteTarget?.recipe?.name || 'המתכון'}״?`}
+        scrollable={false}
         onClose={() => {
           if (rejectSubmitting) return;
           setRejectNoteTarget(null);
