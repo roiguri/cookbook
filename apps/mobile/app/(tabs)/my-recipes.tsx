@@ -163,7 +163,10 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
   onAddToMeal,
   onMarkTested,
 }: LibraryRecipeCardCellProps) {
-  const statusBadge = useMemo(() => <StatusBadge recipe={item} recipeId={item.id} />, [item]);
+  const statusBadge = useMemo(
+    () => <StatusBadge recipe={item} recipeId={item.id} hidePublished />,
+    [item],
+  );
 
   const footerSlot = useMemo(
     () =>

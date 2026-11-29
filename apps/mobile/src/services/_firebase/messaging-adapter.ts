@@ -164,10 +164,45 @@ export function subscribeForegroundNotifications(
   return () => sub.remove();
 }
 
+/**
+ * Guards against a known `expo-notifications` Android quirk where
+ * `ExpoNotificationLifecycleListener` forwards ANY `onCreate` / `onNewIntent`
+ * Intent carrying non-empty `extras` (such as deep links launched from Chrome,
+ * Keep, or WhatsApp with `com.android.browser.application_id`) as a synthetic
+ * notification response with no title, body, url, or FCM message ID.
+ */
+function isGenuineNotificationResponse(notification: Notifications.Notification): boolean {
+  const content = notification?.request?.content;
+  if (!content) return false;
+
+  const hasText =
+    (typeof content.title === 'string' && content.title.trim().length > 0) ||
+    (typeof content.body === 'string' && content.body.trim().length > 0);
+  if (hasText) return true;
+
+  const rawData =
+    content.data && typeof content.data === 'object'
+      ? (content.data as Record<string, unknown>)
+      : null;
+  if (!rawData) return false;
+
+  return (
+    (typeof rawData.url === 'string' && rawData.url.trim().length > 0) ||
+    (typeof rawData.title === 'string' && rawData.title.trim().length > 0) ||
+    (typeof rawData.body === 'string' && rawData.body.trim().length > 0) ||
+    (typeof rawData['google.message_id'] === 'string' &&
+      rawData['google.message_id'].trim().length > 0) ||
+    (typeof rawData['gcm.message_id'] === 'string' && rawData['gcm.message_id'].trim().length > 0)
+  );
+}
+
 export function subscribeNotificationResponses(
   onUrl: (url: string, payload: IncomingPushPayload) => void,
 ): () => void {
   const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    if (!response?.notification || !isGenuineNotificationResponse(response.notification)) {
+      return;
+    }
     const payload = extractNotificationPayload(response.notification);
     onUrl(payload.url, payload);
   });
@@ -178,9 +213,9 @@ export async function getInitialNotificationResponse(): Promise<IncomingPushPayl
   try {
     const last = await Notifications.getLastNotificationResponseAsync();
     if (!last?.notification) return null;
-    const payload = extractNotificationPayload(last.notification);
     await Notifications.clearLastNotificationResponseAsync().catch(() => {});
-    return payload;
+    if (!isGenuineNotificationResponse(last.notification)) return null;
+    return extractNotificationPayload(last.notification);
   } catch {
     return null;
   }

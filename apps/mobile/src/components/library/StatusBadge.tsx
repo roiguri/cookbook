@@ -24,6 +24,8 @@ export interface StatusBadgeProps {
   name?: string | null;
   /** Recipe ID used to derive deterministic `card-badge-<status>-<id>` testID when `testID` is omitted. */
   recipeId?: string;
+  /** Suppress the default `published` (`פורסם`) badge, keeping only non-obvious states. */
+  hidePublished?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -87,6 +89,7 @@ export function StatusBadge({
   sharedByName,
   name,
   recipeId,
+  hidePublished = false,
   testID,
   style,
 }: StatusBadgeProps) {
@@ -99,6 +102,7 @@ export function StatusBadge({
         : getRecipeStatus(recipe);
 
   if (!isKnownStatus(derivedStatus)) return null;
+  if (hidePublished && derivedStatus === RECIPE_STATUS.PUBLISHED) return null;
 
   const rawSharerName = sharedByName ?? name ?? sharedBy?.name ?? '';
   const firstName = getSharedFirstName(rawSharerName);
