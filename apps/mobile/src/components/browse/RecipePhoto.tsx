@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getPrimaryImage } from '@cookbook/core/recipe-utils/recipe-image-utils';
 import { colors } from '@/theme';
 import { RecipeImageService } from '@/services/recipes/recipe-image-service';
-import { getCategoryImage } from '@/utils/category-images';
+import { getCategoryPlaceholderImage } from '@/utils/category-images';
 
 export interface RecipePhotoProps {
   recipe: {
@@ -118,14 +118,14 @@ export const RecipePhoto = React.memo(function RecipePhoto({
     };
   }, [showLoadingShimmer, pulseAnim]);
 
-  const categoryImage = getCategoryImage(recipe.category);
+  const placeholderImage = getCategoryPlaceholderImage(recipe.category);
   const showFallback = !hasImages || status === 'failed';
 
   return (
     <View style={[styles.container, style]}>
       {showFallback ? (
-        categoryImage ? (
-          <Image source={categoryImage} style={styles.image} contentFit="cover" />
+        placeholderImage ? (
+          <Image source={placeholderImage} style={styles.image} contentFit="cover" />
         ) : (
           <View style={styles.iconFallback}>
             <Ionicons name="restaurant-outline" size={fallbackIconSize} color={colors.ink3} />

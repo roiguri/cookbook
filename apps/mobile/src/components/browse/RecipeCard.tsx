@@ -23,7 +23,7 @@ import {
 } from '@cookbook/core/recipe-utils/recipe-status';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, PressableScale, type BadgeTone } from '@/components/ui';
-import { getCategoryImage } from '@/utils/category-images';
+import { getCategoryPlaceholderImage } from '@/utils/category-images';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
 import { RecipePhoto } from './RecipePhoto';
 
@@ -102,7 +102,7 @@ export const RecipeCard = React.memo(function RecipeCard({
   const totalTime = calculateTotalTime(recipe.prepTime, recipe.waitTime);
   const timeText = totalTime > 0 ? formatCookingTime(totalTime) : '';
   const categoryLabel = getLocalizedCategoryName(recipe.category);
-  const categoryImage = getCategoryImage(recipe.category);
+  const placeholderImage = getCategoryPlaceholderImage(recipe.category);
   const statusDisplay = resolveStatusDisplay(recipe, hideStatuses);
   const isCompactMode = compact && !hasImages;
 
@@ -212,9 +212,9 @@ export const RecipeCard = React.memo(function RecipeCard({
                 tone={statusDisplay.tone}
                 testID={`recipe-status-${recipe.id}`}
               />
-            ) : categoryImage ? (
+            ) : placeholderImage ? (
               <Image
-                source={categoryImage}
+                source={placeholderImage}
                 style={styles.compactCategoryThumb}
                 contentFit="cover"
               />
