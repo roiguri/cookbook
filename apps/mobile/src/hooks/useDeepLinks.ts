@@ -216,13 +216,17 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
     };
   }
 
-  // /propose-recipe?importUrl=...&sharedText=...&importImage=...
+  // /propose-recipe?importJobId=...&manual=1&importUrl=...&sharedText=...&importImage=...
   if (cleanPath === '/propose-recipe') {
     const params: Record<string, string> = {};
+    const importJobId = query.importJobId || query.importjobid || '';
+    const manual = query.manual || '';
     const importUrl = query.importUrl || query.importurl || query.url || query.sharedUrl || '';
     const sharedText = query.sharedText || query.text || query['android.intent.extra.TEXT'] || '';
     const importImage =
       query.importImage || query.imageUri || query['android.intent.extra.STREAM'] || '';
+    if (importJobId) params.importJobId = importJobId;
+    if (manual) params.manual = manual;
     if (importUrl) params.importUrl = importUrl;
     if (sharedText) params.sharedText = sharedText;
     if (importImage) params.importImage = importImage;

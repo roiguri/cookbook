@@ -35,7 +35,7 @@ import {
   countActiveFilters,
   type RecipeFilters,
 } from '@/components/browse';
-import { StatusBadge } from '@/components/library';
+import { ImportInboxStrip, StatusBadge } from '@/components/library';
 import { useHorizontalAutoCenter } from '@/hooks/useHorizontalAutoCenter';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
@@ -734,6 +734,7 @@ export default function MyRecipesScreen() {
         keyExtractor={keyExtractor}
         numColumns={2}
         renderItem={renderRecipeCard}
+        ListHeaderComponent={hasOwnRecipes ? <ImportInboxStrip /> : null}
         ListEmptyComponent={emptyComponent}
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={[styles.listContent, hasOwnRecipes && styles.listContentWithFab]}

@@ -9,6 +9,7 @@ import { colors } from '@/theme';
 import { initTelemetry } from '@/services/logger';
 import { ToastProvider } from '@/components/ui';
 import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
+import { ImportJobsProvider } from '@/context/ImportJobsContext';
 import { NavBadgesProvider } from '@/context/NavBadgesContext';
 import { SessionProvider } from '@/context/SessionContext';
 import { EasterEggProvider } from '@/context/EasterEggContext';
@@ -66,32 +67,34 @@ export default function RootLayout() {
           <StatusBar style="dark" />
           <ToastProvider>
             <SessionProvider>
-              <NavBadgesProvider>
-                <EasterEggProvider>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: { backgroundColor: colors.surface0 },
-                    }}
-                  >
-                    <Stack.Screen name="index" />
-                    <Stack.Screen name="(tabs)" />
-                    <Stack.Screen name="my-meal" />
-                    <Stack.Screen name="grandmas-cooking" />
-                    <Stack.Screen name="dashboard" />
-                    <Stack.Screen name="propose-recipe" />
-                    <Stack.Screen name="auth" />
-                    <Stack.Screen name="recipe/[id]" />
-                    <Stack.Screen
-                      name="games"
-                      options={{
-                        animation: 'none',
+              <ImportJobsProvider>
+                <NavBadgesProvider>
+                  <EasterEggProvider>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: colors.surface0 },
                       }}
-                    />
-                  </Stack>
-                </EasterEggProvider>
-                <AppLifecycleBridge />
-              </NavBadgesProvider>
+                    >
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="my-meal" />
+                      <Stack.Screen name="grandmas-cooking" />
+                      <Stack.Screen name="dashboard" />
+                      <Stack.Screen name="propose-recipe" />
+                      <Stack.Screen name="auth" />
+                      <Stack.Screen name="recipe/[id]" />
+                      <Stack.Screen
+                        name="games"
+                        options={{
+                          animation: 'none',
+                        }}
+                      />
+                    </Stack>
+                  </EasterEggProvider>
+                  <AppLifecycleBridge />
+                </NavBadgesProvider>
+              </ImportJobsProvider>
             </SessionProvider>
           </ToastProvider>
         </View>

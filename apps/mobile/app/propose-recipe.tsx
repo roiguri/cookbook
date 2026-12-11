@@ -33,6 +33,7 @@ import {
   type ExtractedRecipeData,
   type RecipeImportMode,
 } from '@/services/recipes/recipe-import-service';
+import { IMPORT_JOB_STATUS, ImportJobsService } from '@/services/recipes/import-jobs-service';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
 import { RecipeSubmissionService } from '@/services/recipes/recipe-submission-service';
 
@@ -50,6 +51,8 @@ export default function ProposeRecipeScreen() {
   const params = useLocalSearchParams<{
     editId?: string | string[];
     resubmit?: string | string[];
+    importJobId?: string | string[];
+    manual?: string | string[];
     importUrl?: string | string[];
     url?: string | string[];
     importImage?: string | string[];
@@ -59,11 +62,15 @@ export default function ProposeRecipeScreen() {
 
   const editId = firstParam(params.editId);
   const isResubmit = firstParam(params.resubmit) === 'true';
+  const importJobId = firstParam(params.importJobId);
+  const isManualFallback = firstParam(params.manual) === '1';
   const isEditMode = Boolean(editId);
 
   const formRef = useRef<RecipeFormHandle | null>(null);
   const allowLeaveRef = useRef(false);
   const pendingNavActionRef = useRef<any>(null);
+  const activeImportJobIdRef = useRef<string | null>(null);
+  const loadedImportJobKeyRef = useRef<string | null>(null);
 
   // Edit mode state
   const [editingRecipe, setEditingRecipe] = useState<RecipeDoc | null>(null);
@@ -133,6 +140,74 @@ export default function ProposeRecipeScreen() {
       cancelled = true;
     };
   }, [editId, isEditMode, isAuthenticated]);
+
+  // Load background import job when opened via ?importJobId=<id> (from Library Inbox or Push tap)
+  useEffect(() => {
+    if (!importJobId || isEditMode || sessionLoading || !isAuthenticated || !user?.uid) {
+      return;
+    }
+    const loadKey = `${importJobId}:${isManualFallback ? '1' : '0'}`;
+    if (loadedImportJobKeyRef.current === loadKey) {
+      return;
+    }
+    if (!isApproved) {
+      loadedImportJobKeyRef.current = loadKey;
+      showToast('ייבוא מתכון אוטומטי זמין למשתמשים מאושרים בלבד', 'info', 4000);
+      return;
+    }
+
+    let cancelled = false;
+    loadedImportJobKeyRef.current = loadKey;
+
+    ImportJobsService.getJob(user.uid, importJobId)
+      .then((job) => {
+        if (cancelled) return;
+        if (!job) {
+          showToast('המתכון המיובא כבר נשמר או הוסר.', 'info', 3500);
+          return;
+        }
+
+        if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
+          const mapped = mapExtractedDataToForm(job.extractedData);
+          formRef.current?.populateFromExtracted(mapped, job.sourceUrl);
+          activeImportJobIdRef.current = job.id;
+          setIsImported(true);
+          showToast('המתכון מוכן! עברו על הפרטים ושמרו.', 'success');
+          return;
+        }
+
+        if (isManualFallback || job.status === IMPORT_JOB_STATUS.FAILED) {
+          if (job.sourceUrl) {
+            formRef.current?.populateFromExtracted(mapExtractedDataToForm({}), job.sourceUrl);
+          }
+          activeImportJobIdRef.current = job.id;
+          showToast('מלאו את פרטי המתכון ידנית — הקישור כבר נשמר בטופס.', 'info', 4000);
+          return;
+        }
+
+        // Still queued or processing
+        showToast('המתכון עדיין בעיבוד — הוא יחכה לך בספרייה כשיהיה מוכן.', 'info', 4000);
+        router.replace('/(tabs)/my-recipes');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        captureError(err, { service: 'propose-recipe', op: 'loadImportJob', importJobId });
+        showToast('לא הצלחנו לטעון את המתכון המיובא. נסו שוב.', 'error', 4000);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    importJobId,
+    isManualFallback,
+    isEditMode,
+    sessionLoading,
+    isAuthenticated,
+    isApproved,
+    user?.uid,
+    showToast,
+  ]);
 
   // Consume incoming share intent / deep-link handoff
   useEffect(() => {
@@ -252,6 +327,19 @@ export default function ProposeRecipeScreen() {
           submitForApproval: choice.submit,
           directPublish: false,
         });
+
+        // Auto-consume background import job once recipe is saved
+        const consumedJobId = activeImportJobIdRef.current;
+        if (consumedJobId) {
+          activeImportJobIdRef.current = null;
+          void ImportJobsService.deleteJob(user.uid, consumedJobId).catch((err) => {
+            captureError(err, {
+              service: 'propose-recipe',
+              op: 'consumeImportJob',
+              importJobId: consumedJobId,
+            });
+          });
+        }
 
         setSaveChoiceOpen(false);
         setPendingCreateData(null);

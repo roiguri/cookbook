@@ -7,8 +7,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { parseYouTubeUrl } from '@cookbook/core/youtube-url';
 import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
-import { Button, ConfirmDialog, ModalSheet, PressableScale } from '@/components/ui';
+import { Button, ConfirmDialog, ModalSheet, PressableScale, useToast } from '@/components/ui';
+import { useImportJobs } from '@/context/ImportJobsContext';
 import { GameHostModal } from '@/games-host';
+import { captureError } from '@/services/logger';
 import {
   RecipeImportService,
   type ExtractedRecipeData,
@@ -105,12 +107,17 @@ export function RecipeImportModal({
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [pickerActive, setPickerActive] = useState(false);
+  const [queuingBackground, setQueuingBackground] = useState(false);
+
+  const { queueUrlJob, queueImageJob } = useImportJobs();
+  const { showToast } = useToast();
 
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const deliveredRef = useRef(false);
   const prevVisibleRef = useRef(false);
   const pickingRef = useRef(false);
+  const preparedImagesRef = useRef<Array<{ base64: string; mimeType: string }> | null>(null);
 
   const cancelInFlight = useCallback(() => {
     requestIdRef.current += 1;
@@ -135,6 +142,8 @@ export function RecipeImportModal({
       setLimitNotice(null);
       setPasteNotice(null);
       setConfirmCancelOpen(false);
+      setQueuingBackground(false);
+      preparedImagesRef.current = null;
       setMode(initialMode);
 
       if (initialMode === 'video') {
@@ -417,6 +426,7 @@ export function RecipeImportModal({
       let data: ExtractedRecipeData;
       if (mode === 'image') {
         const prepared = await Promise.all(images.map(prepareImageForGemini));
+        preparedImagesRef.current = prepared;
         if (requestIdRef.current !== myRequestId) return;
         data = await RecipeImportService.extractFromImages(prepared, {
           signal: controller.signal,
@@ -452,6 +462,56 @@ export function RecipeImportModal({
     setErrorMessage(null);
     setPhase('input');
   }, []);
+
+  const handleContinueInBackground = useCallback(async () => {
+    if (queuingBackground) return;
+    setQueuingBackground(true);
+    cancelInFlight();
+
+    try {
+      let duplicate = false;
+      if (mode === 'image') {
+        const prepared =
+          preparedImagesRef.current && preparedImagesRef.current.length > 0
+            ? preparedImagesRef.current
+            : await Promise.all(images.map(prepareImageForGemini));
+        const res = await queueImageJob(prepared);
+        duplicate = res.duplicate;
+      } else {
+        const rawUrl = mode === 'video' ? videoUrl.trim() : webUrl.trim();
+        const res = await queueUrlJob(rawUrl, mode);
+        duplicate = res.duplicate;
+      }
+
+      setConfirmCancelOpen(false);
+      setPhase('input');
+      showToast(
+        duplicate
+          ? 'המתכון הזה כבר בעיבוד או מחכה לך בספרייה'
+          : 'המתכון ממשיך לעבוד ברקע — נודיע כשהוא מוכן בספרייה שלך',
+        'success',
+        4000,
+      );
+      onClose();
+    } catch (err) {
+      captureError(err, { service: 'recipe-import', op: 'continueInBackground', mode });
+      showToast('לא הצלחנו להעביר לעיבוד ברקע. נסו שוב.', 'error', 4000);
+      setPhase('input');
+    } finally {
+      setQueuingBackground(false);
+    }
+  }, [
+    queuingBackground,
+    cancelInFlight,
+    mode,
+    images,
+    videoUrl,
+    webUrl,
+    queueImageJob,
+    queueUrlJob,
+    showToast,
+    onClose,
+  ]);
 
   const showInputModal = visible && phase !== 'extracting' && !pickerActive;
   const showFillerModal = visible && phase === 'extracting';
@@ -810,6 +870,12 @@ export function RecipeImportModal({
         readyCtaLabel="צפה במתכון"
         readyCtaTestID="ai-extract-ready-btn"
         loadingText="מעבד את המתכון... הנה משחק קטן בינתיים!"
+        backgroundActionLabel="המשך ברקע"
+        backgroundActionTestID="ai-continue-background-btn"
+        backgroundActionLoading={queuingBackground}
+        onBackgroundAction={() => {
+          void handleContinueInBackground();
+        }}
         onViewResult={() => deliverAndClose(extractedData, sourceUrl)}
         onRequestClose={handleFillerCloseRequest}
         onClose={() => deliverAndClose(extractedData, sourceUrl)}

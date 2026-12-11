@@ -61,6 +61,11 @@ export interface GameHostModalProps {
   onViewResult?: () => void;
   /** Filler mode: optional override for loading message while waiting. */
   loadingText?: string;
+  /** Filler mode: optional button to move extraction to background while waiting. */
+  backgroundActionLabel?: string;
+  backgroundActionTestID?: string;
+  backgroundActionLoading?: boolean;
+  onBackgroundAction?: () => void;
   /** Optional game config overrides forwarded to GameWrapper.create(). */
   config?: Record<string, unknown>;
   /** Optional overlay rendered inside the fullscreen Modal (e.g. inline ConfirmDialog). */
@@ -109,6 +114,10 @@ export function GameHostModal({
   fillerTestID,
   onViewResult,
   loadingText,
+  backgroundActionLabel,
+  backgroundActionTestID,
+  backgroundActionLoading,
+  onBackgroundAction,
   config,
   overlaySlot,
 }: GameHostModalProps) {
@@ -431,10 +440,23 @@ export function GameHostModal({
             </View>
           ) : (
             <View style={styles.fillerLoadingRow}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.fillerLoadingText} numberOfLines={2}>
-                {resolvedLoadingText}
-              </Text>
+              <View style={styles.fillerLoadingMain}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={styles.fillerLoadingText} numberOfLines={2}>
+                  {resolvedLoadingText}
+                </Text>
+              </View>
+              {onBackgroundAction && backgroundActionLabel ? (
+                <Button
+                  testID={backgroundActionTestID || 'game-background-cta-btn'}
+                  label={backgroundActionLabel}
+                  variant="secondary"
+                  size="sm"
+                  loading={Boolean(backgroundActionLoading)}
+                  disabled={Boolean(backgroundActionLoading)}
+                  onPress={onBackgroundAction}
+                />
+              ) : null}
             </View>
           )}
         </View>
@@ -661,6 +683,13 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.primary,
   },
   fillerLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  fillerLoadingMain: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

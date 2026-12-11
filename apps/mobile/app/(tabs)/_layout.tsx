@@ -4,12 +4,14 @@ import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles } from '@/theme';
+import { useImportJobs } from '@/context/ImportJobsContext';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
 
 export default function TabsLayout() {
   const { isAuthenticated, isManager } = useSession();
   const { activeMealCount, pendingReviewCount } = useNavBadges();
+  const { readyCount } = useImportJobs();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
 
@@ -74,6 +76,13 @@ export default function TabsLayout() {
             title: 'הספרייה שלי',
             href: isAuthenticated ? '/(tabs)/my-recipes' : null,
             tabBarButtonTestID: 'tab-my-recipes',
+            tabBarBadge: readyCount > 0 ? readyCount : undefined,
+            tabBarBadgeStyle: {
+              backgroundColor: colors.primary,
+              color: colors.buttonColor,
+              fontSize: 10,
+              ...fontStyles.bodyBold,
+            },
             tabBarIcon: ({ focused, color, size }) => (
               <Ionicons
                 name={focused ? 'bookmarks' : 'bookmarks-outline'}

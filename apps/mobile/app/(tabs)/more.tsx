@@ -17,6 +17,7 @@ import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
 import { colors, fontStyles, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Card, ConfirmDialog, useToast, type BadgeTone } from '@/components/ui';
 import { AuthFormCard, type AuthViewMode } from '@/components/auth/AuthFormCard';
+import { ProfilePushRow } from '@/components/profile/ProfilePushRow';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
@@ -284,6 +285,16 @@ export default function MoreScreen() {
             ) : null}
           </Card>
         </View>
+
+        {/* Notifications Section (approved & manager) */}
+        {isApproved ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionHeading}>התראות</Text>
+            <Card style={styles.groupCard}>
+              <ProfilePushRow uid={user.uid} isManager={isManager} />
+            </Card>
+          </View>
+        ) : null}
 
         {/* Manager Section */}
         {isManager ? (

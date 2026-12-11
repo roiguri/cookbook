@@ -18,3 +18,5 @@ export {
   type SubmissionActionsBarProps,
   type SharedRecipeBannerProps,
 } from './RejectionNoteBanner';
+
+export { ImportInboxStrip } from './ImportInboxStrip';
