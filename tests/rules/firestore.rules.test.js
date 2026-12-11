@@ -759,3 +759,189 @@ describe('user push devices (users/{uid}/devices/{deviceId})', () => {
     );
   });
 });
+
+describe('user import jobs (users/{uid}/import_jobs/{jobId})', () => {
+  const jobRef = (callerUid, ownerUid, jobId = 'job1') =>
+    doc(db(callerUid), 'users', ownerUid, 'import_jobs', jobId);
+
+  const validJob = (ownerUid, mode = 'url', extra = {}) => ({
+    userId: ownerUid,
+    mode,
+    status: 'queued',
+    sourceUrl: mode === 'image' ? null : 'https://example.com/recipe',
+    sourceDomain: mode === 'image' ? null : 'example.com',
+    tempImagePaths: mode === 'image' ? [`users/${ownerUid}/import-temp/job1/0.jpg`] : [],
+    extractedData: null,
+    errorCode: null,
+    errorMessage: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    completedAt: null,
+    ...extra,
+  });
+
+  test('approved owner and manager can create queued url, video, and image jobs, read, and delete them', async () => {
+    await assertSucceeds(setDoc(jobRef(AUTHOR, AUTHOR, 'j-url'), validJob(AUTHOR, 'url')));
+    await assertSucceeds(
+      setDoc(
+        jobRef(AUTHOR, AUTHOR, 'j-video'),
+        validJob(AUTHOR, 'video', {
+          sourceUrl: 'https://youtu.be/abc123',
+          sourceDomain: 'youtu.be',
+        }),
+      ),
+    );
+    await assertSucceeds(setDoc(jobRef(AUTHOR, AUTHOR, 'j-img'), validJob(AUTHOR, 'image')));
+    await assertSucceeds(getDoc(jobRef(AUTHOR, AUTHOR, 'j-url')));
+    await assertSucceeds(deleteDoc(jobRef(AUTHOR, AUTHOR, 'j-url')));
+
+    await assertSucceeds(setDoc(jobRef(MANAGER, MANAGER, 'm-url'), validJob(MANAGER, 'url')));
+    await assertSucceeds(getDoc(jobRef(MANAGER, MANAGER, 'm-url')));
+    await assertSucceeds(deleteDoc(jobRef(MANAGER, MANAGER, 'm-url')));
+  });
+
+  test('unauthenticated visitors and plain role=user accounts cannot read, create, or update import jobs', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'users', USER, 'import_jobs', 'j1'), validJob(USER, 'url')),
+    );
+
+    await assertFails(getDoc(jobRef(null, AUTHOR, 'j1')));
+    await assertFails(setDoc(jobRef(null, AUTHOR, 'j2'), validJob(AUTHOR, 'url')));
+    await assertFails(getDoc(jobRef(USER, USER, 'j1')));
+    await assertFails(setDoc(jobRef(USER, USER, 'j2'), validJob(USER, 'url')));
+    await assertFails(
+      updateDoc(jobRef(USER, USER, 'j1'), { status: 'queued', updatedAt: serverTimestamp() }),
+    );
+  });
+
+  test('other users and managers cannot read, create, update, or delete someone else’s import jobs', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(
+        doc(ctx.firestore(), 'users', AUTHOR, 'import_jobs', 'j1'),
+        validJob(AUTHOR, 'url', { status: 'failed', errorCode: 'FETCH_FAILED' }),
+      ),
+    );
+
+    await assertFails(getDoc(jobRef(OTHER, AUTHOR, 'j1')));
+    await assertFails(getDoc(jobRef(MANAGER, AUTHOR, 'j1')));
+    await assertFails(setDoc(jobRef(OTHER, AUTHOR, 'j2'), validJob(AUTHOR, 'url')));
+    await assertFails(setDoc(jobRef(MANAGER, AUTHOR, 'j2'), validJob(AUTHOR, 'url')));
+    await assertFails(
+      updateDoc(jobRef(OTHER, AUTHOR, 'j1'), {
+        status: 'queued',
+        errorCode: null,
+        errorMessage: null,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(deleteDoc(jobRef(OTHER, AUTHOR, 'j1')));
+    await assertFails(deleteDoc(jobRef(MANAGER, AUTHOR, 'j1')));
+  });
+
+  test('invalid create payloads are rejected', async () => {
+    // Non-queued status or server-owned fields pre-populated
+    await assertFails(
+      setDoc(jobRef(AUTHOR, AUTHOR, 'bad-status'), validJob(AUTHOR, 'url', { status: 'ready' })),
+    );
+    await assertFails(
+      setDoc(
+        jobRef(AUTHOR, AUTHOR, 'bad-data'),
+        validJob(AUTHOR, 'url', { extractedData: { name: 'Injected' } }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        jobRef(AUTHOR, AUTHOR, 'bad-err'),
+        validJob(AUTHOR, 'url', { errorCode: 'FETCH_FAILED' }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        jobRef(AUTHOR, AUTHOR, 'bad-completed'),
+        validJob(AUTHOR, 'url', { completedAt: serverTimestamp() }),
+      ),
+    );
+    // Mismatched userId or extra field
+    await assertFails(setDoc(jobRef(AUTHOR, AUTHOR, 'bad-uid'), validJob(OTHER, 'url')));
+    await assertFails(
+      setDoc(jobRef(AUTHOR, AUTHOR, 'bad-extra'), validJob(AUTHOR, 'url', { role: 'manager' })),
+    );
+    // Mode/payload mismatches
+    await assertFails(setDoc(jobRef(AUTHOR, AUTHOR, 'bad-mode'), validJob(AUTHOR, 'audio')));
+    await assertFails(
+      setDoc(jobRef(AUTHOR, AUTHOR, 'bad-url-null'), validJob(AUTHOR, 'url', { sourceUrl: null })),
+    );
+    await assertFails(
+      setDoc(
+        jobRef(AUTHOR, AUTHOR, 'bad-img-empty'),
+        validJob(AUTHOR, 'image', { tempImagePaths: [] }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        jobRef(AUTHOR, AUTHOR, 'bad-img-many'),
+        validJob(AUTHOR, 'image', {
+          tempImagePaths: ['a', 'b', 'c', 'd', 'e', 'f'],
+        }),
+      ),
+    );
+  });
+
+  test('owner can retry a failed job back to queued, but cannot forge ready/processing or mutate inputs', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore();
+      await setDoc(
+        doc(admin, 'users', AUTHOR, 'import_jobs', 'failed-job'),
+        validJob(AUTHOR, 'url', {
+          status: 'failed',
+          errorCode: 'FETCH_FAILED',
+          errorMessage: 'Failed',
+        }),
+      );
+      await setDoc(
+        doc(admin, 'users', AUTHOR, 'import_jobs', 'queued-job'),
+        validJob(AUTHOR, 'url'),
+      );
+    });
+
+    // Valid retry: failed -> queued clearing error fields
+    await assertSucceeds(
+      updateDoc(jobRef(AUTHOR, AUTHOR, 'failed-job'), {
+        status: 'queued',
+        errorCode: null,
+        errorMessage: null,
+        completedAt: null,
+        extractedData: null,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Re-seed failed job to test disallowed mutations on retry
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(
+        doc(ctx.firestore(), 'users', AUTHOR, 'import_jobs', 'failed-job-2'),
+        validJob(AUTHOR, 'url', { status: 'failed', errorCode: 'FETCH_FAILED' }),
+      ),
+    );
+
+    // Cannot change sourceUrl on retry
+    await assertFails(
+      updateDoc(jobRef(AUTHOR, AUTHOR, 'failed-job-2'), {
+        status: 'queued',
+        sourceUrl: 'https://evil.example/other',
+        errorCode: null,
+        errorMessage: null,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Cannot transition queued -> ready or inject extractedData
+    await assertFails(
+      updateDoc(jobRef(AUTHOR, AUTHOR, 'queued-job'), {
+        status: 'ready',
+        extractedData: { name: 'Spoofed' },
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+});

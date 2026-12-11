@@ -194,6 +194,16 @@ describe('private user area (users/{uid}/…)', () => {
     await assertSucceeds(deleteObject(ref(storage(AUTHOR), path)));
   });
 
+  test('the owner can stage and delete background import-temp images, while other users are denied', async () => {
+    const tempPath = `users/${AUTHOR}/import-temp/job1/0.jpg`;
+    await assertSucceeds(uploadBytes(ref(storage(AUTHOR), tempPath), bytes, meta(AUTHOR)));
+    await assertSucceeds(getBytes(ref(storage(AUTHOR), tempPath)));
+    await assertFails(getBytes(ref(storage(OTHER), tempPath)));
+    await assertFails(uploadBytes(ref(storage(OTHER), tempPath), bytes, meta(OTHER)));
+    await assertFails(deleteObject(ref(storage(OTHER), tempPath)));
+    await assertSucceeds(deleteObject(ref(storage(AUTHOR), tempPath)));
+  });
+
   test('managers can read but not write someone’s private files', async () => {
     await assertSucceeds(getBytes(ref(storage(MANAGER), PRIVATE)));
     await assertFails(
