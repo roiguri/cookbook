@@ -86,6 +86,73 @@ service cloud.firestore {
         allow create, update: if isOwner(userId) && isValidDevice(request.resource.data);
         allow delete: if isOwner(userId);
       }
+
+      // Background AI recipe import jobs (`users/{uid}/import_jobs/{jobId}`).
+      // Only approved/manager owners may queue, retry failed jobs, read, or delete
+      // their own jobs. Cloud Functions (Admin SDK) exclusively write processing,
+      // ready, failed, and extractedData transitions.
+      match /import_jobs/{jobId} {
+        function hasValidImportJobShape(data) {
+          return data.keys().hasOnly([
+                'userId',
+                'mode',
+                'status',
+                'sourceUrl',
+                'sourceDomain',
+                'tempImagePaths',
+                'extractedData',
+                'errorCode',
+                'errorMessage',
+                'createdAt',
+                'updatedAt',
+                'completedAt'
+              ])
+              && data.keys().hasAll([
+                'userId',
+                'mode',
+                'status',
+                'sourceUrl',
+                'sourceDomain',
+                'tempImagePaths',
+                'extractedData',
+                'errorCode',
+                'errorMessage',
+                'createdAt',
+                'updatedAt',
+                'completedAt'
+              ])
+              && data.userId == userId
+              && data.mode in ['url', 'video', 'image']
+              && data.status == 'queued'
+              && data.extractedData == null
+              && data.errorCode == null
+              && data.errorMessage == null
+              && data.completedAt == null
+              && (data.sourceUrl == null || (data.sourceUrl is string && data.sourceUrl.size() <= 2048))
+              && (data.sourceDomain == null || (data.sourceDomain is string && data.sourceDomain.size() <= 255))
+              && data.tempImagePaths is list && data.tempImagePaths.size() <= 5
+              && (data.mode == 'image'
+                    ? data.tempImagePaths.size() >= 1
+                    : (data.sourceUrl is string && data.sourceUrl.size() > 0))
+              && data.createdAt is timestamp
+              && data.updatedAt is timestamp;
+        }
+
+        function isValidRetry(prev, next) {
+          return prev.status == 'failed'
+              && hasValidImportJobShape(next)
+              && next.mode == prev.mode
+              && next.sourceUrl == prev.sourceUrl
+              && next.sourceDomain == prev.sourceDomain
+              && next.tempImagePaths == prev.tempImagePaths
+              && next.createdAt == prev.createdAt;
+        }
+
+        allow read: if isOwner(userId) && isApproved();
+        allow create: if isOwner(userId) && isApproved() && hasValidImportJobShape(request.resource.data);
+        allow update: if isOwner(userId) && isApproved() && isValidRetry(resource.data, request.resource.data);
+        allow delete: if isOwner(userId);
+      }
     }
 
     // =========================================================================

@@ -1,6 +1,10 @@
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
-const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const {
+  onDocumentCreated,
+  onDocumentUpdated,
+  onDocumentDeleted,
+} = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
@@ -17,6 +21,7 @@ const { FAMILY_ROLES, familyMembers } = require('./utils/family');
 const apiTokens = require('./utils/api-tokens');
 const recipeApi = require('./api');
 const { sendNotificationToRole } = require('./notifications');
+const { processImportJob, cleanupTempImages } = require('./import-jobs');
 
 // Initialize Firebase Admin
 initializeApp();
@@ -410,4 +415,50 @@ exports.onRecipeResubmitted = onDocumentUpdated('recipe_submissions/{recipeId}',
   const after = event.data?.after?.data() || {};
   if (before.status !== 'rejected' || after.status !== 'pending') return;
   await notifyManagersOfSubmission(event.params.recipeId, { resubmitted: true });
+});
+
+// ---------------------------------------------------------------------------
+// Background AI Recipe Import Jobs (`users/{uid}/import_jobs/{jobId}`)
+// ---------------------------------------------------------------------------
+
+exports.onImportJobCreated = onDocumentCreated(
+  {
+    document: 'users/{uid}/import_jobs/{jobId}',
+    secrets: GEMINI_SECRETS,
+    timeoutSeconds: 300,
+    memory: '512MiB',
+  },
+  async (event) => {
+    const job = event.data?.data() || {};
+    if (job.status !== 'queued') return;
+    await processImportJob(event.params.uid, event.params.jobId, {
+      db,
+      logFailedUrlExtraction,
+    });
+  },
+);
+
+exports.onImportJobRetried = onDocumentUpdated(
+  {
+    document: 'users/{uid}/import_jobs/{jobId}',
+    secrets: GEMINI_SECRETS,
+    timeoutSeconds: 300,
+    memory: '512MiB',
+  },
+  async (event) => {
+    const before = event.data?.before?.data() || {};
+    const after = event.data?.after?.data() || {};
+    if (before.status !== 'failed' || after.status !== 'queued') return;
+    await processImportJob(event.params.uid, event.params.jobId, {
+      db,
+      logFailedUrlExtraction,
+    });
+  },
+);
+
+exports.onImportJobDeleted = onDocumentDeleted('users/{uid}/import_jobs/{jobId}', async (event) => {
+  const deleted = event.data?.data() || {};
+  const tempImagePaths = Array.isArray(deleted.tempImagePaths) ? deleted.tempImagePaths : [];
+  if (tempImagePaths.length === 0) return;
+  await cleanupTempImages(event.params.uid, event.params.jobId, tempImagePaths);
 });
