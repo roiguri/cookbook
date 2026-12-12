@@ -183,12 +183,39 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // stay cleanly disabled by default in $0 v1 and flip on in Phase 6.
   const iosPaidEntitlements = ENABLE_APPLE_PAID
     ? {
-        associatedDomains: ['applinks:our-kitchen-chronicles.netlify.app'],
+        associatedDomains: [
+          'applinks:cookbook.roiguri.com',
+          'applinks:our-kitchen-chronicles.netlify.app',
+        ],
         entitlements: {
           'aps-environment': VARIANT === 'production' ? 'production' : 'development',
         },
       }
     : {};
+
+  const appLinkPaths = [
+    '/recipe/',
+    '/categories',
+    '/my-meal',
+    '/my-recipes',
+    '/propose-recipe',
+    '/grandmas-cooking',
+    '/dashboard',
+    '/games',
+  ];
+  const androidAppLinkFilters =
+    VARIANT === 'production' || VARIANT === 'staging'
+      ? ['cookbook.roiguri.com', 'our-kitchen-chronicles.netlify.app'].map((host) => ({
+          action: 'VIEW',
+          autoVerify: true,
+          category: ['BROWSABLE', 'DEFAULT'],
+          data: appLinkPaths.map((pathPrefix) => ({
+            scheme: 'https',
+            host,
+            pathPrefix,
+          })),
+        }))
+      : undefined;
 
   const iconPath = `./assets/icons/${meta.iconDir}/wooden-spoon-maskable-512.png`;
   const splashImagePath = `./assets/icons/${meta.iconDir}/wooden-spoon-512.png`;
@@ -217,7 +244,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       canonicalUrl:
         process.env.EXPO_PUBLIC_CANONICAL_URL ||
         process.env.EXPO_PUBLIC_WEB_URL ||
-        'https://our-kitchen-chronicles.netlify.app',
+        (VARIANT === 'production'
+          ? 'https://cookbook.roiguri.com'
+          : 'https://our-kitchen-chronicles.netlify.app'),
       firebaseConfig,
       googleAuth: {
         webClientId: googleAuth.webClientId,
@@ -243,6 +272,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         foregroundImage: iconPath,
         backgroundColor: meta.adaptiveBg,
       },
+      ...(androidAppLinkFilters ? { intentFilters: androidAppLinkFilters } : {}),
       ...(googleServicesFile ? { googleServicesFile } : {}),
     },
     plugins,
