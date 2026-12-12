@@ -371,6 +371,9 @@ export const AuthService = {
         UserService.deleteAvatar(uid),
         UserService.deleteAllDevices(uid),
         UserService.deleteActiveMeal(uid),
+        import('../recipes/import-jobs-service').then(({ ImportJobsService }) =>
+          ImportJobsService.deleteAllJobs(uid),
+        ),
       ]);
       await UserService.delete(uid);
 

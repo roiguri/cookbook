@@ -3,14 +3,15 @@
  *
  * Uses Expo CNG (`expo prebuild --platform android`) + cached Gradle builds
  * (`--build-cache`) to build:
- *   - `--variant=e2e`     -> release-bundled E2E APK (`com.roiguri.cookbook.e2e`) for local DTU & Maestro
- *   - `--variant=staging` -> keystore-signed staging APK (`com.roiguri.cookbook.staging`)
+ *   - `--variant=e2e`        -> release-bundled E2E APK (`com.roiguri.cookbook.e2e`) for local DTU & Maestro
+ *   - `--variant=staging`    -> keystore-signed staging APK (`com.roiguri.cookbook.staging`)
+ *   - `--variant=production` -> keystore-signed production APK (`com.roiguri.cookbook`)
  *
  * Skips redundant `expo prebuild` when the native fingerprint (`package.json` +
  * `app.config.ts` + variant) has not changed unless `--clean` is passed.
  *
  * Usage:
- *   node factory/scripts/build-android-local.mjs [--variant=e2e|staging] [--clean] [--out-apk=<path>]
+ *   node factory/scripts/build-android-local.mjs [--variant=e2e|staging|production] [--clean] [--out-apk=<path>]
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -54,8 +55,10 @@ const outApkArg = process.argv.find((a) => a.startsWith('--out-apk='));
 const OUT_APK = outApkArg ? path.resolve(outApkArg.slice('--out-apk='.length)) : '';
 const CLEAN = process.argv.includes('--clean');
 
-if (!['e2e', 'staging'].includes(VARIANT)) {
-  console.error(`Unsupported variant "${VARIANT}". Use --variant=e2e or --variant=staging.`);
+if (!['e2e', 'staging', 'production'].includes(VARIANT)) {
+  console.error(
+    `Unsupported variant "${VARIANT}". Use --variant=e2e, --variant=staging, or --variant=production.`,
+  );
   process.exit(1);
 }
 
@@ -91,6 +94,20 @@ if (VARIANT === 'staging') {
   }
 }
 
+if (VARIANT === 'production') {
+  const prodKs = mergedBaseEnv.PROD_KEYSTORE_PATH || '';
+  if (!prodKs || !fs.existsSync(prodKs)) {
+    console.error(`Production keystore not found at PROD_KEYSTORE_PATH="${prodKs}"`);
+    process.exit(1);
+  }
+  if (!mergedBaseEnv.PROD_KEYSTORE_PASSWORD || !mergedBaseEnv.PROD_KEY_ALIAS) {
+    console.error(
+      'PROD_KEYSTORE_PASSWORD and PROD_KEY_ALIAS are required to sign the production APK.',
+    );
+    process.exit(1);
+  }
+}
+
 function nativeFingerprint() {
   const hash = crypto.createHash('sha256');
   hash.update(`variant:${VARIANT}\n`);
@@ -115,7 +132,11 @@ function runOrDie(cmd, args, cwd, env, logArgs = args) {
  */
 function ensureMainActivityOnNewIntent() {
   const pkgPath =
-    VARIANT === 'staging' ? 'com/roiguri/cookbook/staging' : 'com/roiguri/cookbook/e2e';
+    VARIANT === 'production'
+      ? 'com/roiguri/cookbook'
+      : VARIANT === 'staging'
+        ? 'com/roiguri/cookbook/staging'
+        : 'com/roiguri/cookbook/e2e';
   const mainActivityPath = path.join(ANDROID_DIR, 'app/src/main/java', pkgPath, 'MainActivity.kt');
   if (!fs.existsSync(mainActivityPath)) return;
   let content = fs.readFileSync(mainActivityPath, 'utf8');
@@ -222,7 +243,7 @@ if (fs.existsSync(gradlePropsPath)) {
 
 ensureMainActivityOnNewIntent();
 
-if (VARIANT === 'staging') {
+if (VARIANT === 'staging' || VARIANT === 'production') {
   ensureGradleStagingSigningConfig();
 }
 
@@ -258,6 +279,22 @@ if (VARIANT === 'staging') {
     `-PCOOKBOOK_STORE_FILE=${STAGING_KEYSTORE}`,
     '-PCOOKBOOK_STORE_PASSWORD=***',
     `-PCOOKBOOK_KEY_ALIAS=${mergedBaseEnv.STAGING_KEY_ALIAS}`,
+    '-PCOOKBOOK_KEY_PASSWORD=***',
+  );
+}
+if (VARIANT === 'production') {
+  const prodKs = mergedBaseEnv.PROD_KEYSTORE_PATH;
+  const keyPass = mergedBaseEnv.PROD_KEY_PASSWORD || mergedBaseEnv.PROD_KEYSTORE_PASSWORD;
+  gradleArgs.push(
+    `-PCOOKBOOK_STORE_FILE=${prodKs}`,
+    `-PCOOKBOOK_STORE_PASSWORD=${mergedBaseEnv.PROD_KEYSTORE_PASSWORD}`,
+    `-PCOOKBOOK_KEY_ALIAS=${mergedBaseEnv.PROD_KEY_ALIAS}`,
+    `-PCOOKBOOK_KEY_PASSWORD=${keyPass}`,
+  );
+  loggedGradleArgs.push(
+    `-PCOOKBOOK_STORE_FILE=${prodKs}`,
+    '-PCOOKBOOK_STORE_PASSWORD=***',
+    `-PCOOKBOOK_KEY_ALIAS=${mergedBaseEnv.PROD_KEY_ALIAS}`,
     '-PCOOKBOOK_KEY_PASSWORD=***',
   );
 }

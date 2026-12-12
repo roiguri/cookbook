@@ -414,6 +414,10 @@ class AuthService {
       if (this._userData?.avatarConfig) {
         await UserService.deleteAvatarImage(user.uid).catch(() => {}); // silent: best-effort cleanup, reported by StorageService
       }
+      // Best-effort cleanup of background import jobs before deleting user doc
+      await import('../recipes/import-jobs-service.js')
+        .then(({ ImportJobsService }) => ImportJobsService.deleteAllJobs(user.uid))
+        .catch(() => {});
       // Delete user document from Firestore
       await UserService.delete(user.uid);
       // Delete user from Firebase Auth

@@ -193,6 +193,17 @@ export const ImportJobsService = {
     if (!uid || !jobId) return;
     await FirestoreService.deleteDocument(jobsCollectionPath(uid), jobId);
   },
+
+  /**
+   * Deletes all import jobs for a user (used during account deletion cleanup).
+   */
+  async deleteAllJobs(uid) {
+    if (!uid) return;
+    const jobs = await FirestoreService.queryDocuments(jobsCollectionPath(uid), { limit: 50 });
+    await Promise.allSettled(
+      jobs.map((j) => FirestoreService.deleteDocument(jobsCollectionPath(uid), j.id)),
+    );
+  },
 };
 
 export default ImportJobsService;

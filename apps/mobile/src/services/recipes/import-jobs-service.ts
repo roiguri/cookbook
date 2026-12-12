@@ -14,6 +14,7 @@ import {
   deleteDocument,
   getDocument,
   limit,
+  listDocuments,
   orderBy,
   serverTimestamp,
   setDocument,
@@ -265,6 +266,15 @@ export const ImportJobsService = {
   async deleteJob(uid: string, jobId: string): Promise<void> {
     if (!uid || !jobId) return;
     await deleteDocument('users', uid, 'import_jobs', jobId);
+  },
+
+  /**
+   * Deletes all import jobs for a user (used during account deletion cleanup).
+   */
+  async deleteAllJobs(uid: string): Promise<void> {
+    if (!uid) return;
+    const jobs = await listDocuments(jobsCollectionPath(uid), [limit(50)]);
+    await Promise.allSettled(jobs.map((j) => deleteDocument('users', uid, 'import_jobs', j.id)));
   },
 };
 
