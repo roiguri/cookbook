@@ -13,7 +13,8 @@ import {
   type ViewToken,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, ModalSheet, useToast } from '@/components/ui';
 import { AuthFormCard, type AuthViewMode } from '@/components/auth/AuthFormCard';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
@@ -62,6 +63,8 @@ export function OnboardingModal() {
   const [authView, setAuthView] = useState<AuthViewMode>('login');
   const [selectedWidget, setSelectedWidget] = useState<PreviewableWidgetKey>('shortcuts');
   const [pinningWidget, setPinningWidget] = useState(false);
+  const [pinnedWidgets, setPinnedWidgets] = useState<PreviewableWidgetKey[]>([]);
+  const [widgetFeedback, setWidgetFeedback] = useState<string | null>(null);
   const [enablingPush, setEnablingPush] = useState(false);
 
   // Reset to first slide whenever opened
@@ -70,6 +73,7 @@ export function OnboardingModal() {
       setActiveIndex(0);
       setEmailModalOpen(false);
       setAuthView('login');
+      setWidgetFeedback(null);
       requestAnimationFrame(() => {
         listRef.current?.scrollToOffset({ offset: 0, animated: false });
       });
@@ -157,17 +161,22 @@ export function OnboardingModal() {
   const handlePinWidget = useCallback(async () => {
     if (pinningWidget) return;
     setPinningWidget(true);
+    setWidgetFeedback(null);
     try {
       const ok = await WidgetBridge.requestPinWidget(selectedWidget);
       if (ok) {
-        showToast('בקשת ההוספה נשלחה למסך הבית', 'success', 2600);
+        setPinnedWidgets((prev) =>
+          prev.includes(selectedWidget) ? prev : [...prev, selectedWidget],
+        );
+        const label = WIDGET_CHOICES.find((c) => c.key === selectedWidget)?.label || 'הווידג׳ט';
+        setWidgetFeedback(`נשלח להוספה למסך הבית: ${label}`);
       } else {
-        showToast('ניתן להוסיף ווידג׳טים בלחיצה ארוכה על מסך הבית', 'info', 3200);
+        setWidgetFeedback('ניתן להוסיף ווידג׳טים בלחיצה ארוכה על מסך הבית');
       }
     } finally {
       setPinningWidget(false);
     }
-  }, [pinningWidget, selectedWidget, showToast]);
+  }, [pinningWidget, selectedWidget]);
 
   const handleEnablePush = useCallback(async () => {
     if (!user?.uid || enablingPush) return;
@@ -298,6 +307,7 @@ export function OnboardingModal() {
       }
 
       if (item === 'widgets') {
+        const isAlreadyPinned = pinnedWidgets.includes(selectedWidget);
         return (
           <View style={[styles.slide, { width: screenWidth }]}>
             <View style={styles.visualArea}>
@@ -305,19 +315,29 @@ export function OnboardingModal() {
               <View style={styles.widgetSelectorRow}>
                 {WIDGET_CHOICES.map((choice) => {
                   const active = selectedWidget === choice.key;
+                  const pinned = pinnedWidgets.includes(choice.key);
                   return (
                     <Pressable
                       key={choice.key}
-                      onPress={() => setSelectedWidget(choice.key)}
+                      onPress={() => {
+                        setSelectedWidget(choice.key);
+                        setWidgetFeedback(null);
+                      }}
                       style={[styles.widgetPill, active && styles.widgetPillActive]}
                     >
                       <Text style={[styles.widgetPillText, active && styles.widgetPillTextActive]}>
-                        {choice.label}
+                        {pinned ? `✓ ${choice.label}` : choice.label}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
+              {widgetFeedback ? (
+                <View style={styles.inlineFeedbackPill}>
+                  <Ionicons name="checkmark-circle" size={16} color={colors.primaryDark} />
+                  <Text style={styles.inlineFeedbackText}>{widgetFeedback}</Text>
+                </View>
+              ) : null}
             </View>
 
             <View style={styles.copyArea}>
@@ -331,8 +351,14 @@ export function OnboardingModal() {
             <View style={styles.ctaArea}>
               <Button
                 testID="onboarding-pin-widget-btn"
-                label={pinningWidget ? 'מוסיף...' : 'הוסף ווידג׳ט למסך הבית'}
-                variant="primary"
+                label={
+                  pinningWidget
+                    ? 'מוסיף...'
+                    : isAlreadyPinned
+                      ? 'הוסף שוב למסך הבית'
+                      : 'הוסף ווידג׳ט למסך הבית'
+                }
+                variant={isAlreadyPinned ? 'secondary' : 'primary'}
                 size="lg"
                 fullWidth
                 loading={pinningWidget}
@@ -342,7 +368,7 @@ export function OnboardingModal() {
               />
               <Pressable onPress={handleNext} hitSlop={8} style={styles.skipActionWrap}>
                 <Text style={styles.secondaryLinkMuted}>
-                  {isLastSlide ? 'סיום' : 'אולי אחר כך'}
+                  {isLastSlide ? 'סיום' : isAlreadyPinned ? 'המשך' : 'אולי אחר כך'}
                 </Text>
               </Pressable>
             </View>
@@ -399,6 +425,8 @@ export function OnboardingModal() {
       isApproved,
       selectedWidget,
       pinningWidget,
+      pinnedWidgets,
+      widgetFeedback,
       enablingPush,
       isLastSlide,
       handleNext,
@@ -624,6 +652,22 @@ const styles = StyleSheet.create({
   },
   widgetPillTextActive: {
     color: colors.buttonColor,
+  },
+  inlineFeedbackPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: statusColors.approvedBg,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  inlineFeedbackText: {
+    ...fontStyles.bodyMedium,
+    fontSize: 12.5,
+    color: colors.primaryDark,
   },
   dotsRow: {
     flexDirection: 'row',
