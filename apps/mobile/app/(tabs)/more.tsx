@@ -21,6 +21,7 @@ import { AuthFormCard, type AuthViewMode } from '@/components/auth/AuthFormCard'
 import { ProfilePushRow } from '@/components/profile/ProfilePushRow';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useNavBadges } from '@/context/NavBadgesContext';
+import { useOnboarding } from '@/context/OnboardingContext';
 import { useSession } from '@/context/SessionContext';
 import { AuthService } from '@/services/auth/auth-service';
 import { captureError } from '@/services/logger';
@@ -117,6 +118,7 @@ export default function MoreScreen() {
   const { user, profile, role, isAuthenticated, isApproved, isManager, refreshProfile } =
     useSession();
   const { activeMealCount, pendingReviewCount, refreshManagerCounts } = useNavBadges();
+  const { replayOnboarding } = useOnboarding();
   const { showToast } = useToast();
   const keyboardVisible = useKeyboardVisible();
   const insets = useSafeAreaInsets();
@@ -335,8 +337,16 @@ export default function MoreScreen() {
           </View>
         ) : null}
 
-        {/* Sign Out */}
+        {/* Help & Sign Out */}
         <Card style={styles.groupCard}>
+          <HubMenuRow
+            testID="more-onboarding-replay-row"
+            icon="sparkles-outline"
+            title="סיור היכרות"
+            subtitle="צפו שוב במדריך ההיכרות עם האפליקציה"
+            showDivider
+            onPress={replayOnboarding}
+          />
           <HubMenuRow
             testID="more-sign-out-row"
             icon="log-out-outline"
