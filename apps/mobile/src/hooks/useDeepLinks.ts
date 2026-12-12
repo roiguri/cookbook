@@ -243,6 +243,21 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
     };
   }
 
+  // /widget-config?widgetId=... (Pinned Recipes widget configuration)
+  if (cleanPath === '/widget-config') {
+    const params: Record<string, string> = {};
+    if (query.widgetId) params.widgetId = query.widgetId;
+    const hasParams = Object.keys(params).length > 0;
+    return {
+      href: hasParams
+        ? ({ pathname: '/widget-config', params } as Href)
+        : ('/widget-config' as Href),
+      canonicalPathname: '/widget-config',
+      hasParams,
+      requiresAuthHydration: true,
+    };
+  }
+
   // /random-recipe (Surprise Me widget shortcut)
   if (cleanPath === '/random-recipe') {
     return {

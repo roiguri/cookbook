@@ -29,6 +29,7 @@ import { getCategoryImage } from '@/utils/category-images';
 import { APP_VARIANT, IS_DTU_MODE, checkDtuConnection } from '@/services/dtu-health-service';
 import { getE2eTelemetrySummary, subscribeTelemetry } from '@/services/logger';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
+import { syncDailyWidgetPool } from '@/services/native/widget-sync';
 import { FavoritesService } from '@/services/users/favorites-service';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
 import { useEasterEgg } from '@/context/EasterEggContext';
@@ -184,6 +185,7 @@ export default function HomeScreen() {
         limit: FEATURED_LIMIT,
       });
       setFeaturedRecipes(list);
+      void syncDailyWidgetPool(list);
     } catch {
       // Keep prior state or empty gracefully
     } finally {
