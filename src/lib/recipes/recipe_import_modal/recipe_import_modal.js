@@ -1,4 +1,7 @@
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import authService from '../../../js/services/auth/auth-service.js';
+import { ImportJobsService } from '../../../js/services/recipes/import-jobs-service.js';
+import { showToast } from '../../notifications/toast-notification/toast-notification.js';
 import { icons } from '../../../js/icons.js';
 import { parseYouTubeUrl } from '../../../js/utils/youtube-url.js';
 import Cropper from 'cropperjs';
@@ -102,6 +105,13 @@ class RecipeImportModal extends HTMLElement {
               <div id="inline-error-container" class="inline-error" style="display: none;">
                   <span id="inline-error-text">שגיאה</span>
                   <button id="inline-try-again-btn" class="btn-text">נסה שוב</button>
+              </div>
+
+              <div id="background-action-bar" class="background-action-bar">
+                <span class="background-action-hint">לא חייבים לחכות כאן</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="continue-background-btn">
+                  המשך ברקע
+                </button>
               </div>
 
               <div id="game-container" style="width: 100%; max-width: 100%; margin-top: 10px; box-sizing: border-box;"></div>
@@ -228,6 +238,14 @@ class RecipeImportModal extends HTMLElement {
     const inlineTryAgainBtn = this.shadowRoot.getElementById('inline-try-again-btn');
     if (inlineTryAgainBtn) {
       inlineTryAgainBtn.addEventListener('click', () => this.reset());
+    }
+
+    // Continue in Background
+    const continueBgBtn = this.shadowRoot.getElementById('continue-background-btn');
+    if (continueBgBtn) {
+      continueBgBtn.addEventListener('click', () => {
+        void this.continueInBackground();
+      });
     }
   }
 
@@ -533,6 +551,13 @@ class RecipeImportModal extends HTMLElement {
 
       // Ensure inline error is hidden when starting new loading
       this.shadowRoot.getElementById('inline-error-container').style.display = 'none';
+      const bgBar = this.shadowRoot.getElementById('background-action-bar');
+      const bgBtn = this.shadowRoot.getElementById('continue-background-btn');
+      if (bgBar) bgBar.style.display = 'flex';
+      if (bgBtn) {
+        bgBtn.disabled = false;
+        bgBtn.textContent = 'המשך ברקע';
+      }
 
       // Start Game Wrapper
       if (!this.gameWrapper && gameContainer) {
@@ -556,6 +581,68 @@ class RecipeImportModal extends HTMLElement {
       if (this.gameWrapper) {
         this.gameWrapper.destroy();
         this.gameWrapper = null;
+      }
+    }
+  }
+
+  async continueInBackground() {
+    const uid = authService.getCurrentUser()?.uid;
+    if (!uid) {
+      showToast('יש להתחבר כדי להמשיך ברקע.', 'error');
+      return;
+    }
+
+    const btn = this.shadowRoot.getElementById('continue-background-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'מעביר לרקע...';
+    }
+
+    // Cancel foreground callable wait
+    this.requestId += 1;
+    if (this.abortController) {
+      this.abortController.abort();
+      this.abortController = null;
+    }
+
+    try {
+      let duplicate = false;
+      if (this.importMode === 'image') {
+        const prepared = this.images
+          .map((img) => {
+            const raw = img.processedBase64 || img.imageUrl?.split(',')[1] || '';
+            return raw ? { base64: raw, mimeType: 'image/jpeg' } : null;
+          })
+          .filter(Boolean);
+        const res = await ImportJobsService.createImageJob(uid, prepared);
+        duplicate = res.duplicate;
+      } else {
+        const rawUrl =
+          this.importMode === 'video'
+            ? this.shadowRoot.getElementById('video-input')?.value?.trim() || this.importUrl
+            : this.shadowRoot.getElementById('url-input')?.value?.trim() || this.importUrl;
+        const res = await ImportJobsService.createUrlOrVideoJob(uid, rawUrl, {
+          explicitMode: this.importMode,
+        });
+        duplicate = res.duplicate;
+      }
+
+      const modal = this.shadowRoot.getElementById('import-modal');
+      modal?.clearCloseGuard?.();
+      this.extractedData = null;
+      showToast(
+        duplicate
+          ? 'המתכון הזה כבר בעיבוד או מחכה לך בספרייה'
+          : 'המתכון ממשיך לעבוד ברקע — נודיע כשהוא מוכן בספרייה שלך',
+        'success',
+      );
+      modal?.close?.({ byUser: false });
+    } catch (err) {
+      console.error('Continue in background failed:', err);
+      showToast('לא הצלחנו להעביר לעיבוד ברקע. נסו שוב.', 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'המשך ברקע';
       }
     }
   }
@@ -625,6 +712,8 @@ class RecipeImportModal extends HTMLElement {
 
   showSuccessState(data) {
     this.extractedData = data;
+    const bgBar = this.shadowRoot.getElementById('background-action-bar');
+    if (bgBar) bgBar.style.display = 'none';
     this.gameWrapper?.markAsyncReady();
   }
 

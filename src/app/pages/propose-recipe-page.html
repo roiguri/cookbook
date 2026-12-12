@@ -5,6 +5,15 @@
   </section>
 
   <section class="propose-form" id="propose-form-section">
+    <div id="propose-import-banner" class="propose-import-banner" dir="rtl" hidden>
+      <div class="propose-import-banner__text">
+        <span aria-hidden="true">✦</span>
+        <span>מתכון שיובא ברקע — עברו על הפרטים ושמרו</span>
+      </div>
+      <button type="button" class="propose-import-banner__discard" id="propose-discard-import-btn">
+        מחק ייבוא
+      </button>
+    </div>
     <propose-recipe-component></propose-recipe-component>
   </section>
 
@@ -78,3 +87,4 @@
 </div>
 
 <message-modal id="login-prompt-modal"></message-modal>
+<confirmation-modal id="discard-import-modal"></confirmation-modal>

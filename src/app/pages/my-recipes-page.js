@@ -1,8 +1,13 @@
 import authService from '../../js/services/auth/auth-service.js';
+import {
+  IMPORT_JOB_STATUS,
+  ImportJobsService,
+} from '../../js/services/recipes/import-jobs-service.js';
 import { RecipeService } from '../../js/services/recipes/recipe-service.js';
 import { RecipeShareService } from '../../js/services/recipes/recipe-share-service.js';
 import { RecipeSubmissionService } from '../../js/services/recipes/recipe-submission-service.js';
 import favoritesService from '../../js/services/users/favorites-service.js';
+import notificationService from '../../js/services/users/notification-service.js';
 import { AppConfig } from '../../js/config/app-config.js';
 import { icons } from '../../js/icons.js';
 import { buildLibraryViews, LIBRARY_VIEW } from '../../js/utils/recipes/library-views.js';
@@ -111,6 +116,11 @@ export default {
       if (!current) this.redirectToHome();
     });
 
+    if (this.hasOwnRecipes) {
+      this.setupImportInbox(user);
+      void this.setupPushOptInBanner(user);
+    }
+
     await this.list.start();
   },
 
@@ -134,6 +144,10 @@ export default {
     if (this.authUnsubscribe) {
       this.authUnsubscribe();
       this.authUnsubscribe = null;
+    }
+    if (this.importJobsUnsubscribe) {
+      this.importJobsUnsubscribe();
+      this.importJobsUnsubscribe = null;
     }
   },
 
@@ -175,7 +189,231 @@ export default {
       import('../../lib/recipes/recipe-card/recipe-card.js'),
       import('../../lib/collections/unified-recipe-filter/unified-recipe-filter.js'),
       import('../../lib/collections/recipe-grid/recipe-presentation-grid.js'),
+      import('../../lib/modals/confirmation_modal/confirmation_modal.js'),
     ]);
+  },
+
+  setupImportInbox(user) {
+    this.importJobs = [];
+    this.importJobsUnsubscribe = ImportJobsService.subscribeJobs(
+      user.uid,
+      (jobs) => {
+        this.importJobs = Array.isArray(jobs) ? jobs : [];
+        this.renderImportInbox(user.uid);
+      },
+      () => {
+        // Non-fatal: keep library usable if inbox subscription errors
+      },
+    );
+  },
+
+  renderImportInbox(uid) {
+    const section = this.container?.querySelector('#mr-import-inbox');
+    const listEl = this.container?.querySelector('#mr-import-inbox-list');
+    if (!section || !listEl) return;
+
+    const priority = {
+      [IMPORT_JOB_STATUS.READY]: 0,
+      [IMPORT_JOB_STATUS.PROCESSING]: 1,
+      [IMPORT_JOB_STATUS.QUEUED]: 2,
+      [IMPORT_JOB_STATUS.FAILED]: 3,
+    };
+    const sorted = [...(this.importJobs || [])].sort(
+      (a, b) => (priority[a.status] ?? 9) - (priority[b.status] ?? 9),
+    );
+
+    if (sorted.length === 0) {
+      section.hidden = true;
+      listEl.innerHTML = '';
+      return;
+    }
+
+    section.hidden = false;
+    listEl.classList.toggle('mr-import-inbox__list--multi', sorted.length > 1);
+    listEl.innerHTML = '';
+
+    for (const job of sorted) {
+      const isReady = job.status === IMPORT_JOB_STATUS.READY;
+      const isFailed = job.status === IMPORT_JOB_STATUS.FAILED;
+      const isWorking =
+        job.status === IMPORT_JOB_STATUS.QUEUED || job.status === IMPORT_JOB_STATUS.PROCESSING;
+
+      const title =
+        isReady && job.extractedData?.name
+          ? job.extractedData.name
+          : job.sourceDomain ||
+            (job.mode === 'image'
+              ? 'מתכון מתמונה'
+              : job.mode === 'video'
+                ? 'מתכון מסרטון'
+                : 'מתכון מקישור');
+
+      const subtitle = isReady
+        ? job.sourceDomain
+          ? `מוכן לסקירה · ${job.sourceDomain}`
+          : 'מוכן לסקירה ושמירה'
+        : job.status === IMPORT_JOB_STATUS.PROCESSING
+          ? 'מחלץ מתכון ברקע...'
+          : job.status === IMPORT_JOB_STATUS.QUEUED
+            ? 'ממתין לעיבוד ברקע...'
+            : job.errorMessage || 'הייבוא נכשל — אפשר לנסות שוב או להזין ידנית.';
+
+      const card = document.createElement('article');
+      card.className = `mr-import-card${isReady ? ' mr-import-card--ready' : ''}${isFailed ? ' mr-import-card--failed' : ''}`;
+      card.dataset.jobId = job.id;
+
+      const top = document.createElement('div');
+      top.className = 'mr-import-card__top';
+
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'mr-import-card__icon';
+      iconWrap.setAttribute('aria-hidden', 'true');
+      iconWrap.innerHTML = isWorking
+        ? '<span class="mr-import-spinner"></span>'
+        : isReady
+          ? '✓'
+          : '!';
+
+      const textCol = document.createElement('div');
+      textCol.className = 'mr-import-card__text';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'mr-import-card__title';
+      titleEl.textContent = title;
+      const subEl = document.createElement('div');
+      subEl.className = 'mr-import-card__subtitle';
+      subEl.textContent = subtitle;
+      textCol.append(titleEl, subEl);
+
+      top.append(iconWrap, textCol);
+
+      if (!isReady) {
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'mr-import-card__close';
+        closeBtn.setAttribute('aria-label', 'הסר מהרשימה');
+        closeBtn.textContent = '✕';
+        closeBtn.addEventListener('click', () => this.dismissImportJob(uid, job, false));
+        top.append(closeBtn);
+      }
+
+      card.append(top);
+
+      if (isReady) {
+        const actions = document.createElement('div');
+        actions.className = 'mr-import-card__actions';
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn btn-ghost btn-sm';
+        removeBtn.textContent = 'הסר';
+        removeBtn.addEventListener('click', () => this.dismissImportJob(uid, job, true));
+
+        const reviewBtn = document.createElement('a');
+        reviewBtn.className = 'btn btn-primary btn-sm';
+        reviewBtn.href = `/propose-recipe?importJobId=${encodeURIComponent(job.id)}`;
+        reviewBtn.textContent = 'סקירה ושמירה';
+
+        actions.append(removeBtn, reviewBtn);
+        card.append(actions);
+      } else if (isFailed) {
+        const actions = document.createElement('div');
+        actions.className = 'mr-import-card__actions';
+
+        const manualBtn = document.createElement('a');
+        manualBtn.className = 'btn btn-secondary btn-sm';
+        manualBtn.href = `/propose-recipe?importJobId=${encodeURIComponent(job.id)}&manual=1`;
+        manualBtn.textContent = 'הזן ידנית';
+
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'btn btn-primary btn-sm';
+        retryBtn.textContent = 'נסה שוב';
+        retryBtn.addEventListener('click', async () => {
+          retryBtn.disabled = true;
+          try {
+            await ImportJobsService.retryJob(uid, job.id);
+            showToast('הייבוא נשלח שוב לעיבוד ברקע', 'info');
+          } catch {
+            retryBtn.disabled = false;
+            showToast('לא הצלחנו לנסות שוב כרגע.', 'error');
+          }
+        });
+
+        actions.append(manualBtn, retryBtn);
+        card.append(actions);
+      }
+
+      listEl.append(card);
+    }
+  },
+
+  async dismissImportJob(uid, job, confirmFirst) {
+    const runDelete = async () => {
+      try {
+        await ImportJobsService.deleteJob(uid, job.id);
+        showToast('הייבוא הוסר', 'info');
+      } catch {
+        showToast('לא ניתן להסיר כרגע. נסו שוב.', 'error');
+      }
+    };
+
+    if (!confirmFirst) {
+      await runDelete();
+      return;
+    }
+
+    const modal = this.container?.querySelector('#mr-discard-import-modal');
+    if (!modal || typeof modal.confirm !== 'function') {
+      await runDelete();
+      return;
+    }
+
+    const name = job.extractedData?.name || job.sourceDomain || 'המתכון המיובא';
+    modal.confirm(`להסיר את "${name}" מרשימת הייבוא?`, 'הסרת מתכון מיובא', 'הסר', 'ביטול');
+    modal.addEventListener('confirm-approved', () => void runDelete(), { once: true });
+  },
+
+  async setupPushOptInBanner(user) {
+    const banner = this.container?.querySelector('#mr-push-banner');
+    const enableBtn = this.container?.querySelector('#mr-push-enable-btn');
+    const dismissBtn = this.container?.querySelector('#mr-push-dismiss-btn');
+    if (!banner || !enableBtn || !dismissBtn || !user) return;
+    if (sessionStorage.getItem('cookbook_mr_push_dismissed') === '1') return;
+
+    try {
+      await notificationService.init();
+      const status = await notificationService.getStatus();
+      if (status !== 'default' && status !== 'granted-unregistered') return;
+
+      banner.hidden = false;
+
+      enableBtn.addEventListener('click', async () => {
+        enableBtn.disabled = true;
+        const prev = enableBtn.textContent;
+        enableBtn.textContent = 'מפעיל...';
+        const result = await notificationService.requestPermissionAndRegister(user.uid);
+        if (result.ok) {
+          banner.hidden = true;
+          showToast('התראות הופעלו במכשיר זה', 'success');
+        } else {
+          enableBtn.disabled = false;
+          enableBtn.textContent = prev;
+          if (result.reason === 'denied') {
+            banner.hidden = true;
+            showToast('הדפדפן חסם את ההתראות. ניתן לאפשר אותן בהגדרות הדפדפן.', 'error');
+          } else {
+            showToast('הרשאת ההתראות לא אושרה.', 'info');
+          }
+        }
+      });
+
+      dismissBtn.addEventListener('click', () => {
+        sessionStorage.setItem('cookbook_mr_push_dismissed', '1');
+        banner.hidden = true;
+      });
+    } catch {
+      // Non-fatal: notifications unsupported in this browser context
+    }
   },
 
   /**

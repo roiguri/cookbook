@@ -37,6 +37,36 @@
       </div>
     </div>
 
+    <section id="mr-push-banner" class="mr-push-banner" dir="rtl" aria-label="הפעלת התראות" hidden>
+      <div class="mr-push-banner__text">
+        <strong>הפעילו התראות בדפדפן</strong>
+        <span>קבלו התראה כשמתכון שייבאתם ברקע מוכן בספרייה.</span>
+      </div>
+      <div class="mr-push-banner__actions">
+        <button type="button" class="btn btn-primary btn-sm" id="mr-push-enable-btn">
+          הפעל התראות
+        </button>
+        <button
+          type="button"
+          class="mr-push-banner__dismiss"
+          id="mr-push-dismiss-btn"
+          aria-label="סגור"
+        >
+          ✕
+        </button>
+      </div>
+    </section>
+
+    <section
+      id="mr-import-inbox"
+      class="mr-import-inbox"
+      dir="rtl"
+      aria-label="מתכונים שיובאו ברקע"
+      hidden
+    >
+      <div class="mr-import-inbox__list" id="mr-import-inbox-list"></div>
+    </section>
+
     <div id="mr-list">
       <unified-recipe-filter
         id="unified-filter"
@@ -84,5 +114,6 @@
         </div>
       </section>
     </div>
+    <confirmation-modal id="mr-discard-import-modal"></confirmation-modal>
   </main>
 </div>

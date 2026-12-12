@@ -45,6 +45,52 @@
   width: 100%;
 }
 
+.spa-content .propose-import-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 10px 16px;
+  background: var(--surface-2, #f5f0e2);
+  border: 1px solid var(--hairline, rgba(31, 29, 24, 0.14));
+  border-radius: var(--radius-md, 12px);
+  font-family: var(--font-ui-he, system-ui, sans-serif);
+  font-size: 14px;
+  color: var(--ink, #1f1d18);
+}
+
+.spa-content .propose-import-banner[hidden] {
+  display: none;
+}
+
+.spa-content .propose-import-banner__text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spa-content .propose-import-banner__text span:first-child {
+  color: var(--primary-dark, #386641);
+}
+
+.spa-content .propose-import-banner__discard {
+  background: transparent;
+  border: 1px solid var(--secondary, #bc4749);
+  color: var(--secondary, #bc4749);
+  border-radius: var(--r-sm, 8px);
+  padding: 6px 12px;
+  font-family: var(--font-ui-he, system-ui, sans-serif);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.spa-content .propose-import-banner__discard:hover {
+  background: rgba(188, 71, 73, 0.08);
+}
+
 /* ---- Sticky action bar ---- */
 /*
  * position: sticky; bottom: 0 means the bar sticks to the viewport bottom

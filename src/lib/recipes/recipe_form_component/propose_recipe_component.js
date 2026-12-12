@@ -50,6 +50,14 @@ class ProposeRecipeComponent extends HTMLElement {
     if (alert) alert.hidden = !imported || !authService.isApproved();
   }
 
+  /** Pre-fills the inner recipe-form-component from a background import job. */
+  populateFromExtracted(data, sourceUrl = null) {
+    const formComponent = this.shadowRoot.querySelector('recipe-form-component');
+    if (formComponent && typeof formComponent.handleRecipeExtracted === 'function') {
+      formComponent.handleRecipeExtracted(data || {}, sourceUrl || null);
+    }
+  }
+
   render() {
     this.shadowRoot.innerHTML = `
       <style>

@@ -15,6 +15,8 @@ import {
   deleteDoc,
   writeBatch,
   setDoc,
+  onSnapshot,
+  serverTimestamp,
 } from 'firebase/firestore';
 import { getFirestoreInstance } from './firebase-service.js';
 import { captureError } from '../logger.js';
@@ -241,6 +243,57 @@ export class FirestoreService {
       });
       throw new Error('Failed to delete document');
     }
+  }
+
+  /**
+   * Returns a Firestore serverTimestamp sentinel.
+   */
+  static serverTimestamp() {
+    return serverTimestamp();
+  }
+
+  /**
+   * Subscribe to real-time updates on a collection query.
+   * @param {string} collectionName
+   * @param {Object} queryParams - { where, orderBy, limit }
+   * @param {Function} onData - called with Array<{ id, ...data }>
+   * @param {Function} [onError]
+   * @returns {Function} unsubscribe function
+   */
+  static subscribeCollection(collectionName, queryParams = {}, onData, onError) {
+    const db = getFirestoreInstance();
+    let q = collection(db, collectionName);
+    const filters = [];
+    if (queryParams.where) {
+      for (const [field, op, value] of queryParams.where) {
+        filters.push(where(field, op, value));
+      }
+    }
+    if (queryParams.orderBy) {
+      const [field, direction] = queryParams.orderBy;
+      filters.push(orderBy(field, direction));
+    }
+    if (queryParams.limit) {
+      filters.push(limit(queryParams.limit));
+    }
+    if (filters.length > 0) {
+      q = query(q, ...filters);
+    }
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        onData(snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })));
+      },
+      (error) => {
+        console.error('Error in collection subscription:', error);
+        captureError(error, {
+          service: 'firestore',
+          op: 'subscribeCollection',
+          collection: collectionName,
+        });
+        if (onError) onError(error);
+      },
+    );
   }
 
   /**

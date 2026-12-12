@@ -1,6 +1,11 @@
 import authService from '../../js/services/auth/auth-service.js';
+import {
+  IMPORT_JOB_STATUS,
+  ImportJobsService,
+} from '../../js/services/recipes/import-jobs-service.js';
 import { AppConfig } from '../../js/config/app-config.js';
 import { icons } from '../../js/icons.js';
+import { showToast } from '../../lib/notifications/toast-notification/toast-notification.js';
 import '../../styles/pages/propose-recipe-spa.css';
 
 export default {
@@ -20,6 +25,10 @@ export default {
   async mount(container, params) {
     try {
       this.isPreviewMode = false;
+      this.pendingImportJobId = params?.importJobId || null;
+      this.pendingImportManual = params?.manual === '1';
+      this.activeImportJobId = null;
+      this.loadedImportJobKey = null;
       await this.importComponents();
 
       await this.setupAuthentication(container);
@@ -60,6 +69,7 @@ export default {
         import('../../lib/recipes/recipe_form_component/propose_recipe_component.js'),
         import('../../lib/recipes/recipe_component/recipe_component.js'),
         import('../../lib/modals/message-modal/message-modal.js'),
+        import('../../lib/modals/confirmation_modal/confirmation_modal.js'),
       ]);
     } catch (error) {
       console.error('Error importing components for propose recipe page:', error);
@@ -107,6 +117,10 @@ export default {
         }
         if (loginPromptModal && loginPromptModal.isOpen) {
           loginPromptModal.close();
+        }
+
+        if (this.pendingImportJobId) {
+          void this.loadImportJob(isApproved);
         }
       } else {
         // User is NOT authenticated
@@ -164,9 +178,22 @@ export default {
   setupEventListeners() {
     this.recipeProposedHandler = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      const consumedJobId = this.activeImportJobId;
+      const uid = authService.getCurrentUser()?.uid;
+      if (consumedJobId && uid) {
+        this.activeImportJobId = null;
+        this.setImportBannerVisible(false);
+        void ImportJobsService.deleteJob(uid, consumedJobId).catch(() => {});
+      }
     };
 
     document.addEventListener('recipe-proposed-success', this.recipeProposedHandler);
+
+    const discardBtn = document.querySelector('#propose-discard-import-btn');
+    if (discardBtn) {
+      this.discardImportHandler = () => this.requestDiscardImportJob();
+      discardBtn.addEventListener('click', this.discardImportHandler);
+    }
 
     const submitBtn = document.querySelector('#action-submit');
     const clearBtn = document.querySelector('#action-clear');
@@ -219,6 +246,12 @@ export default {
       this.recipeProposedHandler = null;
     }
 
+    const discardBtn = document.querySelector('#propose-discard-import-btn');
+    if (discardBtn && this.discardImportHandler) {
+      discardBtn.removeEventListener('click', this.discardImportHandler);
+      this.discardImportHandler = null;
+    }
+
     const submitBtn = document.querySelector('#action-submit');
     const clearBtn = document.querySelector('#action-clear');
     const importBtn = document.querySelector('#action-import');
@@ -242,6 +275,89 @@ export default {
     if (this.authObserver) {
       authService.removeAuthObserver(this.authObserver);
       this.authObserver = null;
+    }
+  },
+
+  setImportBannerVisible(visible) {
+    const banner = document.querySelector('#propose-import-banner');
+    if (banner) banner.hidden = !visible;
+  },
+
+  async loadImportJob(isApproved) {
+    const jobId = this.pendingImportJobId;
+    const uid = authService.getCurrentUser()?.uid;
+    if (!jobId || !uid) return;
+
+    const loadKey = `${jobId}:${this.pendingImportManual ? '1' : '0'}`;
+    if (this.loadedImportJobKey === loadKey) return;
+    this.loadedImportJobKey = loadKey;
+
+    if (!isApproved) {
+      showToast('ייבוא מתכון אוטומטי זמין למשתמשים מאושרים בלבד', 'info');
+      return;
+    }
+
+    try {
+      const job = await ImportJobsService.getJob(uid, jobId);
+      if (!job) {
+        showToast('המתכון המיובא כבר נשמר או הוסר.', 'info');
+        return;
+      }
+
+      if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
+        this.proposeRecipeForm?.populateFromExtracted?.(job.extractedData, job.sourceUrl);
+        this.activeImportJobId = job.id;
+        this.setImportBannerVisible(true);
+        showToast('המתכון מוכן! עברו על הפרטים ושמרו.', 'success');
+        return;
+      }
+
+      if (this.pendingImportManual || job.status === IMPORT_JOB_STATUS.FAILED) {
+        if (job.sourceUrl) {
+          this.proposeRecipeForm?.populateFromExtracted?.({}, job.sourceUrl);
+        }
+        this.activeImportJobId = job.id;
+        this.setImportBannerVisible(true);
+        showToast('מלאו את פרטי המתכון ידנית — הקישור כבר נשמר בטופס.', 'info');
+        return;
+      }
+
+      showToast('המתכון עדיין בעיבוד — הוא יחכה לך בספרייה כשיהיה מוכן.', 'info');
+      window.spa?.router?.navigate('/my-recipes');
+    } catch (error) {
+      console.error('Error loading background import job:', error);
+      showToast('לא הצלחנו לטעון את המתכון המיובא. נסו שוב.', 'error');
+    }
+  },
+
+  requestDiscardImportJob() {
+    const jobId = this.activeImportJobId;
+    const uid = authService.getCurrentUser()?.uid;
+    if (!jobId || !uid) return;
+
+    const doDelete = async () => {
+      try {
+        await ImportJobsService.deleteJob(uid, jobId);
+        this.activeImportJobId = null;
+        this.setImportBannerVisible(false);
+        showToast('המתכון המיובא הוסר', 'info');
+        window.spa?.router?.navigate('/my-recipes');
+      } catch {
+        showToast('לא ניתן להסיר את הייבוא כרגע. נסו שוב.', 'error');
+      }
+    };
+
+    const modal = document.querySelector('#discard-import-modal');
+    if (modal && typeof modal.confirm === 'function') {
+      modal.confirm(
+        'למחוק את המתכון שיובא ולחזור לספרייה?',
+        'מחיקת מתכון מיובא',
+        'מחק ייבוא',
+        'ביטול',
+      );
+      modal.addEventListener('confirm-approved', () => void doDelete(), { once: true });
+    } else {
+      void doDelete();
     }
   },
 
