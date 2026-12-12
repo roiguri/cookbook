@@ -126,8 +126,8 @@ export const NotificationService = {
     return isPushSupported();
   },
 
-  async ensureChannel(): Promise<void> {
-    await ensureAndroidNotificationChannel();
+  async ensureChannel(role?: string): Promise<void> {
+    await ensureAndroidNotificationChannel(role);
   },
 
   async getActiveDeviceId(uid: string): Promise<string | null> {

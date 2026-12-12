@@ -37,6 +37,25 @@ const DEFAULT_NOTIFICATION_PREFS = Object.freeze({
   manager: true,
 });
 
+const CATEGORY_ANDROID_CHANNELS = Object.freeze({
+  imports: 'cookbook_imports',
+  sharing: 'cookbook_sharing',
+  reviews: 'cookbook_reviews',
+  announcements: 'cookbook_announcements',
+  newRecipes: 'cookbook_new_recipes',
+  manager: 'cookbook_manager',
+});
+
+function resolveAndroidChannelId(payload) {
+  if (payload && typeof payload.channelId === 'string' && payload.channelId.trim()) {
+    return payload.channelId.trim();
+  }
+  if (payload && payload.category && CATEGORY_ANDROID_CHANNELS[payload.category]) {
+    return CATEGORY_ANDROID_CHANNELS[payload.category];
+  }
+  return DEFAULT_ANDROID_CHANNEL;
+}
+
 function isCategoryEnabled(prefs, category) {
   if (!category || !Object.prototype.hasOwnProperty.call(DEFAULT_NOTIFICATION_PREFS, category)) {
     return true;
@@ -122,11 +141,12 @@ function buildPlatformMessages(devices, payload) {
   }
 
   // Android: native notification + high-priority channel + data
+  const androidChannelId = resolveAndroidChannelId(payload);
   for (const group of chunkArray(byPlatform.android, FCM_MULTICAST_BATCH_LIMIT)) {
     const android = {
       priority: 'high',
       notification: {
-        channelId: payload.channelId || DEFAULT_ANDROID_CHANNEL,
+        channelId: androidChannelId,
       },
     };
     if (payload.collapseKey) android.collapseKey = payload.collapseKey;

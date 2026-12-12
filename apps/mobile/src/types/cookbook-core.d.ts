@@ -191,15 +191,18 @@ declare module '@cookbook/core/notification-prefs' {
 
   export interface NotificationCategoryMeta {
     key: NotificationCategoryKey;
+    channelId: string;
     title: string;
     subtitle: string;
     roles: readonly ('user' | 'approved' | 'manager')[];
   }
 
+  export const DEFAULT_ANDROID_NOTIFICATION_CHANNEL: string;
   export const NOTIFICATION_CATEGORY: Readonly<Record<string, NotificationCategoryKey>>;
   export const NOTIFICATION_CATEGORY_KEYS: readonly NotificationCategoryKey[];
   export const DEFAULT_NOTIFICATION_PREFS: Readonly<Record<NotificationCategoryKey, boolean>>;
   export const NOTIFICATION_CATEGORY_META: readonly NotificationCategoryMeta[];
+  export function getAndroidChannelIdForCategory(category?: string): string;
   export function isNotificationCategoryEnabled(
     prefs: Record<string, boolean> | null | undefined,
     category: NotificationCategoryKey,

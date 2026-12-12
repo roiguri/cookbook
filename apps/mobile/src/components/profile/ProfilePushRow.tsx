@@ -194,60 +194,83 @@ export function ProfilePushRow({
         ? 'ייבוא מתכונים ברקע, מתכונים ששותפו ועדכוני אפליקציה'
         : 'עדכונים על מתכונים ששלחתם וחדשות באפליקציה';
 
-  const onPress = () => {
+  const activeCategoryCount = useMemo(
+    () => visibleCategories.filter((cat) => Boolean(localPrefs[cat.key])).length,
+    [visibleCategories, localPrefs],
+  );
+
+  const handleMasterToggle = (nextValue: boolean) => {
     if (busy) return;
-    if (isEnabled) {
-      void handleDisable();
-    } else if (isDenied) {
-      void handleOpenSettings();
-    } else {
+    if (nextValue) {
       void handleEnable();
+    } else {
+      void handleDisable();
     }
   };
 
+  const mainRowContent = (
+    <>
+      <View style={[styles.iconWrap, isDenied && styles.iconWrapMuted]}>
+        <Ionicons
+          name={
+            isEnabled
+              ? 'notifications'
+              : isDenied
+                ? 'notifications-off-outline'
+                : 'notifications-outline'
+          }
+          size={20}
+          color={isDenied ? colors.ink3 : colors.primaryDark}
+        />
+      </View>
+
+      <View style={styles.textCol}>
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={styles.subtitle} numberOfLines={2}>
+          {subtitle}
+        </Text>
+      </View>
+
+      {busy ? (
+        <ActivityIndicator size="small" color={colors.primaryDark} />
+      ) : isDenied ? (
+        <Badge label="הגדרות" tone="neutral" />
+      ) : (
+        <Switch
+          testID="more-push-master-switch"
+          value={isEnabled}
+          disabled={busy}
+          onValueChange={handleMasterToggle}
+          trackColor={{ false: colors.hairlineStrong, true: colors.primary }}
+          thumbColor={isEnabled ? colors.primaryDark : colors.surface0}
+          accessibilityLabel={title}
+        />
+      )}
+    </>
+  );
+
   return (
     <View>
-      <Pressable
-        testID="more-push-notifications-row"
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        disabled={busy}
-        onPress={onPress}
-        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-      >
-        <View style={[styles.iconWrap, isDenied && styles.iconWrapMuted]}>
-          <Ionicons
-            name={
-              isEnabled
-                ? 'notifications'
-                : isDenied
-                  ? 'notifications-off-outline'
-                  : 'notifications-outline'
-            }
-            size={20}
-            color={isDenied ? colors.ink3 : colors.primaryDark}
-          />
+      {isDenied ? (
+        <Pressable
+          testID="more-push-notifications-row"
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          disabled={busy}
+          onPress={() => {
+            void handleOpenSettings();
+          }}
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        >
+          {mainRowContent}
+        </Pressable>
+      ) : (
+        <View testID="more-push-notifications-row" style={styles.row}>
+          {mainRowContent}
         </View>
-
-        <View style={styles.textCol}>
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={2}>
-            {subtitle}
-          </Text>
-        </View>
-
-        {busy ? (
-          <ActivityIndicator size="small" color={colors.primaryDark} />
-        ) : isEnabled ? (
-          <Badge label="פעיל" tone="success" />
-        ) : isDenied ? (
-          <Badge label="הגדרות" tone="neutral" />
-        ) : (
-          <Badge label="הפעל" tone="primary" />
-        )}
-      </Pressable>
+      )}
 
       {isEnabled && visibleCategories.length > 0 ? (
         <View style={styles.prefsWrap}>
@@ -258,12 +281,20 @@ export function ProfilePushRow({
             onPress={() => setPrefsExpanded((prev) => !prev)}
             style={({ pressed }) => [styles.prefsToggleRow, pressed && styles.rowPressed]}
           >
-            <Text style={styles.prefsToggleText}>התאמת סוגי התראות</Text>
-            <Ionicons
-              name={prefsExpanded ? 'chevron-up' : 'chevron-down'}
-              size={18}
-              color={colors.ink3}
-            />
+            <View style={styles.prefsToggleLeft}>
+              <Ionicons name="options-outline" size={18} color={colors.primaryDark} />
+              <Text style={styles.prefsToggleText}>התאמת סוגי התראות</Text>
+            </View>
+            <View style={styles.prefsToggleRight}>
+              <Text style={styles.prefsCountText}>
+                {activeCategoryCount}/{visibleCategories.length} פעילים
+              </Text>
+              <Ionicons
+                name={prefsExpanded ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={colors.ink3}
+              />
+            </View>
           </Pressable>
 
           {prefsExpanded ? (
@@ -352,14 +383,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 52,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.md,
+  },
+  prefsToggleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  prefsToggleRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   prefsToggleText: {
-    fontSize: typeScale.stepMinus1,
+    fontSize: typeScale.step0,
     ...fontStyles.bodyMedium,
     color: colors.primaryDark,
     textAlign: 'left',
+  },
+  prefsCountText: {
+    fontSize: 12.5,
+    ...fontStyles.body,
+    color: colors.ink3,
   },
   prefsList: {
     borderTopWidth: 1,

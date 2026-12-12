@@ -1,9 +1,14 @@
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import {
+  DEFAULT_ANDROID_NOTIFICATION_CHANNEL,
+  NOTIFICATION_CATEGORY_META,
+  getVisibleNotificationCategories,
+} from '@cookbook/core/notification-prefs';
 import { IS_DTU_MODE } from './firebase-app';
 
-export const ANDROID_NOTIFICATION_CHANNEL_ID = 'cookbook_default';
+export const ANDROID_NOTIFICATION_CHANNEL_ID = DEFAULT_ANDROID_NOTIFICATION_CHANNEL;
 
 export type NativePushPlatform = 'android' | 'ios';
 
@@ -18,10 +23,13 @@ export interface IncomingPushPayload {
 const DEFAULT_NOTIFICATION_TITLE = 'התראה חדשה';
 const DEFAULT_NOTIFICATION_URL = '/dashboard';
 
+// Foreground notifications are surfaced by our custom in-app <PushForegroundBanner />
+// so we suppress the OS heads-up banner while the app is open (background/closed
+// notifications are still delivered directly by Android/iOS).
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
+    shouldShowBanner: false,
+    shouldShowList: false,
     shouldPlaySound: true,
     shouldSetBadge: false,
   }),
@@ -82,15 +90,42 @@ function extractNotificationPayload(notification: Notifications.Notification): I
   };
 }
 
-export async function ensureAndroidNotificationChannel(): Promise<void> {
+export async function ensureAndroidNotificationChannel(role?: string): Promise<void> {
   if (Platform.OS !== 'android') return;
   try {
-    await Notifications.setNotificationChannelAsync(ANDROID_NOTIFICATION_CHANNEL_ID, {
-      name: 'עדכוני מתכונים',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      sound: 'default',
-    });
+    const effectiveRole = role && role !== 'guest' ? role : 'user';
+    const visible = getVisibleNotificationCategories(effectiveRole);
+    const visibleChannelIds = new Set(visible.map((c) => c.channelId));
+
+    // Register role-appropriate per-category channels so Android Settings mirrors in-app prefs
+    await Promise.all([
+      Notifications.setNotificationChannelAsync(ANDROID_NOTIFICATION_CHANNEL_ID, {
+        name: 'עדכונים כלליים',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        sound: 'default',
+      }),
+      ...visible.map((cat) =>
+        Notifications.setNotificationChannelAsync(cat.channelId, {
+          name: cat.title,
+          description: cat.subtitle,
+          importance:
+            cat.key === 'newRecipes'
+              ? Notifications.AndroidImportance.DEFAULT
+              : Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+          sound: 'default',
+        }),
+      ),
+    ]);
+
+    // Clean up channels outside the user's current role (e.g. manager channel for non-managers)
+    const hidden = NOTIFICATION_CATEGORY_META.filter((c) => !visibleChannelIds.has(c.channelId));
+    await Promise.all(
+      hidden.map((cat) =>
+        Notifications.deleteNotificationChannelAsync(cat.channelId).catch(() => {}),
+      ),
+    );
   } catch {
     // Channel setup is best-effort on non-Android or restricted runtimes
   }

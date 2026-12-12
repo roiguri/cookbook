@@ -27,7 +27,7 @@ export interface UsePushNotificationsResult {
  *   prematurely redirect to `/home` during auth hydration.
  */
 export function usePushNotifications(): UsePushNotificationsResult {
-  const { user, loading: sessionLoading } = useSession();
+  const { user, role, loading: sessionLoading } = useSession();
   const rootNavState = useRootNavigationState();
 
   const [foregroundNotification, setForegroundNotification] = useState<IncomingPushPayload | null>(
@@ -64,12 +64,13 @@ export function usePushNotifications(): UsePushNotificationsResult {
     queueTapNavigation(targetUrl);
   }, [dismissForegroundNotification, foregroundNotification?.url, queueTapNavigation]);
 
-  // 1. Ensure Android `cookbook_default` notification channel exists on startup
+  // 1. Ensure Android notification channels exist for the user's current role
   useEffect(() => {
-    NotificationService.ensureChannel().catch((err) => {
+    if (sessionLoading) return;
+    NotificationService.ensureChannel(role).catch((err) => {
       captureError(err, { service: 'push', op: 'ensureChannel' });
     });
-  }, []);
+  }, [role, sessionLoading]);
 
   // 2. Listen for OS push token rotations while signed in
   useEffect(() => {
