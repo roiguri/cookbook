@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { withAndroidManifest, withGradleProperties, withMainActivity } from 'expo/config-plugins';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { withShareReceiver } = require('./plugins/withShareReceiver');
 
 type AppVariant = 'e2e' | 'staging' | 'production';
 
@@ -162,6 +164,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     [
       'expo-notifications',
       {
+        icon: './assets/notification-icon.png',
         color: '#6a994e',
       },
     ],
@@ -252,29 +255,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       if (VARIANT === 'e2e') {
         app.$['android:usesCleartextTraffic'] = 'true';
       }
-      // Add Android ACTION_SEND share target for URLs / recipe photos
-      const mainActivity = app.activity?.find((act) => act.$['android:name'] === '.MainActivity');
-      if (mainActivity) {
-        mainActivity['intent-filter'] = mainActivity['intent-filter'] || [];
-        const hasShare = mainActivity['intent-filter'].some((f) =>
-          f.action?.some((a) => a.$['android:name'] === 'android.intent.action.SEND'),
-        );
-        if (!hasShare) {
-          mainActivity['intent-filter'].push({
-            action: [{ $: { 'android:name': 'android.intent.action.SEND' } }],
-            category: [{ $: { 'android:name': 'android.intent.category.DEFAULT' } }],
-            data: [
-              { $: { 'android:mimeType': 'text/plain' } },
-              { $: { 'android:mimeType': 'image/*' } },
-            ],
-          });
-        }
-      }
     }
     return mod;
   });
 
-  const withEdgeToEdgeProp = withGradleProperties(withShareManifest, (mod) => {
+  const withLightweightShare = withShareReceiver(withShareManifest);
+
+  const withEdgeToEdgeProp = withGradleProperties(withLightweightShare, (mod) => {
     const existing = mod.modResults.find(
       (item) => item.type === 'property' && item.key === 'edgeToEdgeEnabled',
     );

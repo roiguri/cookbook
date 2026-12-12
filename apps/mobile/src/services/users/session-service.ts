@@ -1,10 +1,11 @@
-import { ensureFirebaseReady } from '../_firebase/firebase-app';
+import { ensureFirebaseReady, getFirebaseApp } from '../_firebase/firebase-app';
 import {
   getCurrentAuthUser,
   subscribeAuthState,
   type FirebaseAuthUser,
 } from '../_firebase/auth-adapter';
 import { getDocument, subscribeDocument } from '../_firebase/firestore-adapter';
+import { ShareAuthBridge } from '../native/share-auth-bridge';
 
 export type UserRole = 'guest' | 'user' | 'approved' | 'manager';
 
@@ -43,4 +44,21 @@ export function subscribeUserProfile(
 
 export async function fetchUserProfile(uid: string): Promise<UserProfileDoc | null> {
   return getDocument<UserProfileDoc>('users', uid);
+}
+
+export function syncNativeShareSession(fbUser: FirebaseAuthUser, role: UserRole): void {
+  const opts = getFirebaseApp().options;
+  const refreshToken = (fbUser as any)?.refreshToken || '';
+  ShareAuthBridge.saveSession({
+    uid: fbUser.uid,
+    refreshToken,
+    apiKey: opts.apiKey || '',
+    projectId: opts.projectId || '',
+    storageBucket: opts.storageBucket || '',
+    isApproved: role === 'approved' || role === 'manager',
+  });
+}
+
+export function clearNativeShareSession(): void {
+  ShareAuthBridge.clearSession();
 }

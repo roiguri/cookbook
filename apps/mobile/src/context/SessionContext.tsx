@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { captureError, setTelemetryUser } from '@/services/logger';
 import {
+  clearNativeShareSession,
   fetchUserProfile,
   getAuthUserSnapshot,
   initializeBackend,
   onAuthSessionChanged,
   subscribeUserProfile,
+  syncNativeShareSession,
   type UserProfileDoc,
   type UserRole,
 } from '@/services/users/session-service';
@@ -80,6 +82,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         setProfile(null);
         setTelemetryUser(null, 'guest');
+        clearNativeShareSession();
         setLoading(false);
         return;
       }
@@ -98,11 +101,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           setProfile(doc);
           const resolvedRole: UserRole = doc?.role || 'user';
           setTelemetryUser(fbUser.uid, resolvedRole);
+          syncNativeShareSession(fbUser, resolvedRole);
           setLoading(false);
         },
         (err) => {
           captureError(err, { service: 'session', op: 'subscribeUserProfile', uid: fbUser.uid });
           setTelemetryUser(fbUser.uid, 'user');
+          syncNativeShareSession(fbUser, 'user');
           setLoading(false);
         },
       );

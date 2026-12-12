@@ -96,6 +96,11 @@ export default function ProposeRecipeScreen() {
   // Unsaved changes leave confirmation
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
 
+  // Active background import job being reviewed (for top discard banner + auto-consume)
+  const [activeImportJobId, setActiveImportJobId] = useState<string | null>(null);
+  const [discardImportOpen, setDiscardImportOpen] = useState(false);
+  const [discardingImport, setDiscardingImport] = useState(false);
+
   // Native OS Share Target & Deep-Link Share Handoff
   const { pendingShare, clearPendingShare } = useShareIntent({
     importUrl: params.importUrl,
@@ -171,6 +176,7 @@ export default function ProposeRecipeScreen() {
           const mapped = mapExtractedDataToForm(job.extractedData);
           formRef.current?.populateFromExtracted(mapped, job.sourceUrl);
           activeImportJobIdRef.current = job.id;
+          setActiveImportJobId(job.id);
           setIsImported(true);
           showToast('המתכון מוכן! עברו על הפרטים ושמרו.', 'success');
           return;
@@ -181,6 +187,7 @@ export default function ProposeRecipeScreen() {
             formRef.current?.populateFromExtracted(mapExtractedDataToForm({}), job.sourceUrl);
           }
           activeImportJobIdRef.current = job.id;
+          setActiveImportJobId(job.id);
           showToast('מלאו את פרטי המתכון ידנית — הקישור כבר נשמר בטופס.', 'info', 4000);
           return;
         }
@@ -281,6 +288,39 @@ export default function ProposeRecipeScreen() {
     setImportModalOpen(true);
   }, []);
 
+  const handleConfirmDiscardImport = useCallback(async () => {
+    const jobIdToDelete = activeImportJobIdRef.current;
+    if (!user?.uid || !jobIdToDelete || discardingImport) return;
+    setDiscardingImport(true);
+    try {
+      await ImportJobsService.deleteJob(user.uid, jobIdToDelete);
+      activeImportJobIdRef.current = null;
+      setActiveImportJobId(null);
+      setDiscardImportOpen(false);
+      setIsImported(false);
+      formRef.current?.markClean();
+      allowLeaveRef.current = true;
+      showToast('המתכון המיובא הוסר', 'info');
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/my-recipes');
+      }
+      setTimeout(() => {
+        allowLeaveRef.current = false;
+      }, 300);
+    } catch (err) {
+      captureError(err, {
+        service: 'propose-recipe',
+        op: 'discardImportJob',
+        importJobId: jobIdToDelete,
+      });
+      showToast('לא ניתן להסיר את הייבוא כרגע. נסו שוב.', 'error');
+    } finally {
+      setDiscardingImport(false);
+    }
+  }, [user?.uid, discardingImport, showToast]);
+
   const handleRecipeExtracted = useCallback(
     ({ data, sourceUrl }: { data: ExtractedRecipeData; sourceUrl: string | null }) => {
       const mapped = mapExtractedDataToForm(data);
@@ -332,6 +372,7 @@ export default function ProposeRecipeScreen() {
         const consumedJobId = activeImportJobIdRef.current;
         if (consumedJobId) {
           activeImportJobIdRef.current = null;
+          setActiveImportJobId(null);
           void ImportJobsService.deleteJob(user.uid, consumedJobId).catch((err) => {
             captureError(err, {
               service: 'propose-recipe',
@@ -566,22 +607,42 @@ export default function ProposeRecipeScreen() {
             }}
           />
         ) : (
-          <RecipeForm
-            ref={formRef}
-            initialRecipe={isEditMode ? editingRecipe : null}
-            excludeRecipeId={isEditMode ? editId : null}
-            submitLabel={submitLabel}
-            clearLabel={isEditMode ? 'איפוס' : 'נקה טופס'}
-            showAiImport={!isEditMode && isApproved}
-            showPreviewToggle
-            submitting={submitting}
-            isImported={!isEditMode && isApproved && isImported}
-            onOpenAiImport={handleOpenManualImport}
-            onSubmit={handleFormSubmit}
-            onClear={() => setIsImported(false)}
-            onDirtyChange={setIsDirty}
-            onPreviewChange={setIsPreview}
-          />
+          <View style={styles.formWrapper}>
+            {!isEditMode && activeImportJobId ? (
+              <View testID="propose-import-job-banner" style={styles.importJobBanner}>
+                <View style={styles.importJobBannerTextWrap}>
+                  <Ionicons name="sparkles" size={16} color={colors.primaryDark} />
+                  <Text style={styles.importJobBannerText} numberOfLines={2}>
+                    מתכון שיובא ברקע — עברו על הפרטים ושמרו
+                  </Text>
+                </View>
+                <Button
+                  testID="propose-discard-import-btn"
+                  label="מחק ייבוא"
+                  variant="ghost"
+                  size="sm"
+                  disabled={submitting || discardingImport}
+                  onPress={() => setDiscardImportOpen(true)}
+                />
+              </View>
+            ) : null}
+            <RecipeForm
+              ref={formRef}
+              initialRecipe={isEditMode ? editingRecipe : null}
+              excludeRecipeId={isEditMode ? editId : null}
+              submitLabel={submitLabel}
+              clearLabel={isEditMode ? 'איפוס' : 'נקה טופס'}
+              showAiImport={!isEditMode && isApproved}
+              showPreviewToggle
+              submitting={submitting}
+              isImported={!isEditMode && isApproved && isImported}
+              onOpenAiImport={handleOpenManualImport}
+              onSubmit={handleFormSubmit}
+              onClear={() => setIsImported(false)}
+              onDirtyChange={setIsDirty}
+              onPreviewChange={setIsPreview}
+            />
+          </View>
         )}
       </KeyboardAvoidingView>
 
@@ -607,6 +668,24 @@ export default function ProposeRecipeScreen() {
         initialImageUris={importInitialImages}
         onClose={() => setImportModalOpen(false)}
         onExtracted={handleRecipeExtracted}
+      />
+
+      {/* Discard Background Import Job Confirmation */}
+      <ConfirmDialog
+        visible={discardImportOpen}
+        testID="propose-discard-import-dialog"
+        title="מחיקת מתכון מיובא"
+        message="למחוק את המתכון שיובא ולחזור לספרייה?"
+        confirmLabel="מחק ייבוא"
+        cancelLabel="ביטול"
+        destructive
+        loading={discardingImport}
+        onConfirm={() => {
+          void handleConfirmDiscardImport();
+        }}
+        onCancel={() => {
+          if (!discardingImport) setDiscardImportOpen(false);
+        }}
       />
 
       {/* Unsaved Changes Leave Confirmation */}
@@ -700,5 +779,33 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: spacing.sm,
     marginTop: spacing.xs,
+  },
+  formWrapper: {
+    flex: 1,
+  },
+  importJobBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    backgroundColor: colors.surface2,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  importJobBannerTextWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minWidth: 0,
+  },
+  importJobBannerText: {
+    flex: 1,
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.bodyMedium,
+    color: colors.ink,
+    textAlign: 'left',
   },
 });
