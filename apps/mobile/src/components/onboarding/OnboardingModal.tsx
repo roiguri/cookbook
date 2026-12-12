@@ -576,8 +576,8 @@ const styles = StyleSheet.create({
     minHeight: 200,
   },
   artImage: {
-    width: '88%',
-    maxWidth: 320,
+    width: '100%',
+    maxWidth: 360,
     aspectRatio: 4 / 3,
   },
   copyArea: {

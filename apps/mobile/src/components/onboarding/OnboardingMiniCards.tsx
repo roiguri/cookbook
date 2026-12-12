@@ -23,26 +23,26 @@ function AppScreenFrame({
   );
 }
 
-/** Slide 2: Real "הארוחה שלי" app screen preview. */
+/** Slide 2: Real "הארוחה שלי" + Shopping List bottom sheet preview. */
 export function MealMiniCard() {
-  return <AppScreenFrame source={SCREEN_MY_MEAL} aspectRatio={0.62} />;
+  return <AppScreenFrame source={SCREEN_MY_MEAL} aspectRatio={0.49} />;
 }
 
 /** Slide 3 (approved & manager): Real AI Recipe Import sheet preview. */
 export function ShareImportMiniCard() {
-  return <AppScreenFrame source={SCREEN_IMPORT} aspectRatio={0.68} />;
+  return <AppScreenFrame source={SCREEN_IMPORT} aspectRatio={0.66} />;
 }
 
 /** Slide 3 (user & guest): Real Recipes browse & search screen preview. */
 export function DiscoverMiniCard() {
-  return <AppScreenFrame source={SCREEN_DISCOVER} aspectRatio={0.62} />;
+  return <AppScreenFrame source={SCREEN_DISCOVER} aspectRatio={0.53} />;
 }
 
 const styles = StyleSheet.create({
   frame: {
-    height: '92%',
-    maxHeight: 350,
-    maxWidth: '82%',
+    height: '96%',
+    maxHeight: 430,
+    maxWidth: '86%',
     borderRadius: 24,
     overflow: 'hidden',
     backgroundColor: colors.surface1,
