@@ -90,22 +90,32 @@ function extractNotificationPayload(notification: Notifications.Notification): I
   };
 }
 
+let lastSyncedChannelRole: string | undefined;
+
 export async function ensureAndroidNotificationChannel(role?: string): Promise<void> {
   if (Platform.OS !== 'android') return;
   try {
-    const effectiveRole = role && role !== 'guest' ? role : 'user';
-    const visible = getVisibleNotificationCategories(effectiveRole);
+    const resolvedRole = role && role !== 'guest' ? role : lastSyncedChannelRole;
+    if (role && role !== 'guest') {
+      lastSyncedChannelRole = role;
+    }
+
+    await Notifications.setNotificationChannelAsync(ANDROID_NOTIFICATION_CHANNEL_ID, {
+      name: 'עדכונים כלליים',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      sound: 'default',
+    });
+
+    // Only sync/prune role-specific channels once a concrete role is known
+    if (!resolvedRole) return;
+
+    const visible = getVisibleNotificationCategories(resolvedRole);
     const visibleChannelIds = new Set(visible.map((c) => c.channelId));
 
     // Register role-appropriate per-category channels so Android Settings mirrors in-app prefs
-    await Promise.all([
-      Notifications.setNotificationChannelAsync(ANDROID_NOTIFICATION_CHANNEL_ID, {
-        name: 'עדכונים כלליים',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        sound: 'default',
-      }),
-      ...visible.map((cat) =>
+    await Promise.all(
+      visible.map((cat) =>
         Notifications.setNotificationChannelAsync(cat.channelId, {
           name: cat.title,
           description: cat.subtitle,
@@ -117,7 +127,7 @@ export async function ensureAndroidNotificationChannel(role?: string): Promise<v
           sound: 'default',
         }),
       ),
-    ]);
+    );
 
     // Clean up channels outside the user's current role (e.g. manager channel for non-managers)
     const hidden = NOTIFICATION_CATEGORY_META.filter((c) => !visibleChannelIds.has(c.channelId));

@@ -162,7 +162,7 @@ export const NotificationService = {
    * or deterministic `dtu-fcm-${platform}-${uid}-device1` in DTU / Simulator),
    * and writes `users/{uid}/devices/{deviceId}` via 3-arg UserService.registerDevice.
    */
-  async enable(uid: string): Promise<PushOperationResult> {
+  async enable(uid: string, role?: string): Promise<PushOperationResult> {
     if (!uid) {
       return { ok: false, status: 'default', reason: 'no-uid' };
     }
@@ -171,7 +171,7 @@ export const NotificationService = {
     }
 
     try {
-      await ensureAndroidNotificationChannel();
+      await ensureAndroidNotificationChannel(role);
 
       const granted = await requestPushPermission();
       if (!granted) {

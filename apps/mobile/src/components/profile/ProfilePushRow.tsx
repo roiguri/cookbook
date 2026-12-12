@@ -81,7 +81,7 @@ export function ProfilePushRow({
     if (!uid || busy) return;
     setBusy(true);
     try {
-      const result = await NotificationService.enable(uid);
+      const result = await NotificationService.enable(uid, effectiveRole);
       setStatus(result.status);
       if (result.ok) {
         showToast('התראות הופעלו במכשיר זה', 'success');
@@ -95,7 +95,7 @@ export function ProfilePushRow({
     } finally {
       setBusy(false);
     }
-  }, [uid, busy, showToast]);
+  }, [uid, effectiveRole, busy, showToast]);
 
   const handleEnableRef = useRef(handleEnable);
   handleEnableRef.current = handleEnable;
@@ -113,7 +113,7 @@ export function ProfilePushRow({
     } finally {
       setBusy(false);
     }
-  }, [uid, busy, showToast]);
+  }, [uid, effectiveRole, busy, showToast]);
 
   const handleOpenSettings = useCallback(async () => {
     if (busy) return;
@@ -233,20 +233,30 @@ export function ProfilePushRow({
         </Text>
       </View>
 
-      {busy ? (
-        <ActivityIndicator size="small" color={colors.primaryDark} />
-      ) : isDenied ? (
-        <Badge label="הגדרות" tone="neutral" />
+      {isDenied ? (
+        busy ? (
+          <View style={styles.trailingControlSlot}>
+            <ActivityIndicator size="small" color={colors.primaryDark} />
+          </View>
+        ) : (
+          <Badge label="הגדרות" tone="neutral" />
+        )
       ) : (
-        <Switch
-          testID="more-push-master-switch"
-          value={isEnabled}
-          disabled={busy}
-          onValueChange={handleMasterToggle}
-          trackColor={{ false: colors.hairlineStrong, true: colors.primary }}
-          thumbColor={isEnabled ? colors.primaryDark : colors.surface0}
-          accessibilityLabel={title}
-        />
+        <View style={styles.trailingControlSlot}>
+          {busy ? (
+            <ActivityIndicator size="small" color={colors.primaryDark} />
+          ) : (
+            <Switch
+              testID="more-push-master-switch"
+              value={isEnabled}
+              disabled={busy}
+              onValueChange={handleMasterToggle}
+              trackColor={{ false: colors.hairlineStrong, true: colors.primary }}
+              thumbColor={isEnabled ? colors.primaryDark : colors.surface0}
+              accessibilityLabel={title}
+            />
+          )}
+        </View>
       )}
     </>
   );
@@ -299,14 +309,13 @@ export function ProfilePushRow({
 
           {prefsExpanded ? (
             <View style={styles.prefsList}>
-              {visibleCategories.map((cat, idx) => {
+              {visibleCategories.map((cat) => {
                 const value = Boolean(localPrefs[cat.key]);
-                const isLast = idx === visibleCategories.length - 1;
                 return (
                   <View
                     key={cat.key}
                     testID={`push-pref-${cat.key}`}
-                    style={[styles.prefItem, !isLast && styles.prefItemDivider]}
+                    style={[styles.prefItem, styles.prefItemDivider]}
                   >
                     <View style={styles.prefTextCol}>
                       <Text style={styles.prefTitle}>{cat.title}</Text>
@@ -325,6 +334,22 @@ export function ProfilePushRow({
                   </View>
                 );
               })}
+
+              <Pressable
+                testID="more-push-device-settings-btn"
+                accessibilityRole="button"
+                accessibilityLabel="הגדרות צליל והתראות במכשיר"
+                onPress={() => {
+                  void handleOpenSettings();
+                }}
+                style={({ pressed }) => [styles.deviceSettingsRow, pressed && styles.rowPressed]}
+              >
+                <View style={styles.prefsToggleLeft}>
+                  <Ionicons name="settings-outline" size={17} color={colors.ink2} />
+                  <Text style={styles.deviceSettingsText}>הגדרות צליל והתראות במכשיר</Text>
+                </View>
+                <Ionicons name="open-outline" size={16} color={colors.ink3} />
+              </Pressable>
             </View>
           ) : null}
         </View>
@@ -374,6 +399,12 @@ const styles = StyleSheet.create({
     color: colors.ink2,
     lineHeight: 18,
     textAlign: 'left',
+  },
+  trailingControlSlot: {
+    width: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   prefsWrap: {
     borderTopWidth: 1,
@@ -440,6 +471,20 @@ const styles = StyleSheet.create({
     ...fontStyles.body,
     color: colors.ink3,
     lineHeight: 16,
+    textAlign: 'left',
+  },
+  deviceSettingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 4,
+  },
+  deviceSettingsText: {
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.bodyMedium,
+    color: colors.ink2,
     textAlign: 'left',
   },
 });
