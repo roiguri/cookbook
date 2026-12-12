@@ -243,6 +243,16 @@ export function resolveAppRoute(rawUrl: string): ResolvedAppRoute | null {
     };
   }
 
+  // /random-recipe (Surprise Me widget shortcut)
+  if (cleanPath === '/random-recipe') {
+    return {
+      href: '/random-recipe' as Href,
+      canonicalPathname: '/random-recipe',
+      hasParams: false,
+      requiresAuthHydration: false,
+    };
+  }
+
   // /home
   if (cleanPath === '/home') {
     return {
