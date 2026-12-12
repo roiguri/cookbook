@@ -53,6 +53,7 @@ export default function ProposeRecipeScreen() {
     resubmit?: string | string[];
     importJobId?: string | string[];
     manual?: string | string[];
+    openImport?: string | string[];
     importUrl?: string | string[];
     url?: string | string[];
     importImage?: string | string[];
@@ -64,6 +65,7 @@ export default function ProposeRecipeScreen() {
   const isResubmit = firstParam(params.resubmit) === 'true';
   const importJobId = firstParam(params.importJobId);
   const isManualFallback = firstParam(params.manual) === '1';
+  const shouldOpenImport = firstParam(params.openImport) === '1';
   const isEditMode = Boolean(editId);
 
   const formRef = useRef<RecipeFormHandle | null>(null);
@@ -92,6 +94,17 @@ export default function ProposeRecipeScreen() {
   const [importInitialMode, setImportInitialMode] = useState<RecipeImportMode>('image');
   const [importInitialUrl, setImportInitialUrl] = useState('');
   const [importInitialImages, setImportInitialImages] = useState<string[] | undefined>(undefined);
+  const openedImportParamRef = useRef(false);
+
+  useEffect(() => {
+    if (shouldOpenImport && !isEditMode && !importJobId && !openedImportParamRef.current) {
+      openedImportParamRef.current = true;
+      setImportInitialMode('url');
+      setImportInitialUrl('');
+      setImportInitialImages(undefined);
+      setImportModalOpen(true);
+    }
+  }, [shouldOpenImport, isEditMode, importJobId]);
 
   // Unsaved changes leave confirmation
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);

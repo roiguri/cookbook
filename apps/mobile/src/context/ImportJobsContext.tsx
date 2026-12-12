@@ -6,6 +6,7 @@ import {
   type PreparedImportImage,
   type QueueJobResult,
 } from '@/services/recipes/import-jobs-service';
+import { WidgetBridge } from '@/services/native/widget-bridge';
 import { useSession } from './SessionContext';
 
 export interface ImportJobsContextValue {
@@ -124,6 +125,10 @@ export function ImportJobsProvider({ children }: { children: React.ReactNode }) 
     }
     return { readyCount, activeCount, failedCount };
   }, [jobs]);
+
+  useEffect(() => {
+    WidgetBridge.setReadyImportCount(counts.readyCount);
+  }, [counts.readyCount]);
 
   const value = useMemo<ImportJobsContextValue>(
     () => ({
