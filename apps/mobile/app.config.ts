@@ -23,7 +23,7 @@ const VARIANT_META: Record<
   }
 > = {
   e2e: {
-    name: 'ספר המתכונים (E2E)',
+    name: 'Cookbook (E2E)',
     bundleId: 'com.roiguri.cookbook.e2e',
     scheme: 'cookbook-e2e',
     configDir: 'config/e2e',
@@ -31,7 +31,7 @@ const VARIANT_META: Record<
     adaptiveBg: '#0daed1',
   },
   staging: {
-    name: 'ספר המתכונים (Staging)',
+    name: 'Cookbook (Staging)',
     bundleId: 'com.roiguri.cookbook.staging',
     scheme: 'cookbook-staging',
     configDir: 'config/staging',
@@ -39,7 +39,7 @@ const VARIANT_META: Record<
     adaptiveBg: '#3744cf',
   },
   production: {
-    name: 'ספר המתכונים',
+    name: 'Cookbook',
     bundleId: 'com.roiguri.cookbook',
     scheme: 'cookbook',
     configDir: 'config/production',
