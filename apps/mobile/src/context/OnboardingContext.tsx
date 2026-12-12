@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { usePathname } from 'expo-router';
-import { useSession } from './SessionContext';
+import { colors } from '@/theme';
 
 export const ONBOARDING_COMPLETED_KEY = 'cookbook:onboarding_completed_v1';
 export const LAST_SEEN_APP_VERSION_KEY = 'cookbook:last_seen_app_version';
@@ -32,7 +33,6 @@ const OnboardingContext = createContext<OnboardingContextValue>({
 });
 
 export function OnboardingProvider({ children }: { children: React.ReactNode }) {
-  const { loading: sessionLoading } = useSession();
   const pathname = usePathname();
 
   const [checkedStorage, setCheckedStorage] = useState(false);
@@ -40,14 +40,19 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const [visible, setVisible] = useState(false);
   const [isReplay, setIsReplay] = useState(false);
 
-  // Read completion state once on boot
+  // Read completion state immediately on boot
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const stored = await AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY);
         if (!active) return;
-        setHasCompleted(stored === '1');
+        const completed = stored === '1';
+        setHasCompleted(completed);
+        if (!completed && !isE2eRuntime() && (pathname === '/' || pathname === '/home')) {
+          setIsReplay(false);
+          setVisible(true);
+        }
       } catch {
         if (active) setHasCompleted(true);
       } finally {
@@ -57,17 +62,18 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Deep-link friendly auto-open: only trigger when landing on Home (never hijack a deep link)
+  // Deep-link friendly fallback: if launched on a deep link, show intro next time user lands on Home
   useEffect(() => {
-    if (!checkedStorage || sessionLoading || hasCompleted || visible) return;
+    if (!checkedStorage || hasCompleted || visible) return;
     if (isE2eRuntime()) return;
     if (pathname === '/home' || pathname === '/') {
       setIsReplay(false);
       setVisible(true);
     }
-  }, [checkedStorage, sessionLoading, hasCompleted, visible, pathname]);
+  }, [checkedStorage, hasCompleted, visible, pathname]);
 
   const completeOnboarding = useCallback(async () => {
     setVisible(false);
@@ -98,8 +104,24 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     [visible, isReplay, completeOnboarding, replayOnboarding],
   );
 
-  return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;
+  const showBootVeil =
+    !checkedStorage && !isE2eRuntime() && (pathname === '/' || pathname === '/home');
+
+  return (
+    <OnboardingContext.Provider value={value}>
+      {children}
+      {showBootVeil ? <View style={styles.bootVeil} /> : null}
+    </OnboardingContext.Provider>
+  );
 }
+
+const styles = StyleSheet.create({
+  bootVeil: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.surface0,
+    zIndex: 999,
+  },
+});
 
 export function useOnboarding(): OnboardingContextValue {
   return useContext(OnboardingContext);

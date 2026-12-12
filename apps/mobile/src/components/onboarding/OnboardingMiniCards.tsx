@@ -5,40 +5,47 @@ import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } 
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const SPOON_MARK = require('../../../assets/notification-icon.png');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const BREAD_THUMB = require('../../../assets/categories/breads-pastries.webp');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const MAIN_THUMB = require('../../../assets/categories/main-course.webp');
 
 /**
- * Slide 2 live mini-UI card: Active Meal + auto-generated grocery checklist.
+ * Slide 2 live mini-UI card: Active Meal (planned recipe + auto-generated grocery checklist),
+ * matching the approved onboarding_ui_mockup.html design.
  */
 export function MealMiniCard() {
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
-        <View style={styles.headerIconWrap}>
-          <Ionicons name="restaurant-outline" size={18} color={colors.primaryDark} />
-        </View>
-        <View style={styles.headerTextCol}>
-          <Text style={styles.cardTitle}>הארוחה שלי</Text>
-          <Text style={styles.cardSubtitle}>2 מתכונים מתוכננים</Text>
-        </View>
-        <View style={styles.pillGreen}>
-          <Text style={styles.pillGreenText}>4 מצרכים</Text>
-        </View>
+        <Text style={styles.cardTitle}>הארוחה שלי</Text>
+        <Text style={styles.cardCount}>2 מתכונים</Text>
       </View>
 
-      <View style={styles.divider} />
+      <View style={styles.plannedRecipeRow}>
+        <Image source={BREAD_THUMB} style={styles.recipeThumb} resizeMode="cover" />
+        <View style={styles.recipeTextCol}>
+          <Text style={styles.recipeTitle} numberOfLines={1}>
+            פוקאצ׳ה רוזמרין של שבת
+          </Text>
+          <Text style={styles.recipeMeta} numberOfLines={1}>
+            6 מנות · 45 דק׳
+          </Text>
+        </View>
+        <Ionicons name="checkmark" size={18} color={colors.primaryDark} />
+      </View>
 
-      <View style={styles.checkList}>
+      <View style={styles.checkSection}>
+        <Text style={styles.checkHeading}>רשימת קניות אוטומטית</Text>
         <View style={styles.checkRow}>
-          <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
-          <Text style={[styles.checkText, styles.checkTextDone]}>קמח לחם (500 גרם)</Text>
+          <View style={styles.checkBoxChecked}>
+            <Ionicons name="checkmark" size={12} color={colors.buttonColor} />
+          </View>
+          <Text style={[styles.checkText, styles.checkTextDone]}>500 גרם קמח לחם</Text>
         </View>
         <View style={styles.checkRow}>
-          <Ionicons name="ellipse-outline" size={18} color={colors.ink3} />
-          <Text style={styles.checkText}>רוזמרין טרי ושמן זית</Text>
-        </View>
-        <View style={styles.checkRow}>
-          <Ionicons name="ellipse-outline" size={18} color={colors.ink3} />
-          <Text style={styles.checkText}>עגבניות שרי צלויות</Text>
+          <View style={styles.checkBoxEmpty} />
+          <Text style={styles.checkText}>2 כפות שמן זית · רוזמרין טרי</Text>
         </View>
       </View>
     </View>
@@ -47,23 +54,41 @@ export function MealMiniCard() {
 
 /**
  * Slide 3 live mini-UI card for approved & manager users:
- * Share Sheet -> Cookbook -> Ready in Library flow.
+ * Android Share Sheet (Cookbook highlighted) -> Ready in Library card.
  */
 export function ShareImportMiniCard() {
   return (
     <View style={styles.flowWrap}>
-      <View style={styles.miniStepCard}>
-        <View style={styles.shareSheetRow}>
-          <View style={styles.shareAppTile}>
-            <Ionicons name="share-social-outline" size={18} color={colors.ink3} />
+      <View style={styles.shareSheetCard}>
+        <View style={styles.shareSheetHeader}>
+          <Text style={styles.shareSheetTitle}>שיתוף מתוך אתר / YouTube</Text>
+          <Text style={styles.shareSheetTag}>Share</Text>
+        </View>
+
+        <View style={styles.shareTargetsRow}>
+          <View style={[styles.shareTargetCol, styles.shareTargetMuted]}>
+            <View style={styles.shareOtherIcon}>
+              <Ionicons name="chatbubble-outline" size={18} color={colors.ink3} />
+            </View>
+            <Text style={styles.shareOtherLabel}>הודעות</Text>
           </View>
-          <Ionicons name="arrow-back" size={16} color={colors.ink3} />
-          <View style={styles.cookbookShareTile}>
-            <Image source={SPOON_MARK} style={styles.spoonSmall} resizeMode="contain" />
-            <Text style={styles.cookbookShareText}>Cookbook</Text>
+
+          <View style={styles.shareTargetCol}>
+            <View style={styles.shareCookbookRing}>
+              <View style={styles.shareCookbookIcon}>
+                <Image source={SPOON_MARK} style={styles.spoonWhite} resizeMode="contain" />
+              </View>
+            </View>
+            <Text style={styles.shareCookbookLabel}>Cookbook</Text>
+          </View>
+
+          <View style={[styles.shareTargetCol, styles.shareTargetMuted]}>
+            <View style={styles.shareOtherIcon}>
+              <Ionicons name="mail-outline" size={18} color={colors.ink3} />
+            </View>
+            <Text style={styles.shareOtherLabel}>מייל</Text>
           </View>
         </View>
-        <Text style={styles.stepCaption}>שיתוף קישור, יוטיוב או צילום מסך</Text>
       </View>
 
       <Ionicons name="arrow-down" size={20} color={colors.primary} />
@@ -83,31 +108,38 @@ export function ShareImportMiniCard() {
 
 /**
  * Slide 3 live mini-UI card for regular users & guests:
- * Search, filter, and propose recipes to the family cookbook.
+ * Search bar, category chips, and recipe preview card.
  */
 export function DiscoverMiniCard() {
   return (
     <View style={styles.card}>
       <View style={styles.fakeSearch}>
-        <Ionicons name="search-outline" size={17} color={colors.ink3} />
-        <Text style={styles.fakeSearchText}>פסטה, קינוחים, 20 דקות...</Text>
+        <Image source={SPOON_MARK} style={styles.spoonPrimary} resizeMode="contain" />
+        <Text style={styles.fakeSearchText}>חפשו מתכון או מרכיב...</Text>
       </View>
 
       <View style={styles.catChips}>
         <View style={[styles.catChip, styles.catChipActive]}>
-          <Text style={[styles.catChipText, styles.catChipTextActive]}>מנות עיקריות</Text>
+          <Text style={[styles.catChipText, styles.catChipTextActive]}>הכל</Text>
+        </View>
+        <View style={styles.catChip}>
+          <Text style={styles.catChipText}>מנות עיקריות</Text>
         </View>
         <View style={styles.catChip}>
           <Text style={styles.catChipText}>קינוחים</Text>
         </View>
-        <View style={styles.catChip}>
-          <Text style={styles.catChipText}>ארוחות בוקר</Text>
-        </View>
       </View>
 
-      <View style={styles.proposeHintRow}>
-        <Ionicons name="add-circle-outline" size={18} color={colors.primaryDark} />
-        <Text style={styles.proposeHintText}>יש לכם מתכון מנצח? הציעו אותו לספר המשפחתי</Text>
+      <View style={styles.plannedRecipeRow}>
+        <Image source={MAIN_THUMB} style={styles.recipeThumb} resizeMode="cover" />
+        <View style={styles.recipeTextCol}>
+          <Text style={styles.recipeTitle} numberOfLines={1}>
+            פסטה לימון ושום קונפי
+          </Text>
+          <Text style={styles.recipeMeta} numberOfLines={1}>
+            20 דקות · קל
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -116,69 +148,97 @@ export function DiscoverMiniCard() {
 const styles = StyleSheet.create({
   card: {
     width: '100%',
+    maxWidth: 310,
     backgroundColor: colors.surface1,
-    borderRadius: radii.xl,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
-    padding: spacing.lg,
-    gap: spacing.md,
+    padding: spacing.md + 2,
+    gap: spacing.sm + 4,
     ...shadows.level2,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm + 2,
-  },
-  headerIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: statusColors.approvedBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTextCol: {
-    flex: 1,
-    minWidth: 0,
+    justifyContent: 'space-between',
+    paddingBottom: spacing.xs + 2,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
   },
   cardTitle: {
     ...fontStyles.bodyBold,
-    fontSize: typeScale.step0,
+    fontSize: typeScale.stepMinus1,
+    color: colors.ink,
+  },
+  cardCount: {
+    ...fontStyles.bodyBold,
+    fontSize: 12,
+    color: colors.primaryDark,
+  },
+  plannedRecipeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    backgroundColor: colors.surface0,
+    borderRadius: radii.md,
+    padding: spacing.sm,
+  },
+  recipeThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface2,
+  },
+  recipeTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  recipeTitle: {
+    ...fontStyles.bodyBold,
+    fontSize: 13,
     color: colors.ink,
     textAlign: 'left',
   },
-  cardSubtitle: {
+  recipeMeta: {
     ...fontStyles.body,
-    fontSize: 12,
+    fontSize: 11.5,
     color: colors.ink3,
     textAlign: 'left',
   },
-  pillGreen: {
-    backgroundColor: colors.primaryDark,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
+  checkSection: {
+    gap: spacing.xs + 3,
   },
-  pillGreenText: {
-    color: colors.buttonColor,
+  checkHeading: {
+    ...fontStyles.bodyMedium,
     fontSize: 11.5,
-    ...fontStyles.bodyBold,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.hairline,
-  },
-  checkList: {
-    gap: spacing.sm,
+    color: colors.ink3,
+    textAlign: 'left',
   },
   checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
+  checkBoxChecked: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    backgroundColor: colors.primaryDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkBoxEmpty: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.hairlineStrong,
+    backgroundColor: colors.surface1,
+  },
   checkText: {
     ...fontStyles.body,
-    fontSize: typeScale.stepMinus1,
+    fontSize: 12.5,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -188,59 +248,89 @@ const styles = StyleSheet.create({
   },
   flowWrap: {
     width: '100%',
+    maxWidth: 310,
     alignItems: 'center',
     gap: spacing.sm,
   },
-  miniStepCard: {
+  shareSheetCard: {
     width: '100%',
     backgroundColor: colors.surface1,
-    borderRadius: radii.lg,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     padding: spacing.md,
-    alignItems: 'center',
-    gap: spacing.sm,
-    ...shadows.level1,
+    gap: spacing.sm + 2,
+    ...shadows.level2,
   },
-  shareSheetRow: {
+  shareSheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'space-between',
   },
-  shareAppTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+  shareSheetTitle: {
+    ...fontStyles.bodyMedium,
+    fontSize: 12,
+    color: colors.ink3,
+  },
+  shareSheetTag: {
+    ...fontStyles.body,
+    fontSize: 11,
+    color: colors.ink4,
+  },
+  shareTargetsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingVertical: 4,
+  },
+  shareTargetCol: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  shareTargetMuted: {
+    opacity: 0.45,
+  },
+  shareOtherIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     backgroundColor: colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cookbookShareTile: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radii.pill,
-    backgroundColor: statusColors.approvedBg,
-    borderWidth: 1,
-    borderColor: colors.primary,
+  shareOtherLabel: {
+    ...fontStyles.body,
+    fontSize: 11,
+    color: colors.ink3,
   },
-  spoonSmall: {
+  shareCookbookRing: {
+    padding: 4,
+    borderRadius: 18,
+    backgroundColor: statusColors.approvedBg,
+  },
+  shareCookbookIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.primaryDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.level1,
+  },
+  spoonWhite: {
+    width: 22,
+    height: 22,
+    tintColor: colors.buttonColor,
+  },
+  spoonPrimary: {
     width: 18,
     height: 18,
     tintColor: colors.primaryDark,
   },
-  cookbookShareText: {
+  shareCookbookLabel: {
     ...fontStyles.bodyBold,
-    fontSize: 13.5,
+    fontSize: 12,
     color: colors.primaryDark,
-  },
-  stepCaption: {
-    ...fontStyles.body,
-    fontSize: 12.5,
-    color: colors.ink3,
-    textAlign: 'center',
   },
   readyCard: {
     width: '100%',
@@ -268,7 +358,7 @@ const styles = StyleSheet.create({
   },
   readyTitle: {
     ...fontStyles.bodyBold,
-    fontSize: typeScale.step0,
+    fontSize: 13.5,
     color: colors.ink,
     textAlign: 'left',
   },
@@ -287,11 +377,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.hairlineStrong,
     paddingHorizontal: spacing.md,
-    height: 42,
+    height: 40,
   },
   fakeSearchText: {
     ...fontStyles.body,
-    fontSize: 13.5,
+    fontSize: 13,
     color: colors.ink3,
     textAlign: 'left',
   },
@@ -301,8 +391,8 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   catChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     borderRadius: radii.pill,
     backgroundColor: colors.surface2,
   },
@@ -311,25 +401,10 @@ const styles = StyleSheet.create({
   },
   catChipText: {
     ...fontStyles.bodyMedium,
-    fontSize: 12,
+    fontSize: 11.5,
     color: colors.ink2,
   },
   catChipTextActive: {
     color: colors.buttonColor,
-  },
-  proposeHintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface0,
-    borderRadius: radii.md,
-    padding: spacing.sm + 2,
-  },
-  proposeHintText: {
-    flex: 1,
-    ...fontStyles.bodyMedium,
-    fontSize: 12.5,
-    color: colors.ink2,
-    textAlign: 'left',
   },
 });

@@ -10,8 +10,7 @@ import {
   Text,
   useWindowDimensions,
   View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  type ViewToken,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
@@ -130,16 +129,14 @@ export function OnboardingModal() {
     }
   }, [activeIndex, slides.length, goToIndex, completeOnboarding]);
 
-  const handleScrollEnd = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      if (!screenWidth) return;
-      const offsetX = e.nativeEvent.contentOffset.x;
-      const next = Math.round(offsetX / screenWidth);
-      if (next >= 0 && next < slides.length) {
-        setActiveIndex(next);
+  const viewabilityConfigRef = useRef({ viewAreaCoveragePercentThreshold: 55 });
+  const onViewableItemsChangedRef = useRef(
+    ({ viewableItems }: { viewableItems: Array<ViewToken> }) => {
+      const first = viewableItems[0];
+      if (first && typeof first.index === 'number') {
+        setActiveIndex(first.index);
       }
     },
-    [screenWidth, slides.length],
   );
 
   const handleGoogleSignIn = useCallback(async () => {
@@ -460,7 +457,8 @@ export function OnboardingModal() {
           showsHorizontalScrollIndicator={false}
           bounces={false}
           renderItem={renderSlide}
-          onMomentumScrollEnd={handleScrollEnd}
+          viewabilityConfig={viewabilityConfigRef.current}
+          onViewableItemsChanged={onViewableItemsChangedRef.current}
           getItemLayout={(_, index) => ({
             length: screenWidth,
             offset: screenWidth * index,
@@ -550,9 +548,9 @@ const styles = StyleSheet.create({
     minHeight: 200,
   },
   artImage: {
-    width: '100%',
+    width: '88%',
     maxWidth: 320,
-    height: 230,
+    aspectRatio: 4 / 3,
   },
   copyArea: {
     gap: spacing.sm,

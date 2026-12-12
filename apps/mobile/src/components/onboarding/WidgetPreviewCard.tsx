@@ -6,6 +6,8 @@ import type { AndroidWidgetKey } from '@/services/native/widget-bridge';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const SPOON_MARK = require('../../../assets/notification-icon.png');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const DAILY_PREVIEW_PHOTO = require('../../../assets/categories/main-course.webp');
 
 export type PreviewableWidgetKey = Extract<AndroidWidgetKey, 'shortcuts' | 'daily' | 'search'>;
 
@@ -60,6 +62,12 @@ export function WidgetPreviewCard({ selected }: WidgetPreviewCardProps) {
 
       {selected === 'daily' ? (
         <View style={styles.dailyCard}>
+          <Image
+            source={DAILY_PREVIEW_PHOTO}
+            style={StyleSheet.absoluteFillObject}
+            resizeMode="cover"
+          />
+          <View style={styles.dailyScrim} />
           <View style={styles.dailyTopRow}>
             <View style={styles.dailyTag}>
               <Text style={styles.dailyTagText}>מה נבשל היום?</Text>
@@ -182,13 +190,17 @@ const styles = StyleSheet.create({
   },
   dailyCard: {
     width: '100%',
-    height: 148,
+    height: 152,
     borderRadius: 24,
     backgroundColor: colors.primaryDark,
     padding: 13,
     justifyContent: 'space-between',
     overflow: 'hidden',
     ...shadows.level2,
+  },
+  dailyScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(20, 18, 14, 0.42)',
   },
   dailyTopRow: {
     flexDirection: 'row',
