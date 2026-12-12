@@ -10,6 +10,7 @@ const {
   sendNotificationToRole,
   sendNotificationToAllOptedIn,
   isCategoryEnabled,
+  interpolateNotificationTemplate,
 } = notifications;
 
 describe('functions/notifications — multi-platform FCM dispatch', () => {
@@ -319,6 +320,10 @@ describe('functions/notifications — multi-platform FCM dispatch', () => {
       expect(resAnnounce).toEqual({ sent: 2, failed: 0, pruned: 0, targetedUsers: 2 });
       expect(isCategoryEnabled(null, 'newRecipes')).toBe(false);
       expect(isCategoryEnabled(null, 'announcements')).toBe(true);
+      expect(interpolateNotificationTemplate('היי {{name}}!', { fullName: 'רועי גורי' })).toBe(
+        'היי רועי!',
+      );
+      expect(interpolateNotificationTemplate('היי {{ name }}!', {})).toBe('היי חבר/ה!');
     });
   });
 });

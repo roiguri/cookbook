@@ -322,21 +322,56 @@ async function sendNotificationToRole(role, payload, deps) {
   return sendNotificationToUsers(uids, restPayload, deps);
 }
 
+function extractFirstName(userData) {
+  const raw = typeof userData?.fullName === 'string' ? userData.fullName.trim() : '';
+  if (!raw) return 'חבר/ה';
+  return raw.split(/\s+/)[0] || 'חבר/ה';
+}
+
+function interpolateNotificationTemplate(text, userData) {
+  if (typeof text !== 'string' || !text.includes('{{')) return text;
+  const firstName = extractFirstName(userData);
+  return text.replace(/\{\{\s*name\s*\}\}/gi, firstName);
+}
+
 async function sendNotificationToAllOptedIn(category, payload, deps) {
   if (!category) return { sent: 0, failed: 0, pruned: 0, targetedUsers: 0 };
   const db = (deps && deps.db) || getFirestore();
   const snap = await db.collection('users').get();
   const excludeSet = new Set(Array.isArray(payload?.excludeUids) ? payload.excludeUids : []);
-  const uids = snap.docs
-    .filter((d) => {
-      if (excludeSet.has(d.id)) return false;
-      const data = typeof d.data === 'function' ? d.data() : null;
-      return isCategoryEnabled(data?.notificationPrefs, category);
-    })
-    .map((d) => d.id);
+  const eligibleDocs = snap.docs.filter((d) => {
+    if (excludeSet.has(d.id)) return false;
+    const data = typeof d.data === 'function' ? d.data() : null;
+    return isCategoryEnabled(data?.notificationPrefs, category);
+  });
+
   const { category: _alreadyFiltered, ...restPayload } = payload || {};
-  const result = await sendNotificationToUsers(uids, restPayload, deps);
-  return { ...result, targetedUsers: uids.length };
+  const hasSignals =
+    (typeof restPayload.title === 'string' && restPayload.title.includes('{{')) ||
+    (typeof restPayload.body === 'string' && restPayload.body.includes('{{'));
+
+  if (!hasSignals) {
+    const uids = eligibleDocs.map((d) => d.id);
+    const result = await sendNotificationToUsers(uids, restPayload, deps);
+    return { ...result, targetedUsers: uids.length };
+  }
+
+  let sent = 0;
+  let failed = 0;
+  let pruned = 0;
+  for (const docSnap of eligibleDocs) {
+    const userData = typeof docSnap.data === 'function' ? docSnap.data() : null;
+    const personalized = {
+      ...restPayload,
+      title: interpolateNotificationTemplate(restPayload.title, userData),
+      body: interpolateNotificationTemplate(restPayload.body, userData),
+    };
+    const res = await sendNotificationToUsers([docSnap.id], personalized, deps);
+    sent += res.sent || 0;
+    failed += res.failed || 0;
+    pruned += res.pruned || 0;
+  }
+  return { sent, failed, pruned, targetedUsers: eligibleDocs.length };
 }
 
 module.exports = {
@@ -344,6 +379,8 @@ module.exports = {
   FCM_MULTICAST_BATCH_LIMIT,
   DEFAULT_NOTIFICATION_PREFS,
   isCategoryEnabled,
+  extractFirstName,
+  interpolateNotificationTemplate,
   buildPlatformMessages,
   sendNotificationToUsers,
   sendNotificationToRole,

@@ -1,3 +1,4 @@
+export { AnnouncementModal, type AnnouncementModalProps } from './AnnouncementModal';
 export { PushBanner, type PushBannerProps } from './PushBanner';
 export { SubmissionsSection, type SubmissionsSectionProps } from './SubmissionsSection';
 export { SuggestionsSection, type SuggestionsSectionProps } from './SuggestionsSection';

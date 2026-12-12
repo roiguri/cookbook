@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -9,8 +10,10 @@ import { parseYouTubeUrl } from '@cookbook/core/youtube-url';
 import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { Button, ConfirmDialog, ModalSheet, PressableScale, useToast } from '@/components/ui';
 import { useImportJobs } from '@/context/ImportJobsContext';
+import { useSession } from '@/context/SessionContext';
 import { GameHostModal } from '@/games-host';
 import { captureError } from '@/services/logger';
+import { NotificationService } from '@/services/users/notification-service';
 import {
   RecipeImportService,
   type ExtractedRecipeData,
@@ -108,7 +111,10 @@ export function RecipeImportModal({
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [pickerActive, setPickerActive] = useState(false);
   const [queuingBackground, setQueuingBackground] = useState(false);
+  const [pushOptInOpen, setPushOptInOpen] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
 
+  const { user } = useSession();
   const { queueUrlJob, queueImageJob } = useImportJobs();
   const { showToast } = useToast();
 
@@ -493,6 +499,23 @@ export function RecipeImportModal({
         4000,
       );
       onClose();
+
+      // Contextual one-time push opt-in prompt if user hasn't enabled notifications yet
+      if (user?.uid) {
+        const promptKey = `cookbook:import_push_prompted:${user.uid}`;
+        try {
+          const alreadyPrompted = await AsyncStorage.getItem(promptKey);
+          if (!alreadyPrompted) {
+            const pushStatus = await NotificationService.getStatus(user.uid);
+            if (pushStatus === 'default' || pushStatus === 'granted-unregistered') {
+              await AsyncStorage.setItem(promptKey, '1');
+              setPushOptInOpen(true);
+            }
+          }
+        } catch {
+          // Best-effort prompt; never disrupt import flow
+        }
+      }
     } catch (err) {
       captureError(err, { service: 'recipe-import', op: 'continueInBackground', mode });
       showToast('לא הצלחנו להעביר לעיבוד ברקע. נסו שוב.', 'error', 4000);
@@ -511,7 +534,24 @@ export function RecipeImportModal({
     queueUrlJob,
     showToast,
     onClose,
+    user?.uid,
   ]);
+
+  const handleConfirmPushOptIn = useCallback(async () => {
+    if (!user?.uid || enablingPush) return;
+    setEnablingPush(true);
+    try {
+      const result = await NotificationService.enable(user.uid);
+      setPushOptInOpen(false);
+      if (result.ok) {
+        showToast('התראות הופעלו — נודיע כשהמתכון מוכן!', 'success');
+      } else if (result.reason === 'denied') {
+        showToast('המכשיר חסם התראות. ניתן לאפשר אותן בהגדרות המכשיר.', 'info', 3500);
+      }
+    } finally {
+      setEnablingPush(false);
+    }
+  }, [user?.uid, enablingPush, showToast]);
 
   const showInputModal = visible && phase !== 'extracting' && !pickerActive;
   const showFillerModal = visible && phase === 'extracting';
@@ -898,6 +938,23 @@ export function RecipeImportModal({
             onCancel={() => setConfirmCancelOpen(false)}
           />
         }
+      />
+
+      {/* Contextual one-time push opt-in after sending a recipe to background */}
+      <ConfirmDialog
+        visible={pushOptInOpen}
+        testID="ai-import-push-optin-dialog"
+        title="רוצים התראה כשהמתכון מוכן?"
+        message="נשלח לכם התראה קצרה ברגע שהמתכון יסיים לעבוד ברקע ויהיה מוכן בספרייה."
+        confirmLabel="הפעל התראות"
+        cancelLabel="לא עכשיו"
+        loading={enablingPush}
+        onConfirm={() => {
+          void handleConfirmPushOptIn();
+        }}
+        onCancel={() => {
+          if (!enablingPush) setPushOptInOpen(false);
+        }}
       />
     </>
   );

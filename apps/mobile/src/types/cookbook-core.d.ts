@@ -185,6 +185,33 @@ declare module '@cookbook/core/push-devices' {
   } from '@cookbook/core';
 }
 
+declare module '@cookbook/core/notification-prefs' {
+  export type NotificationCategoryKey =
+    'imports' | 'sharing' | 'reviews' | 'announcements' | 'newRecipes' | 'manager';
+
+  export interface NotificationCategoryMeta {
+    key: NotificationCategoryKey;
+    title: string;
+    subtitle: string;
+    roles: readonly ('user' | 'approved' | 'manager')[];
+  }
+
+  export const NOTIFICATION_CATEGORY: Readonly<Record<string, NotificationCategoryKey>>;
+  export const NOTIFICATION_CATEGORY_KEYS: readonly NotificationCategoryKey[];
+  export const DEFAULT_NOTIFICATION_PREFS: Readonly<Record<NotificationCategoryKey, boolean>>;
+  export const NOTIFICATION_CATEGORY_META: readonly NotificationCategoryMeta[];
+  export function isNotificationCategoryEnabled(
+    prefs: Record<string, boolean> | null | undefined,
+    category: NotificationCategoryKey,
+  ): boolean;
+  export function normalizeNotificationPrefs(
+    prefs: Record<string, boolean> | null | undefined,
+  ): Record<NotificationCategoryKey, boolean>;
+  export function getVisibleNotificationCategories(
+    role?: string,
+  ): readonly NotificationCategoryMeta[];
+}
+
 declare module '@cookbook/core/filter-utils' {
   export { FilterUtils } from '@cookbook/core';
 }

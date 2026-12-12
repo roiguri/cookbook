@@ -304,15 +304,17 @@ export default function MoreScreen() {
           </Card>
         </View>
 
-        {/* Notifications Section (approved & manager) */}
-        {isApproved ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionHeading}>התראות</Text>
-            <Card style={styles.groupCard}>
-              <ProfilePushRow uid={user.uid} isManager={isManager} />
-            </Card>
-          </View>
-        ) : null}
+        {/* Notifications Section (all signed-in users) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeading}>התראות</Text>
+          <Card style={styles.groupCard}>
+            <ProfilePushRow
+              uid={user.uid}
+              role={role}
+              notificationPrefs={profile?.notificationPrefs}
+            />
+          </Card>
+        </View>
 
         {/* Manager Section */}
         {isManager ? (

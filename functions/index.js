@@ -25,6 +25,7 @@ const {
   sendNotificationToRole,
   sendNotificationToUsers,
   sendNotificationToAllOptedIn,
+  interpolateNotificationTemplate,
 } = require('./notifications');
 const { processImportJob, cleanupTempImages } = require('./import-jobs');
 
@@ -629,10 +630,11 @@ exports.onRecipePublished = onDocumentWritten('recipes/{recipeId}', async (event
  * to all users who have `announcements` enabled (on by default).
  */
 exports.sendAnnouncementNotification = onCall(
-  withAuthAndRole(['manager'], async (request) => {
+  withAuthAndRole(['manager'], async (request, { uid }) => {
     const rawTitle = typeof request.data?.title === 'string' ? request.data.title.trim() : '';
     const rawBody = typeof request.data?.body === 'string' ? request.data.body.trim() : '';
     const rawUrl = typeof request.data?.url === 'string' ? request.data.url.trim() : '/home';
+    const testOnly = Boolean(request.data?.testOnly);
 
     if (!rawTitle || rawTitle.length > 120) {
       throw new HttpsError('invalid-argument', 'Announcement title must be 1–120 characters.');
@@ -642,7 +644,26 @@ exports.sendAnnouncementNotification = onCall(
     }
     const safeUrl = rawUrl.startsWith('/') ? rawUrl : '/home';
 
-    return await sendNotificationToAllOptedIn('announcements', {
+    if (testOnly) {
+      const meSnap = await db
+        .collection('users')
+        .doc(uid)
+        .get()
+        .catch(() => null);
+      const meData = meSnap && meSnap.exists ? meSnap.data() : null;
+      const res = await sendNotificationToUsers([uid], {
+        title: interpolateNotificationTemplate(rawTitle, meData),
+        body: interpolateNotificationTemplate(rawBody, meData),
+        url: safeUrl,
+        collapseKey: 'app-announcement-test',
+        data: {
+          type: 'announcement-test',
+        },
+      });
+      return { ...res, targetedUsers: 1, testOnly: true };
+    }
+
+    const res = await sendNotificationToAllOptedIn('announcements', {
       title: rawTitle,
       body: rawBody,
       url: safeUrl,
@@ -651,6 +672,7 @@ exports.sendAnnouncementNotification = onCall(
         type: 'announcement',
       },
     });
+    return { ...res, testOnly: false };
   }),
 );
 
