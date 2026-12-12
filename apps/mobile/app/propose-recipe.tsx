@@ -635,7 +635,7 @@ export default function ProposeRecipeScreen() {
               showAiImport={!isEditMode && isApproved}
               showPreviewToggle
               submitting={submitting}
-              isImported={!isEditMode && isApproved && isImported}
+              isImported={!isEditMode && isApproved && isImported && !activeImportJobId}
               onOpenAiImport={handleOpenManualImport}
               onSubmit={handleFormSubmit}
               onClear={() => setIsImported(false)}

@@ -47,14 +47,19 @@ class ProposeRecipeComponent extends HTMLElement {
   setImported(imported) {
     this.imported = imported;
     const alert = this.shadowRoot.querySelector('.import-alert');
-    if (alert) alert.hidden = !imported || !authService.isApproved();
+    if (alert) alert.hidden = !imported || this._suppressImportAlert || !authService.isApproved();
   }
 
   /** Pre-fills the inner recipe-form-component from a background import job. */
-  populateFromExtracted(data, sourceUrl = null) {
+  populateFromExtracted(data, sourceUrl = null, { suppressAlert = false } = {}) {
+    this._suppressImportAlert = Boolean(suppressAlert);
     const formComponent = this.shadowRoot.querySelector('recipe-form-component');
     if (formComponent && typeof formComponent.handleRecipeExtracted === 'function') {
       formComponent.handleRecipeExtracted(data || {}, sourceUrl || null);
+    }
+    if (suppressAlert) {
+      const alert = this.shadowRoot.querySelector('.import-alert');
+      if (alert) alert.hidden = true;
     }
   }
 

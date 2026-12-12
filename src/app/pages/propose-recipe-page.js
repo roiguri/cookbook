@@ -305,7 +305,9 @@ export default {
       }
 
       if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
-        this.proposeRecipeForm?.populateFromExtracted?.(job.extractedData, job.sourceUrl);
+        this.proposeRecipeForm?.populateFromExtracted?.(job.extractedData, job.sourceUrl, {
+          suppressAlert: true,
+        });
         this.activeImportJobId = job.id;
         this.setImportBannerVisible(true);
         showToast('המתכון מוכן! עברו על הפרטים ושמרו.', 'success');
