@@ -173,6 +173,11 @@ export function ProfilePushRow({
     };
   }, [uid]);
 
+  const activeCategoryCount = useMemo(
+    () => visibleCategories.filter((cat) => Boolean(localPrefs[cat.key])).length,
+    [visibleCategories, localPrefs],
+  );
+
   if (!status || status === 'unsupported') {
     return null;
   }
@@ -193,11 +198,6 @@ export function ProfilePushRow({
       : effectiveRole === 'approved'
         ? 'ייבוא מתכונים ברקע, מתכונים ששותפו ועדכוני אפליקציה'
         : 'עדכונים על מתכונים ששלחתם וחדשות באפליקציה';
-
-  const activeCategoryCount = useMemo(
-    () => visibleCategories.filter((cat) => Boolean(localPrefs[cat.key])).length,
-    [visibleCategories, localPrefs],
-  );
 
   const handleMasterToggle = (nextValue: boolean) => {
     if (busy) return;
