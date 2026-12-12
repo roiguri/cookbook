@@ -1,8 +1,13 @@
 import './auth-content.js';
 import '../../modals/confirmation_modal/confirmation_modal.js';
 import authService from '../../../js/services/auth/auth-service.js';
+import notificationService from '../../../js/services/users/notification-service.js';
 import { UserService } from '../../../js/services/users/user-service.js';
 import { isBuiltAvatarUrl } from '../../../js/utils/avatar/avatar-url.js';
+import {
+  getVisibleNotificationCategories,
+  normalizeNotificationPrefs,
+} from '@cookbook/core/notification-prefs';
 
 // Firebase auth codes the profile's password / Google-link actions can raise.
 // Newer projects report a wrong current password as invalid-credential.
@@ -149,6 +154,63 @@ class UserProfile extends HTMLElement {
           font-size: 12.5px; color: var(--ink-3, #7c7562); margin: 0;
         }
 
+        /* ---- Accessible CSS Toggle Switch ---- */
+        .switch {
+          position: relative; display: inline-flex; align-items: center;
+          width: 44px; height: 24px; flex-shrink: 0; cursor: pointer;
+        }
+        .switch input {
+          opacity: 0; width: 0; height: 0; position: absolute;
+        }
+        .switch-track {
+          position: absolute; inset: 0;
+          background: var(--hairline-strong, rgba(31,29,24,0.22));
+          border-radius: 999px;
+          transition: background var(--dur-1, 160ms);
+        }
+        .switch-track::after {
+          content: ""; position: absolute; top: 3px; right: 3px;
+          width: 18px; height: 18px; border-radius: 50%;
+          background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+          transition: transform var(--dur-1, 160ms);
+        }
+        .switch input:checked + .switch-track {
+          background: var(--primary, #6a994e);
+        }
+        .switch input:checked + .switch-track::after {
+          transform: translateX(-20px);
+        }
+        .switch input:focus-visible + .switch-track {
+          box-shadow: 0 0 0 3px rgba(106,153,78,0.25);
+        }
+        .switch input:disabled + .switch-track {
+          opacity: 0.5; cursor: not-allowed;
+        }
+        .notif-status-pill {
+          font-family: var(--font-ui, system-ui, sans-serif);
+          font-size: 12px; font-weight: 500;
+          padding: 4px 10px; border-radius: 999px;
+          background: var(--surface-2, #f2e8cf);
+          color: var(--ink-3, #7c7562);
+          white-space: nowrap;
+        }
+        .notif-cats-toggle {
+          width: 100%; display: flex; align-items: center; justify-content: space-between;
+          padding: 12px 0; border: 0; background: none; cursor: pointer;
+          font-family: var(--font-ui, system-ui, sans-serif);
+          font-size: 13.5px; font-weight: 600; color: var(--primary-dark, #386641);
+          border-top: 1px solid var(--hairline, rgba(31,29,24,0.08));
+        }
+        .notif-cats-toggle:hover { opacity: 0.85; }
+        .notif-cats-meta {
+          font-size: 12px; font-weight: 400; color: var(--ink-3, #7c7562);
+          display: inline-flex; align-items: center; gap: 6px;
+        }
+        .notif-cats-list[hidden] { display: none; }
+        .notif-cats-list {
+          border-top: 1px solid var(--hairline, rgba(31,29,24,0.08));
+        }
+
         /* ---- Buttons ---- */
         .btn {
           display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -251,6 +313,25 @@ class UserProfile extends HTMLElement {
             <span class="feedback" id="details-feedback"></span>
           </div>
         </section>
+
+        <section class="section" id="notifications-section">
+          <h4 class="section-title">התראות</h4>
+          <div id="notifications-master-row"></div>
+          <button
+            type="button"
+            class="notif-cats-toggle"
+            id="notif-cats-toggle"
+            aria-expanded="false"
+          >
+            <span>התאמת סוגי התראות</span>
+            <span class="notif-cats-meta">
+              <span id="notif-cats-count"></span>
+              <span id="notif-cats-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div class="notif-cats-list" id="notif-cats-list" hidden></div>
+          <span class="feedback" id="notif-feedback" style="margin-top:8px;"></span>
+        </section>
       </div>
 
       <!-- Avatar panel -->
@@ -329,6 +410,17 @@ class UserProfile extends HTMLElement {
     this.shadowRoot
       .getElementById('profile-bio')
       .addEventListener('blur', () => this._autoSaveDetails());
+
+    this.shadowRoot.getElementById('notif-cats-toggle')?.addEventListener('click', () => {
+      const list = this.shadowRoot.getElementById('notif-cats-list');
+      const toggle = this.shadowRoot.getElementById('notif-cats-toggle');
+      const chevron = this.shadowRoot.getElementById('notif-cats-chevron');
+      if (!list || !toggle) return;
+      const expanded = list.hidden;
+      list.hidden = !expanded;
+      toggle.setAttribute('aria-expanded', String(expanded));
+      if (chevron) chevron.textContent = expanded ? '▴' : '▾';
+    });
   }
 
   showPanel(panelName) {
@@ -363,6 +455,143 @@ class UserProfile extends HTMLElement {
     if (nameEl) nameEl.value = user.displayName || '';
     if (emailEl) emailEl.value = user.email || '';
     if (bioEl) bioEl.value = authService._userData?.bio || '';
+    this._populateNotifications();
+  }
+
+  async _populateNotifications() {
+    const user = authService.getCurrentUser();
+    if (!user) return;
+
+    const masterContainer = this.shadowRoot.getElementById('notifications-master-row');
+    const catsList = this.shadowRoot.getElementById('notif-cats-list');
+    const catsCount = this.shadowRoot.getElementById('notif-cats-count');
+    if (!masterContainer || !catsList) return;
+
+    const role = authService._userData?.role || 'user';
+    const prefs = normalizeNotificationPrefs(authService._userData?.notificationPrefs);
+    const categories = getVisibleNotificationCategories(role);
+
+    const updateCount = (currentPrefs) => {
+      if (!catsCount) return;
+      const active = categories.filter((c) => Boolean(currentPrefs[c.key])).length;
+      catsCount.textContent = `${active}/${categories.length} פעילים`;
+    };
+    updateCount(prefs);
+
+    // 1. Browser push master toggle row
+    await notificationService.init();
+    const status = await notificationService.getStatus();
+
+    const isEnabled = status === 'granted-registered';
+    const isDenied = status === 'denied';
+    const isUnsupported = status === 'unsupported';
+
+    const masterTitle = isEnabled
+      ? 'התראות דפדפן פעילות במכשיר זה'
+      : isDenied
+        ? 'התראות דפדפן חסומות'
+        : isUnsupported
+          ? 'התראות דפדפן אינן נתמכות כאן'
+          : 'הפעלת התראות בדפדפן זה';
+
+    const masterDesc = isDenied
+      ? 'אפשרו התראות בהגדרות הדפדפן כדי לקבל עדכונים כאן.'
+      : isUnsupported
+        ? 'ניתן עדיין לנהל כאן את העדפות ההתראות שלך לשאר המכשירים.'
+        : 'קבלו עדכונים ישירות בדפדפן (בנוסף לאפליקציה בטלפון).';
+
+    masterContainer.innerHTML = `
+      <div class="pref">
+        <div>
+          <p class="t">${masterTitle}</p>
+          <p class="d">${masterDesc}</p>
+        </div>
+        ${
+          isDenied || isUnsupported
+            ? `<span class="notif-status-pill">${isDenied ? 'חסום בדפדפן' : 'לא נתמך'}</span>`
+            : `<label class="switch" aria-label="${masterTitle}">
+                <input type="checkbox" role="switch" id="web-push-master-toggle" ${isEnabled ? 'checked' : ''} />
+                <span class="switch-track"></span>
+              </label>`
+        }
+      </div>
+    `;
+
+    const masterToggle = masterContainer.querySelector('#web-push-master-toggle');
+    if (masterToggle) {
+      masterToggle.addEventListener('change', async () => {
+        masterToggle.disabled = true;
+        try {
+          if (masterToggle.checked) {
+            const res = await notificationService.requestPermissionAndRegister(user.uid);
+            if (res.ok) {
+              this._flashFeedback('notif-feedback', 'ok', '✓ התראות הופעלו בדפדפן זה');
+            } else {
+              masterToggle.checked = false;
+              this._showFeedback(
+                'notif-feedback',
+                'err',
+                res.reason === 'denied'
+                  ? 'הדפדפן חסם את ההתראות. יש לאפשר בהגדרות הדפדפן.'
+                  : 'הפעלת ההתראות לא אושרה.',
+              );
+            }
+          } else {
+            await notificationService.unregisterCurrentDevice(user.uid);
+            this._flashFeedback('notif-feedback', 'ok', '✓ התראות כובו בדפדפן זה');
+          }
+          await this._populateNotifications();
+        } catch {
+          masterToggle.checked = !masterToggle.checked;
+          this._showFeedback('notif-feedback', 'err', 'העדכון נכשל. נסו שוב.');
+        } finally {
+          masterToggle.disabled = false;
+        }
+      });
+    }
+
+    // 2. Per-category preference switches
+    catsList.innerHTML = categories
+      .map(
+        (cat) => `
+      <div class="pref">
+        <div>
+          <p class="t">${cat.title}</p>
+          <p class="d">${cat.subtitle}</p>
+        </div>
+        <label class="switch" aria-label="${cat.title}">
+          <input type="checkbox" role="switch" data-notif-cat="${cat.key}" ${prefs[cat.key] ? 'checked' : ''} />
+          <span class="switch-track"></span>
+        </label>
+      </div>
+    `,
+      )
+      .join('');
+
+    const currentPrefs = { ...prefs };
+    catsList.querySelectorAll('input[data-notif-cat]').forEach((input) => {
+      input.addEventListener('change', async () => {
+        const key = input.dataset.notifCat;
+        const prevVal = currentPrefs[key];
+        currentPrefs[key] = input.checked;
+        updateCount(currentPrefs);
+        input.disabled = true;
+        try {
+          await UserService.update(user.uid, { notificationPrefs: { ...currentPrefs } });
+          if (authService._userData) {
+            authService._userData.notificationPrefs = { ...currentPrefs };
+          }
+          this._flashFeedback('notif-feedback', 'ok', '✓ נשמר');
+        } catch {
+          currentPrefs[key] = prevVal;
+          input.checked = prevVal;
+          updateCount(currentPrefs);
+          this._showFeedback('notif-feedback', 'err', 'שמירת ההעדפה נכשלה. נסו שוב.');
+        } finally {
+          input.disabled = false;
+        }
+      });
+    });
   }
 
   async _autoSaveDetails() {

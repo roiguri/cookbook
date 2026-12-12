@@ -22,6 +22,16 @@
   </div>
 
   <div class="dashboard-header">
+    <button
+      type="button"
+      id="open-announcement-btn"
+      class="announcement-trigger-btn"
+      title="שליחת הודעה למשתמשים"
+    >
+      <span aria-hidden="true">📣</span>
+      <span>שליחת הודעה</span>
+    </button>
+    <h1 class="heading-1">Manager Dashboard</h1>
     <button class="refresh-icon master-refresh" id="master-refresh" title="רענן הכל">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="currentColor">
         <path
@@ -29,7 +39,6 @@
         />
       </svg>
     </button>
-    <h1 class="heading-1">Manager Dashboard</h1>
   </div>
 
   <div class="sections">
@@ -200,5 +209,126 @@
 <confirmation-modal id="delete-recipe-confirmation"></confirmation-modal>
 <message-modal id="success-message-modal"></message-modal>
 <confirmation-modal id="api-token-revoke-confirmation"></confirmation-modal>
+<confirmation-modal id="announcement-confirm-modal"></confirmation-modal>
 <custom-modal id="api-token-secret-modal"></custom-modal>
+<dialog
+  id="announcement-dialog"
+  class="announcement-dialog"
+  dir="rtl"
+  aria-labelledby="announcement-dialog-title"
+>
+  <div class="announcement-dialog__header">
+    <h2 id="announcement-dialog-title">שליחת הודעה למשתמשים</h2>
+    <button
+      type="button"
+      id="announcement-close-btn"
+      class="announcement-dialog__close"
+      aria-label="סגור"
+    >
+      ×
+    </button>
+  </div>
+  <div class="announcement-dialog__body">
+    <div class="announcement-field">
+      <span class="announcement-label">משתנים דינמיים (לחצו להוספה לשדה הפעיל):</span>
+      <div class="announcement-chips">
+        <button type="button" id="announcement-signal-name" class="announcement-signal-chip">
+          + שם המשתמש ({{name}})
+        </button>
+      </div>
+    </div>
+
+    <div class="announcement-field">
+      <div class="announcement-label-row">
+        <label class="announcement-label" for="announcement-title-input">כותרת</label>
+        <span class="announcement-count" id="announcement-title-count">0/120</span>
+      </div>
+      <input
+        type="text"
+        id="announcement-title-input"
+        class="announcement-input"
+        maxlength="120"
+        placeholder="לדוגמה: היי {{name}}, יש עדכון חדש!"
+      />
+    </div>
+
+    <div class="announcement-field">
+      <div class="announcement-label-row">
+        <label class="announcement-label" for="announcement-body-input">תוכן ההודעה</label>
+        <span class="announcement-count" id="announcement-body-count">0/300</span>
+      </div>
+      <textarea
+        id="announcement-body-input"
+        class="announcement-input announcement-textarea"
+        maxlength="300"
+        rows="3"
+        placeholder="כתבו כאן את תוכן ההתראה..."
+      ></textarea>
+    </div>
+
+    <div class="announcement-field">
+      <span class="announcement-label">לאן תפתח הלחיצה על ההתראה?</span>
+      <div class="announcement-chips" id="announcement-link-presets">
+        <button type="button" class="announcement-preset-chip active" data-url="/home">
+          דף הבית
+        </button>
+        <button type="button" class="announcement-preset-chip" data-url="/my-recipes">
+          הספרייה שלי
+        </button>
+        <button type="button" class="announcement-preset-chip" data-url="/categories">
+          כל המתכונים
+        </button>
+        <button type="button" class="announcement-preset-chip" data-url="/propose-recipe">
+          מתכון חדש
+        </button>
+        <button type="button" class="announcement-preset-chip" data-url="custom">נתיב מותאם</button>
+      </div>
+      <input
+        type="text"
+        id="announcement-custom-url"
+        class="announcement-input announcement-input--ltr"
+        value="/recipe?id="
+        placeholder="/recipe?id=..."
+        hidden
+      />
+    </div>
+
+    <div class="announcement-field">
+      <span class="announcement-label">תצוגה מקדימה (כפי שתיראה אצלך):</span>
+      <div class="announcement-preview">
+        <div class="announcement-preview__head">
+          <span class="announcement-preview__app">🔔 Cookbook</span>
+          <span class="announcement-preview__route" id="announcement-preview-route">/home</span>
+        </div>
+        <div class="announcement-preview__title" id="announcement-preview-title">כותרת ההתראה</div>
+        <div class="announcement-preview__body" id="announcement-preview-body">
+          תוכן ההודעה שיופיע בהתראה במכשירי המשתמשים...
+        </div>
+      </div>
+    </div>
+
+    <p class="announcement-footnote">
+      ההודעה תישלח רק למשתמשים שהפעילו התראות ולא כיבו את קטגוריית ״עדכוני אפליקציה והודעות״.
+    </p>
+    <p class="announcement-status" id="announcement-status" hidden></p>
+  </div>
+  <div class="announcement-dialog__footer">
+    <button
+      type="button"
+      id="announcement-test-btn"
+      class="announcement-btn announcement-btn--secondary"
+      disabled
+    >
+      שלח בדיקה אליי
+    </button>
+    <button
+      type="button"
+      id="announcement-send-btn"
+      class="announcement-btn announcement-btn--primary"
+      disabled
+    >
+      שלח לכולם
+    </button>
+  </div>
+</dialog>
 <loading-spinner id="dashboard-spinner" overlay></loading-spinner>

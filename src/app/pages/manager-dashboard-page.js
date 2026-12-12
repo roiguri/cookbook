@@ -4,6 +4,7 @@ import { RecipeSubmissionService } from '../../js/services/recipes/recipe-submis
 import { RecipeEditSuggestionService } from '../../js/services/recipes/recipe-edit-suggestion-service.js';
 import { UserService } from '../../js/services/users/user-service.js';
 import { ApiTokenService } from '../../js/services/admin/api-token-service.js';
+import { AnnouncementService } from '../../js/services/admin/announcement-service.js';
 import {
   askToRevokeToken,
   cancelRevokeQuestion,
@@ -58,6 +59,7 @@ export default {
     this.setupEditRecipeListener();
     this.setupImageEnhancementListener();
     this.setupNotificationsBanner(currentUser);
+    this.setupAnnouncementComposer(currentUser);
   },
 
   async unmount() {
@@ -278,6 +280,205 @@ export default {
     dismissBtn.addEventListener('click', () => {
       banner.hidden = true;
     });
+  },
+
+  setupAnnouncementComposer(user) {
+    const openBtn = document.getElementById('open-announcement-btn');
+    const dialog = document.getElementById('announcement-dialog');
+    if (!openBtn || !dialog) return;
+
+    const closeBtn = document.getElementById('announcement-close-btn');
+    const signalBtn = document.getElementById('announcement-signal-name');
+    const titleInput = document.getElementById('announcement-title-input');
+    const bodyInput = document.getElementById('announcement-body-input');
+    const titleCount = document.getElementById('announcement-title-count');
+    const bodyCount = document.getElementById('announcement-body-count');
+    const presetsWrap = document.getElementById('announcement-link-presets');
+    const customUrlInput = document.getElementById('announcement-custom-url');
+    const previewRoute = document.getElementById('announcement-preview-route');
+    const previewTitle = document.getElementById('announcement-preview-title');
+    const previewBody = document.getElementById('announcement-preview-body');
+    const statusEl = document.getElementById('announcement-status');
+    const testBtn = document.getElementById('announcement-test-btn');
+    const sendBtn = document.getElementById('announcement-send-btn');
+    const confirmModal = document.getElementById('announcement-confirm-modal');
+
+    const rawName = String(authService._userData?.fullName || user?.displayName || '').trim();
+    const firstName = rawName.split(/\s+/)[0] || 'חבר/ה';
+    const interpolate = (text) => String(text || '').replace(/\{\{\s*name\s*\}\}/gi, firstName);
+
+    let activeField = bodyInput;
+    let selectedPreset = '/home';
+    let busy = false;
+
+    const getResolvedUrl = () => {
+      if (selectedPreset === 'custom') {
+        const trimmed = customUrlInput.value.trim();
+        return trimmed.startsWith('/') && trimmed.length >= 2 ? trimmed : null;
+      }
+      return selectedPreset;
+    };
+
+    const setStatus = (msg, isError = false) => {
+      if (!statusEl) return;
+      if (!msg) {
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+        return;
+      }
+      statusEl.hidden = false;
+      statusEl.textContent = msg;
+      statusEl.classList.toggle('announcement-status--error', isError);
+    };
+
+    const syncUi = () => {
+      const title = titleInput.value;
+      const body = bodyInput.value;
+      const resolvedUrl = getResolvedUrl();
+
+      titleCount.textContent = `${title.length}/120`;
+      bodyCount.textContent = `${body.length}/300`;
+      previewRoute.textContent = resolvedUrl || '/home';
+      previewTitle.textContent = interpolate(title.trim() || 'כותרת ההתראה');
+      previewBody.textContent = interpolate(
+        body.trim() || 'תוכן ההודעה שיופיע בהתראה במכשירי המשתמשים...',
+      );
+
+      const canSend =
+        !busy && title.trim().length > 0 && body.trim().length > 0 && Boolean(resolvedUrl);
+      testBtn.disabled = !canSend;
+      sendBtn.disabled = !canSend;
+    };
+
+    titleInput.addEventListener('focus', () => {
+      activeField = titleInput;
+    });
+    bodyInput.addEventListener('focus', () => {
+      activeField = bodyInput;
+    });
+    titleInput.addEventListener('input', syncUi);
+    bodyInput.addEventListener('input', syncUi);
+    customUrlInput.addEventListener('input', syncUi);
+
+    signalBtn.addEventListener('click', () => {
+      const target = activeField === titleInput ? titleInput : bodyInput;
+      const max = target === titleInput ? 120 : 300;
+      const next = target.value ? `${target.value} {{name}}` : '{{name}}';
+      target.value = next.slice(0, max);
+      target.focus();
+      syncUi();
+    });
+
+    presetsWrap.querySelectorAll('.announcement-preset-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        selectedPreset = chip.dataset.url || '/home';
+        presetsWrap.querySelectorAll('.announcement-preset-chip').forEach((c) => {
+          c.classList.toggle('active', c === chip);
+        });
+        customUrlInput.hidden = selectedPreset !== 'custom';
+        syncUi();
+      });
+    });
+
+    openBtn.addEventListener('click', () => {
+      setStatus('');
+      syncUi();
+      dialog.showModal();
+    });
+
+    closeBtn.addEventListener('click', () => {
+      if (!busy) dialog.close();
+    });
+
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog && !busy) dialog.close();
+    });
+
+    testBtn.addEventListener('click', async () => {
+      const resolvedUrl = getResolvedUrl();
+      if (busy || !resolvedUrl) return;
+      busy = true;
+      testBtn.textContent = 'שולח בדיקה...';
+      setStatus('');
+      syncUi();
+      try {
+        const res = await AnnouncementService.send({
+          title: titleInput.value,
+          body: bodyInput.value,
+          url: resolvedUrl,
+          testOnly: true,
+        });
+        if (res.sent > 0) {
+          setStatus(`✓ התראת בדיקה נשלחה אליך (${res.sent} מכשירים)`);
+        } else {
+          setStatus('לא נמצאו מכשירים רשומים להתראות בחשבון שלך.', true);
+        }
+      } catch (err) {
+        setStatus(err?.message || 'שליחת הבדיקה נכשלה. נסו שוב.', true);
+      } finally {
+        busy = false;
+        testBtn.textContent = 'שלח בדיקה אליי';
+        syncUi();
+      }
+    });
+
+    const executeBroadcast = async () => {
+      const resolvedUrl = getResolvedUrl();
+      if (busy || !resolvedUrl) return;
+      busy = true;
+      sendBtn.textContent = 'שולח...';
+      setStatus('');
+      syncUi();
+      try {
+        const res = await AnnouncementService.send({
+          title: titleInput.value,
+          body: bodyInput.value,
+          url: resolvedUrl,
+          testOnly: false,
+        });
+        titleInput.value = '';
+        bodyInput.value = '';
+        dialog.close();
+        this.showSuccess(
+          res.sent > 0
+            ? `ההודעה נשלחה בהצלחה ל־${res.sent} מכשירים`
+            : 'לא נמצאו משתמשים עם התראות פעילות בקטגוריה זו',
+        );
+      } catch (err) {
+        setStatus(err?.message || 'שליחת ההודעה נכשלה. נסו שוב.', true);
+      } finally {
+        busy = false;
+        sendBtn.textContent = 'שלח לכולם';
+        syncUi();
+      }
+    };
+
+    sendBtn.addEventListener('click', () => {
+      if (busy) return;
+      if (confirmModal?.confirm) {
+        const onApprove = () => {
+          confirmModal.removeEventListener('confirm-rejected', onReject);
+          executeBroadcast();
+        };
+        const onReject = () => {
+          confirmModal.removeEventListener('confirm-approved', onApprove);
+        };
+        confirmModal.addEventListener('confirm-approved', onApprove, { once: true });
+        confirmModal.addEventListener('confirm-rejected', onReject, { once: true });
+        confirmModal.confirm(
+          `לשלוח את ההתראה ״${titleInput.value.trim()}״ לכל המשתמשים הרשומים?`,
+          'שליחת הודעה לכולם',
+          'שלח עכשיו',
+          'ביטול',
+        );
+      } else if (
+        window.confirm(`לשלוח את ההתראה ״${titleInput.value.trim()}״ לכל המשתמשים הרשומים?`)
+      ) {
+        executeBroadcast();
+      }
+    });
+
+    syncUi();
   },
 
   initializeDashboard() {
