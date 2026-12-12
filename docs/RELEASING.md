@@ -27,7 +27,7 @@ Mobile app version and build numbers live in [`apps/mobile/version.json`](../app
 }
 ```
 
-`apps/mobile/app.config.ts` reads `version`, `android.versionCode`, and `ios.buildNumber` directly from this file, and displays `v<version> (<build>)` at the bottom of the Profile (`פרופיל`) tab.
+`apps/mobile/app.config.ts` reads `version`, `android.versionCode`, and `ios.buildNumber` directly from this file, and displays `v<version>` on Production (or `v<version> (<build>) · Staging` on Staging) at the bottom of the Profile (`פרופיל`) tab.
 
 Use the helper script to bump versions cleanly:
 

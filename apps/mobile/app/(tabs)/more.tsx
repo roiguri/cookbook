@@ -40,8 +40,9 @@ function getAppVersionLabel(): string {
       ? Number(extra.iosBuildNumber || 1)
       : Number(extra.androidVersionCode || 1);
   const variant = String(extra.appVariant || 'production');
-  const suffix = variant === 'staging' ? ' · Staging' : variant === 'e2e' ? ' · E2E' : '';
-  return `v${version} (${build})${suffix}`;
+  if (variant === 'staging') return `v${version} (${build}) · Staging`;
+  if (variant === 'e2e') return `v${version} (${build}) · E2E`;
+  return `v${version}`;
 }
 
 interface HubMenuRowProps {
