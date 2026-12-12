@@ -104,11 +104,11 @@ function loadGoogleAuthConfig(configDir: string) {
   return { webClientId, iosClientId, iosUrlScheme };
 }
 
-function loadStagingFirebaseConfig(relPath: string) {
+function loadFirebaseConfigFromGoogleServices(relPath: string) {
   const full = path.resolve(__dirname, relPath);
   if (!fs.existsSync(full)) return null;
   const raw = fs.readFileSync(full, 'utf8');
-  if (raw.includes(PROD_PROJECT_ID)) {
+  if (VARIANT !== 'production' && raw.includes(PROD_PROJECT_ID)) {
     throw new Error(
       `Refusing to load production Firebase project (${PROD_PROJECT_ID}) into ${VARIANT} build.`,
     );
@@ -133,8 +133,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const googleAuth = loadGoogleAuthConfig(meta.configDir);
 
   const firebaseConfig =
-    VARIANT === 'staging'
-      ? loadStagingFirebaseConfig(`${meta.configDir}/google-services.json`)
+    VARIANT === 'staging' || VARIANT === 'production'
+      ? loadFirebaseConfigFromGoogleServices(`${meta.configDir}/google-services.json`)
       : {
           apiKey: 'demo-cookbook-e2e-key',
           authDomain: 'demo-cookbook.firebaseapp.com',

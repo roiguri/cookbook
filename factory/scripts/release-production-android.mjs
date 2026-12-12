@@ -105,6 +105,25 @@ function main() {
     console.log(`[release-production] Signature verified: ${shaLine || 'OK'}`);
   }
 
+  // Verify embedded assets/app.config points strictly to production Firebase
+  const cfgCheck = spawnSync('unzip', ['-p', outApk, 'assets/app.config'], {
+    cwd: ROOT,
+    env,
+    encoding: 'utf8',
+  });
+  if (
+    cfgCheck.status !== 0 ||
+    !cfgCheck.stdout.includes(`"projectId":"${PROD_PROJECT}"`) ||
+    !cfgCheck.stdout.includes('"appVariant":"production"') ||
+    !cfgCheck.stdout.includes('"useDtu":false')
+  ) {
+    console.error(
+      `[release-production] Embedded assets/app.config does not target ${PROD_PROJECT} production!`,
+    );
+    process.exit(1);
+  }
+  console.log(`[release-production] Embedded app.config verified (${PROD_PROJECT}, useDtu=false).`);
+
   if (dryRun) {
     console.log(
       `[release-production] --dry-run enabled: verified signed production APK at ${outApk} (${(fs.statSync(outApk).size / (1024 * 1024)).toFixed(1)} MB) without uploading.`,
