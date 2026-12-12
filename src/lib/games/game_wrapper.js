@@ -6,6 +6,15 @@ import { ChefSaysGame } from './chef_says.js';
 import { PancakeFlipGame } from './pancake_flip.js';
 import { GardenHarvestGame } from './garden_harvest.js';
 import { LayerCakeGame } from './layer_cake.js';
+import {
+  DIFFICULTY_LABELS_HE,
+  STANDARD_DIFFICULTIES,
+  gameProgressStore,
+  isValidDifficulty,
+} from './game_progress.js';
+import { playGameSound } from './game_audio.js';
+import { GAME_UI_ICONS, renderStarsSvg } from './game_icons.js';
+import { formatDurationMs, renderStarsText } from './game_start_overlay.js';
 import '../utilities/rotate-prompt/rotate-prompt.js';
 import wrapperCss from './game_wrapper.css?inline';
 import memoryCss from './memory_game.css?inline';
@@ -23,6 +32,11 @@ const REGISTRY = [
     description: 'מצאו את הזוגות',
     GameClass: CookingMemoryGame,
     defaultConfig: { rows: 3 },
+    difficulties: {
+      easy: { rows: 2 },
+      medium: { rows: 3 },
+      hard: { rows: 4 },
+    },
     successMessage: 'כל הכבוד! הזיכרון שלך חד!',
     loadingText: 'זה עשוי לקחת מספר שניות... הנה משחק קטן בינתיים!',
   },
@@ -33,6 +47,12 @@ const REGISTRY = [
     description: 'תפסו את המרכיבים והרכיבו המבורגר',
     GameClass: BurgerStackerGame,
     defaultConfig: { targetHeight: 5 },
+    difficulties: {
+      easy: { targetHeight: 5, speed: 2.4, spawnRate: 1400 },
+      medium: { targetHeight: 5 },
+      hard: { targetHeight: 5, speed: 4.0, spawnRate: 850 },
+      endless: { endless: true, targetHeight: 999, speed: 3.2, spawnRate: 1000 },
+    },
     successMessage: 'כל הכבוד! ההמבוגר מוכן',
     loadingText: 'מכין את המטבח... תפוס את המרכיבים!',
     // Falling items want vertical real estate — recommend portrait on phones.
@@ -45,6 +65,12 @@ const REGISTRY = [
     description: 'הרכיבו פיצות לפי ההזמנה',
     GameClass: PizzatronGame,
     defaultConfig: { ordersToWin: 10 },
+    difficulties: {
+      easy: { ordersToWin: 6, maxStrikes: 4 },
+      medium: { ordersToWin: 10 },
+      hard: { ordersToWin: 14, maxStrikes: 2 },
+      endless: { endless: true, ordersToWin: 999, maxStrikes: 3 },
+    },
     successMessage: 'כל הכבוד! משלוחים הושלמו',
     loadingText: 'מחממים את התנור... תפסו הזמנות בינתיים!',
     // Excluded from GameWrapper.random() so it never shows as a filler
@@ -61,11 +87,14 @@ const REGISTRY = [
     description: 'חתכו את הפירות, היזהרו מהמכשולים',
     GameClass: KnifeSkillsGame,
     defaultConfig: { toSlice: 30, maxStrikes: 3 },
+    difficulties: {
+      easy: { toSlice: 20, maxStrikes: 4 },
+      medium: { toSlice: 30, maxStrikes: 3 },
+      hard: { toSlice: 45, maxStrikes: 2 },
+      endless: { endless: true, toSlice: 9999, maxStrikes: 3 },
+    },
     successMessage: 'כל הכבוד! חיתוך מושלם',
     loadingText: 'משחיזים את הסכינים... חכה רגע!',
-    // Excluded from GameWrapper.random() so it never shows as a filler during
-    // async waits (e.g. the recipe import modal) — it's an explicit-choice game
-    // launched from /games.
     excludeFromRandom: true,
     // Fruits arc up from the bottom — recommend portrait on phones.
     preferredOrientation: 'portrait',
@@ -77,9 +106,14 @@ const REGISTRY = [
     description: 'זכרו את סדר המרכיבים',
     GameClass: ChefSaysGame,
     defaultConfig: { roundsToWin: 10 },
+    difficulties: {
+      easy: { roundsToWin: 6 },
+      medium: { roundsToWin: 10 },
+      hard: { roundsToWin: 14 },
+      endless: { endless: true, roundsToWin: 999 },
+    },
     successMessage: 'כל הכבוד! זיכרון של שף',
     loadingText: 'השף מתכונן... חכה רגע!',
-    // /games only — never a filler game during async waits.
     excludeFromRandom: true,
     // No preferredOrientation: the square board fits portrait and landscape.
   },
@@ -90,12 +124,15 @@ const REGISTRY = [
     description: 'הפכו והגישו בדיוק בזמן',
     GameClass: PancakeFlipGame,
     defaultConfig: { toServe: 10, maxStrikes: 3 },
+    difficulties: {
+      easy: { toServe: 6, maxStrikes: 4 },
+      medium: { toServe: 10, maxStrikes: 3 },
+      hard: { toServe: 15, maxStrikes: 2 },
+      endless: { endless: true, toServe: 999, maxStrikes: 3 },
+    },
     successMessage: 'כל הכבוד! ערימת פנקייקים מושלמת',
     loadingText: 'מחממים את המחבת... חכה רגע!',
-    // /games only — never a filler game during async waits.
     excludeFromRandom: true,
-    // Phones play it upright (pans stay in a row). The game implements
-    // pause()/resume(), so it freezes while the prompt is up.
     preferredOrientation: 'portrait',
   },
   {
@@ -105,12 +142,15 @@ const REGISTRY = [
     description: 'קטפו ירקות, היזהרו מתולעים',
     GameClass: GardenHarvestGame,
     defaultConfig: { toHarvest: 20, maxStrikes: 3 },
+    difficulties: {
+      easy: { toHarvest: 14, maxStrikes: 4 },
+      medium: { toHarvest: 20, maxStrikes: 3 },
+      hard: { toHarvest: 30, maxStrikes: 2 },
+      endless: { endless: true, toHarvest: 9999, maxStrikes: 3 },
+    },
     successMessage: 'כל הכבוד! סל מלא ירקות',
     loadingText: 'משקים את הגינה... חכה רגע!',
-    // /games only — never a filler game during async waits.
     excludeFromRandom: true,
-    // Phones play it upright. The game implements pause()/resume(), so it
-    // freezes while the rotate prompt is up.
     preferredOrientation: 'portrait',
   },
   {
@@ -120,28 +160,45 @@ const REGISTRY = [
     description: 'בנו עוגה גבוהה, שכבה אחר שכבה',
     GameClass: LayerCakeGame,
     defaultConfig: { toStack: 20 },
+    difficulties: {
+      easy: { toStack: 12 },
+      medium: { toStack: 20 },
+      hard: { toStack: 28 },
+      endless: { endless: true, toStack: 999 },
+    },
     successMessage: 'כל הכבוד! עוגה מושלמת',
     loadingText: 'אופים שכבות... חכה רגע!',
-    // /games only — never a filler game during async waits.
     excludeFromRandom: true,
-    // A tall cake — recommend portrait on phones. Pauses behind the rotate
-    // prompt via pause()/resume().
     preferredOrientation: 'portrait',
   },
 ];
 
+function getRegistryEntry(key) {
+  return REGISTRY.find((g) => g.key === key) || null;
+}
+
+export function getNextStandardDifficulty(entry, currentDifficulty) {
+  if (!entry || !entry.difficulties) return null;
+  const idx = STANDARD_DIFFICULTIES.indexOf(currentDifficulty);
+  if (idx === -1 || idx >= STANDARD_DIFFICULTIES.length - 1) return null;
+  const next = STANDARD_DIFFICULTIES[idx + 1];
+  return entry.difficulties[next] ? next : null;
+}
+
 export class GameWrapper {
   static list() {
-    return REGISTRY.map(({ key, name, icon, description }) => ({
+    return REGISTRY.map(({ key, name, icon, description, difficulties }) => ({
       key,
       name,
       icon,
       description,
+      difficulties: difficulties ? Object.keys(difficulties) : ['medium'],
+      supportsEndless: Boolean(difficulties?.endless),
     }));
   }
 
   static create(key, container, overrides = {}) {
-    const pick = REGISTRY.find((g) => g.key === key);
+    const pick = getRegistryEntry(key);
     if (!pick) throw new Error(`Unknown game key: ${key}`);
     // Optional hook: per-game session-scoped state (e.g. "show intro once"
     // flags) is reset here so it re-applies on every fresh tile click but
@@ -149,9 +206,26 @@ export class GameWrapper {
     if (typeof pick.GameClass.resetSession === 'function') {
       pick.GameClass.resetSession();
     }
+
+    const isFiller = Boolean(overrides.asyncReady);
+    const available = pick.difficulties ? Object.keys(pick.difficulties) : ['medium'];
+    const requestedDiff = overrides.difficulty;
+    const savedDiff = !isFiller ? gameProgressStore.getLastDifficulty(pick.key) : 'medium';
+    const difficulty =
+      isValidDifficulty(requestedDiff) && available.includes(requestedDiff)
+        ? requestedDiff
+        : isValidDifficulty(savedDiff) && available.includes(savedDiff)
+          ? savedDiff
+          : 'medium';
+
+    const tierPreset = pick.difficulties?.[difficulty] || {};
+
     return new GameWrapper(container, pick.GameClass, {
       ...pick.defaultConfig,
+      ...tierPreset,
       ...overrides,
+      gameKey: pick.key,
+      difficulty,
       successMessage: pick.successMessage,
       loadingText: pick.loadingText,
       preferredOrientation: pick.preferredOrientation || null,
@@ -168,26 +242,84 @@ export class GameWrapper {
     this.container = container;
     this.GameClass = GameClass;
     this.config = config;
+    this.gameKey = config.gameKey || null;
+    this.difficulty = isValidDifficulty(config.difficulty) ? config.difficulty : 'medium';
     this.game = null;
     this.startTime = null;
     this.timerInterval = null;
     this.hasStarted = false;
     this._asyncReadyShown = false;
+    this._userPaused = false;
+    this._rotatePaused = false;
+    this._baseOverrides = { ...config };
+  }
+
+  _buildDifficultyOptions() {
+    if (!this.gameKey || this.config.asyncReady) return null;
+    const entry = getRegistryEntry(this.gameKey);
+    if (!entry || !entry.difficulties) return null;
+    const progress = gameProgressStore.getGameProgress(this.gameKey);
+    return Object.keys(entry.difficulties).map((key) => ({
+      key,
+      label: DIFFICULTY_LABELS_HE[key] || key,
+      cleared: Boolean(progress.tiers[key]?.cleared),
+    }));
+  }
+
+  setDifficulty(nextDifficulty, { restart = true } = {}) {
+    if (!this.gameKey || !isValidDifficulty(nextDifficulty)) return;
+    const entry = getRegistryEntry(this.gameKey);
+    if (!entry || !entry.difficulties || !entry.difficulties[nextDifficulty]) return;
+
+    this.difficulty = nextDifficulty;
+    gameProgressStore.setLastDifficulty(this.gameKey, nextDifficulty);
+
+    // Recompute config from registry default + new tier preset, preserving non-difficulty flags
+    const preserved = {};
+    for (const k of ['asyncReady', 'successMessage', 'loadingText', 'preferredOrientation']) {
+      if (this._baseOverrides[k] !== undefined) preserved[k] = this._baseOverrides[k];
+    }
+    this.config = {
+      ...entry.defaultConfig,
+      ...entry.difficulties[nextDifficulty],
+      ...preserved,
+      gameKey: this.gameKey,
+      difficulty: nextDifficulty,
+    };
+
+    const badge = this.container.querySelector('.game-hud-difficulty');
+    if (badge) {
+      badge.textContent = DIFFICULTY_LABELS_HE[nextDifficulty] || nextDifficulty;
+    }
+
+    if (restart) {
+      this.restart();
+    }
   }
 
   init() {
+    this._userPaused = false;
+    this._rotatePaused = false;
     this.renderWrapper();
     const gameContainer = this.container.querySelector('.game-content');
+    const difficultyOptions = this._buildDifficultyOptions();
+    const progress = this.gameKey ? gameProgressStore.getGameProgress(this.gameKey) : null;
 
     this.game = new this.GameClass(gameContainer, {
       ...this.config,
+      difficulty: this.difficulty,
+      difficultyOptions,
+      progress,
+      onDifficultyChange: (nextDiff) => this.setDifficulty(nextDiff, { restart: false }),
+      playSound: (name) => playGameSound(name),
       onInteraction: () => this.startTimer(),
-      onComplete: () => this.onGameComplete(),
-      onGameOver: (reason) => this.onGameOver(reason),
+      onComplete: (stats) => this.onGameComplete(stats),
+      onGameOver: (reason, stats) => this.onGameOver(reason, stats),
     });
 
     if (this._asyncReadyShown) this._applyAsyncReady();
 
+    this._syncPauseButton();
     this.game.start();
     this._bindRotatePause();
   }
@@ -206,14 +338,52 @@ export class GameWrapper {
   }
 
   _setRotatePaused(paused) {
+    this._rotatePaused = Boolean(paused);
+    this._applyEffectivePauseState();
+  }
+
+  toggleUserPause() {
+    if (!this.game || typeof this.game.pause !== 'function') return;
+    this._userPaused = !this._userPaused;
+    playGameSound('tap');
+    this._applyEffectivePauseState();
+    this._syncPauseButton();
+  }
+
+  _applyEffectivePauseState() {
     if (!this.game) return;
-    if (paused) {
-      this.game.pause();
+    const shouldPause = this._rotatePaused || this._userPaused;
+    if (shouldPause) {
+      if (typeof this.game.pause === 'function') this.game.pause();
       this.pauseTimer();
     } else {
-      this.game.resume();
+      if (typeof this.game.resume === 'function') this.game.resume();
       this.resumeTimer();
     }
+  }
+
+  _syncPauseButton() {
+    const btn = this.container.querySelector('.game-hud-pause');
+    if (!btn) return;
+    const supported = Boolean(
+      this.hasStarted && this.game && typeof this.game.pause === 'function',
+    );
+    btn.hidden = !supported;
+    if (!supported) return;
+    btn.innerHTML = this._userPaused ? GAME_UI_ICONS.play : GAME_UI_ICONS.pause;
+    btn.dataset.state = this._userPaused ? 'paused' : 'running';
+    btn.setAttribute('aria-pressed', String(this._userPaused));
+    btn.setAttribute('aria-label', this._userPaused ? 'המשך משחק' : 'השהה משחק');
+  }
+
+  _syncMuteButton() {
+    const btn = this.container.querySelector('.game-hud-mute');
+    if (!btn) return;
+    const muted = gameProgressStore.isMuted();
+    btn.innerHTML = muted ? GAME_UI_ICONS.soundOff : GAME_UI_ICONS.soundOn;
+    btn.dataset.muted = String(muted);
+    btn.setAttribute('aria-pressed', String(muted));
+    btn.setAttribute('aria-label', muted ? 'בטל השתקה' : 'השתק צלילים');
   }
 
   pauseTimer() {
@@ -253,6 +423,9 @@ export class GameWrapper {
       `
       : '';
 
+    const diffLabel =
+      this.gameKey && !asyncReady ? DIFFICULTY_LABELS_HE[this.difficulty] || this.difficulty : '';
+
     // Match the game's preferred orientation to a rotate-prompt config.
     // Activated on phone-sized viewports only (modal also activates on
     // max-height: 500 to catch landscape phones).
@@ -283,7 +456,12 @@ export class GameWrapper {
       <div class="game-wrapper">
         ${statusBlock}
         <div class="game-header">
-          <div class="timer">⏱️ <span id="game-timer">00:00</span></div>
+          <div class="game-hud">
+            <div class="timer">${GAME_UI_ICONS.timer}<span id="game-timer">00:00</span></div>
+            ${diffLabel ? `<span class="game-hud-difficulty" data-difficulty="${this.difficulty}">${diffLabel}</span>` : ''}
+            <button type="button" class="game-hud-btn game-hud-pause" hidden aria-label="השהה משחק" aria-pressed="false">${GAME_UI_ICONS.pause}</button>
+            <button type="button" class="game-hud-btn game-hud-mute" aria-label="השתק צלילים" aria-pressed="false">${GAME_UI_ICONS.soundOn}</button>
+          </div>
         </div>
         <div class="game-content"></div>
 
@@ -291,11 +469,18 @@ export class GameWrapper {
 
         <div class="game-overlay" style="display: none;">
           <div class="overlay-content">
-            <div class="overlay-icon">🏆</div>
+            <div class="overlay-icon">${GAME_UI_ICONS.trophy}</div>
+            <div class="overlay-new-best" hidden>${GAME_UI_ICONS.sparkle}<span>שיא חדש!</span></div>
             <h3 id="overlay-title"></h3>
+            <div class="overlay-stars" hidden></div>
             <p id="overlay-msg"></p>
             <div class="final-time" style="display:none;">00:00</div>
-            <button class="overlay-btn">שחק שוב</button>
+            <div class="overlay-best-note" hidden></div>
+            <div class="overlay-difficulties" hidden></div>
+            <div class="overlay-actions">
+              <button type="button" class="overlay-btn">שחק שוב</button>
+              <button type="button" class="overlay-btn overlay-next-btn" hidden>לרמה הבאה ←</button>
+            </div>
           </div>
         </div>
       </div>
@@ -313,6 +498,23 @@ export class GameWrapper {
           readyBtnEl.onclick = () => asyncReady.onDismiss();
         }
       }
+    }
+
+    const pauseBtn = this.container.querySelector('.game-hud-pause');
+    if (pauseBtn) {
+      pauseBtn.onclick = () => this.toggleUserPause();
+    }
+
+    const muteBtn = this.container.querySelector('.game-hud-mute');
+    if (muteBtn) {
+      this._syncMuteButton();
+      muteBtn.onclick = () => {
+        gameProgressStore.setMuted(!gameProgressStore.isMuted());
+        this._syncMuteButton();
+        if (!gameProgressStore.isMuted()) {
+          playGameSound('tap');
+        }
+      };
     }
 
     const btn = this.container.querySelector('.overlay-btn');
@@ -335,6 +537,7 @@ export class GameWrapper {
     if (this.hasStarted) return;
     this.hasStarted = true;
     this.startTime = Date.now();
+    this._syncPauseButton();
 
     this.timerInterval = setInterval(() => {
       const elapsed = Date.now() - this.startTime;
@@ -343,13 +546,7 @@ export class GameWrapper {
   }
 
   updateTimerDisplay(ms) {
-    const totalSeconds = Math.floor(ms / 1000);
-    const minutes = Math.floor(totalSeconds / 60)
-      .toString()
-      .padStart(2, '0');
-    const seconds = (totalSeconds % 60).toString().padStart(2, '0');
-    const timeString = `${minutes}:${seconds}`;
-
+    const timeString = formatDurationMs(ms);
     const timerDisplay = this.container.querySelector('#game-timer');
     if (timerDisplay) timerDisplay.textContent = timeString;
     return timeString;
@@ -362,46 +559,182 @@ export class GameWrapper {
     }
   }
 
-  onGameComplete() {
+  onGameComplete(stats = {}) {
     this.stopTimer();
+    this.hasStarted = false;
+    this._syncPauseButton();
 
-    const elapsed = Date.now() - this.startTime;
+    const elapsed = this.startTime ? Math.max(0, Date.now() - this.startTime) : 0;
     const finalTimeString = this.updateTimerDisplay(elapsed);
 
+    let record = null;
+    if (this.gameKey) {
+      record = gameProgressStore.recordResult(this.gameKey, {
+        difficulty: this.difficulty,
+        won: true,
+        elapsedMs: elapsed > 0 ? elapsed : null,
+        score: typeof stats?.score === 'number' ? stats.score : null,
+        perfect: Boolean(stats?.perfect),
+      });
+    }
+
+    const isNewBest = Boolean(record && (record.isNewBestTime || record.isNewBestScore));
+    playGameSound(isNewBest ? 'newBest' : 'win');
+
+    const entry = this.gameKey ? getRegistryEntry(this.gameKey) : null;
+    const nextDifficulty =
+      !this.config.asyncReady && entry ? getNextStandardDifficulty(entry, this.difficulty) : null;
+
+    let bestNote = '';
+    if (record?.tier?.bestTimeMs && !record.isNewBestTime) {
+      bestNote = `השיא שלך: ${formatDurationMs(record.tier.bestTimeMs)}`;
+    } else if (record?.tier?.bestScore !== null && record?.tier?.bestScore !== undefined) {
+      bestNote = `שיא נקודות: ${record.tier.bestScore}`;
+    }
+
     this.showOverlay({
-      icon: '🏆',
+      iconHtml: GAME_UI_ICONS.trophy,
       title: this.config.successMessage || 'כל הכבוד!',
       message: 'סיימת את המשחק בזמן:',
       time: finalTimeString,
       isSuccess: true,
+      isNewBest,
+      stars: record ? record.starsAfter : null,
+      bestNote,
+      nextDifficulty,
     });
   }
 
-  onGameOver(reason) {
+  onGameOver(reason, stats = {}) {
     this.stopTimer();
+    this.hasStarted = false;
+    this._syncPauseButton();
+
+    const elapsed = this.startTime ? Math.max(0, Date.now() - this.startTime) : 0;
+    const isEndless = this.difficulty === 'endless';
+    const score = typeof stats?.score === 'number' ? stats.score : null;
+
+    let record = null;
+    if (this.gameKey) {
+      record = gameProgressStore.recordResult(this.gameKey, {
+        difficulty: this.difficulty,
+        won: false,
+        elapsedMs: elapsed > 0 ? elapsed : null,
+        score,
+      });
+    }
+
+    const isNewBest = Boolean(record?.isNewBestScore);
+    playGameSound(isNewBest ? 'newBest' : 'gameover');
+
+    let bestNote = '';
+    if (isEndless && record?.tier?.bestScore !== null && record?.tier?.bestScore !== undefined) {
+      bestNote = isNewBest
+        ? `שיא אינסופי חדש: ${record.tier.bestScore}`
+        : `השיא שלך באינסופי: ${record.tier.bestScore}`;
+    }
 
     this.showOverlay({
-      icon: '😕',
-      title: 'אוי לא!',
+      iconHtml: isEndless && isNewBest ? GAME_UI_ICONS.trophy : GAME_UI_ICONS.gameover,
+      title: isEndless ? (isNewBest ? 'שיא אינסופי חדש!' : 'סיום ריצה אינסופית') : 'אוי לא!',
       message: reason || 'המשחק נגמר',
-      isSuccess: false,
+      time: isEndless && score !== null ? `${score} נק׳` : null,
+      isSuccess: Boolean(isEndless && isNewBest),
+      isNewBest,
+      stars: record ? record.starsAfter : null,
+      bestNote,
+      nextDifficulty: null,
     });
   }
 
-  showOverlay({ icon, title, message, time, isSuccess }) {
+  showOverlay({
+    icon,
+    iconHtml,
+    title,
+    message,
+    time,
+    isSuccess,
+    isNewBest = false,
+    stars = null,
+    bestNote = '',
+    nextDifficulty = null,
+  }) {
     const overlay = this.container.querySelector('.game-overlay');
     const content = this.container.querySelector('.overlay-content');
 
-    this.container.querySelector('.overlay-icon').textContent = icon;
+    const iconEl = this.container.querySelector('.overlay-icon');
+    if (iconHtml) {
+      iconEl.innerHTML = iconHtml;
+    } else if (icon) {
+      iconEl.textContent = icon;
+    }
     this.container.querySelector('#overlay-title').textContent = title;
     this.container.querySelector('#overlay-msg').textContent = message;
 
+    const newBestEl = this.container.querySelector('.overlay-new-best');
+    if (newBestEl) newBestEl.hidden = !isNewBest;
+
+    const starsEl = this.container.querySelector('.overlay-stars');
+    if (starsEl) {
+      if (typeof stars === 'number' && !this.config.asyncReady) {
+        starsEl.hidden = false;
+        starsEl.innerHTML = renderStarsSvg(stars);
+        starsEl.setAttribute('aria-label', renderStarsText(stars));
+        starsEl.dataset.stars = String(stars);
+      } else {
+        starsEl.hidden = true;
+      }
+    }
+
     const timeDisplay = this.container.querySelector('.final-time');
-    if (time && isSuccess) {
+    if (time && (isSuccess || this.difficulty === 'endless')) {
       timeDisplay.textContent = time;
       timeDisplay.style.display = 'block';
     } else {
       timeDisplay.style.display = 'none';
+    }
+
+    const bestNoteEl = this.container.querySelector('.overlay-best-note');
+    if (bestNoteEl) {
+      bestNoteEl.textContent = bestNote || '';
+      bestNoteEl.hidden = !bestNote;
+    }
+
+    const nextBtn = this.container.querySelector('.overlay-next-btn');
+    if (nextBtn) {
+      if (nextDifficulty) {
+        nextBtn.hidden = false;
+        nextBtn.textContent = `לרמה הבאה (${DIFFICULTY_LABELS_HE[nextDifficulty]}) ←`;
+        nextBtn.onclick = () => this.setDifficulty(nextDifficulty, { restart: true });
+      } else {
+        nextBtn.hidden = true;
+        nextBtn.onclick = null;
+      }
+    }
+
+    const diffRow = this.container.querySelector('.overlay-difficulties');
+    if (diffRow) {
+      const options = this._buildDifficultyOptions();
+      if (options && options.length > 0) {
+        diffRow.hidden = false;
+        diffRow.innerHTML = '';
+        options.forEach((opt) => {
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'overlay-diff-pill';
+          if (opt.key === this.difficulty) pill.classList.add('is-active');
+          pill.dataset.difficulty = opt.key;
+          pill.textContent = opt.cleared ? `${opt.label} ✓` : opt.label;
+          pill.onclick = () => {
+            if (opt.key !== this.difficulty) {
+              this.setDifficulty(opt.key, { restart: true });
+            }
+          };
+          diffRow.appendChild(pill);
+        });
+      } else {
+        diffRow.hidden = true;
+      }
     }
 
     content.classList.remove('success-theme', 'failure-theme');
@@ -416,6 +749,8 @@ export class GameWrapper {
   destroy() {
     this.stopTimer();
     this._pausedAt = null;
+    this._userPaused = false;
+    this._rotatePaused = false;
     if (this._rotatePromptEl) {
       this._rotatePromptEl.removeEventListener('rotate-prompt-change', this._onRotatePromptChange);
       this._rotatePromptEl = null;

@@ -27,8 +27,17 @@ export default {
   },
 
   async mount() {
-    const { GameWrapper } = await import('../../lib/games/game_wrapper.js');
+    const [{ GameWrapper }, { gameProgressStore }, { renderStarsSvg }, { formatDurationMs }] =
+      await Promise.all([
+        import('../../lib/games/game_wrapper.js'),
+        import('../../lib/games/game_progress.js'),
+        import('../../lib/games/game_icons.js'),
+        import('../../lib/games/game_start_overlay.js'),
+      ]);
     this._GameWrapper = GameWrapper;
+    this._gameProgressStore = gameProgressStore;
+    this._renderStarsSvg = renderStarsSvg;
+    this._formatDurationMs = formatDurationMs;
 
     const chooser = document.getElementById('games-page-chooser');
     const gameView = document.getElementById('games-page-game-view');
@@ -38,17 +47,8 @@ export default {
     this._chooser = chooser;
     this._gameView = gameView;
 
-    chooser.innerHTML = GameWrapper.list()
-      .map(
-        (g, i) => `
-          <button class="games-page-card" type="button" data-game-key="${g.key}" style="--card-i: ${i};">
-            <span class="games-page-card-icon" aria-hidden="true">${g.icon}</span>
-            <span class="games-page-card-name">${g.name}</span>
-            <span class="games-page-card-desc">${g.description}</span>
-          </button>
-        `,
-      )
-      .join('');
+    this._renderChooserTiles();
+    this._unsubProgress = gameProgressStore.subscribe(() => this._renderChooserTiles());
 
     this._onChooserClick = (event) => {
       const card = event.target.closest('.games-page-card');
@@ -71,6 +71,10 @@ export default {
 
   async unmount() {
     this._destroyWrapper();
+    if (typeof this._unsubProgress === 'function') {
+      this._unsubProgress();
+      this._unsubProgress = null;
+    }
     if (this._chooser && this._onChooserClick) {
       this._chooser.removeEventListener('click', this._onChooserClick);
     }
@@ -85,6 +89,46 @@ export default {
     this._gameView = null;
     this._modal = null;
     this._GameWrapper = null;
+    this._gameProgressStore = null;
+  },
+
+  _renderChooserTiles() {
+    if (!this._chooser || !this._GameWrapper || !this._gameProgressStore) return;
+    const store = this._gameProgressStore;
+    const renderStars = this._renderStarsSvg;
+    const fmt = this._formatDurationMs;
+
+    this._chooser.innerHTML = this._GameWrapper
+      .list()
+      .map((g, i) => {
+        const prog = store.getGameProgress(g.key);
+        const endlessScore = prog.tiers?.endless?.bestScore;
+        let bestText = '';
+        if (typeof endlessScore === 'number') {
+          bestText = `אינסופי: ${endlessScore}`;
+        } else if (typeof prog.bestTimeMs === 'number') {
+          bestText = `שיא: ${fmt(prog.bestTimeMs)}`;
+        } else if (typeof prog.bestScore === 'number') {
+          bestText = `שיא: ${prog.bestScore}`;
+        }
+
+        const artHtml = g.tileImage
+          ? `<img class="games-page-card-img" src="${g.tileImage}" alt="" loading="lazy" />`
+          : `<span class="games-page-card-icon" aria-hidden="true">${g.icon}</span>`;
+
+        return `
+          <button class="games-page-card" type="button" data-game-key="${g.key}" style="--card-i: ${i};">
+            <span class="games-page-card-art">${artHtml}</span>
+            <span class="games-page-card-name">${g.name}</span>
+            <span class="games-page-card-desc">${g.description}</span>
+            <span class="games-page-card-meta">
+              <span class="games-page-card-stars" data-stars="${prog.stars}" aria-label="${prog.stars} מתוך 3 כוכבים">${renderStars(prog.stars)}</span>
+              ${bestText ? `<span class="games-page-card-best">${bestText}</span>` : ''}
+            </span>
+          </button>
+        `;
+      })
+      .join('');
   },
 
   _isMobile() {

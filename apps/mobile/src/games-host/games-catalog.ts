@@ -26,6 +26,7 @@ export type WebViewToNativeMessage =
   | { type: 'haptic'; style: HapticStyle }
   | { type: 'complete'; elapsedMs: number }
   | { type: 'gameover'; reason: string }
+  | { type: 'progress-update'; data: Record<string, unknown> }
   | { type: 'close' }
   | { type: 'error'; message: string };
 
@@ -34,7 +35,8 @@ export type NativeToWebViewMessage =
   | { type: 'pause' }
   | { type: 'resume' }
   | { type: 'restart' }
-  | { type: 'markAsyncReady' };
+  | { type: 'markAsyncReady' }
+  | { type: 'hydrate-progress'; data: Record<string, unknown> };
 
 export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
   {

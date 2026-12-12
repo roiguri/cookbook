@@ -123,15 +123,96 @@
   margin-bottom: 5px;
 }
 
+.game-hud {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .timer {
-  font-family: monospace;
-  font-size: 1.2rem;
-  font-weight: bold;
-  color: var(--text-color);
-  background: rgba(255, 255, 255, 0.8);
-  padding: 4px 12px;
-  border-radius: 12px;
-  border: 1px solid #ddd;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono, monospace);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink, #1f1d18);
+  background: rgba(255, 255, 255, 0.9);
+  padding: 5px 12px;
+  border-radius: var(--r-pill, 999px);
+  border: 1px solid var(--hairline-strong, rgba(31, 29, 24, 0.16));
+}
+
+.game-ui-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.game-ui-icon--sm {
+  width: 14px;
+  height: 14px;
+}
+
+.game-ui-icon--lg {
+  width: 44px;
+  height: 44px;
+}
+
+.game-ui-star {
+  width: 22px;
+  height: 22px;
+  display: inline-block;
+}
+
+.game-ui-star.is-filled {
+  color: var(--caution, #b7791f);
+}
+
+.game-ui-star.is-empty {
+  color: var(--ink-4, #a6a49a);
+}
+
+.game-hud-difficulty {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary-dark, #386641);
+  background: var(--surface-2, #f6eed6);
+  border: 1px solid var(--hairline, rgba(31, 29, 24, 0.1));
+  padding: 4px 10px;
+  border-radius: var(--r-pill, 999px);
+}
+
+.game-hud-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline-strong, #ddd);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink, #1f1d18);
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition:
+    transform var(--dur-1, 160ms) var(--ease-out, ease-out),
+    background-color var(--dur-1, 160ms) var(--ease-out, ease-out);
+}
+
+.game-hud-btn[hidden] {
+  display: none;
+}
+
+.game-hud-btn:hover {
+  background: var(--surface-2, #f6eed6);
+}
+
+.game-hud-btn:active {
+  transform: scale(0.94);
 }
 
 /* Unified Overlay */
@@ -166,9 +247,48 @@
 }
 
 .overlay-icon {
-  font-size: 2.5rem;
-  /* Smaller icon */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--surface-2, #f6eed6);
+  color: var(--primary-dark, #386641);
+  margin-bottom: 10px;
+}
+
+.failure-theme .overlay-icon {
+  background: rgba(188, 71, 73, 0.12);
+  color: var(--secondary, #bc4749);
+}
+
+.overlay-new-best {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--caution, #b7791f);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: var(--r-pill, 999px);
   margin-bottom: 8px;
+}
+
+.overlay-new-best[hidden],
+.overlay-stars[hidden],
+.overlay-best-note[hidden],
+.overlay-difficulties[hidden],
+.overlay-next-btn[hidden] {
+  display: none;
+}
+
+.overlay-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 8px;
 }
 
 #overlay-title {
@@ -181,8 +301,60 @@
 #overlay-msg {
   font-size: 1rem;
   color: #555;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   line-height: 1.3;
+}
+
+.final-time {
+  font-family: monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--ink, #1f1d18);
+  margin-bottom: 6px;
+}
+
+.overlay-best-note {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-3, #6b6a63);
+  margin-bottom: 12px;
+}
+
+.overlay-difficulties {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.overlay-diff-pill {
+  border: 1px solid var(--hairline-strong, rgba(31, 29, 24, 0.18));
+  background: var(--surface-0, #faf6ec);
+  color: var(--ink-2, #3a3a3a);
+  padding: 5px 11px;
+  border-radius: var(--r-pill, 999px);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overlay-diff-pill.is-active {
+  background: var(--primary, #6a994e);
+  border-color: var(--primary, #6a994e);
+  color: #ffffff;
+}
+
+.overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.overlay-next-btn {
+  background-color: var(--primary-dark, #386641) !important;
 }
 
 .overlay-btn {

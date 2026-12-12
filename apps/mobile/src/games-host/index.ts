@@ -31,3 +31,15 @@ export {
   type GameHostStatus,
   type OrientationBadgeValue,
 } from './GameHostModal';
+export {
+  GAME_PROGRESS_STORAGE_KEY,
+  createEmptyProgressSnapshot,
+  getBestSummaryForGame,
+  getStarsForGame,
+  loadGameProgress,
+  saveGameProgress,
+  type GameDifficulty,
+  type GameProgressSnapshot,
+  type GameRecord,
+  type GameTierProgress,
+} from './game-progress-storage';

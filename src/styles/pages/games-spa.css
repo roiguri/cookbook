@@ -108,8 +108,26 @@
   box-shadow: var(--shadow-2, 0 4px 12px rgba(31, 29, 24, 0.1)), var(--ring);
 }
 
+.spa-content .games-page-card-art {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--surface-2, #f6eed6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.spa-content .games-page-card-img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+
 .spa-content .games-page-card-icon {
-  font-size: 2.5rem;
+  font-size: 2rem;
   line-height: 1;
 }
 
@@ -122,6 +140,35 @@
 .spa-content .games-page-card-desc {
   font-size: var(--step--1);
   color: var(--ink-3, #7c7562);
+}
+
+.spa-content .games-page-card-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.spa-content .games-page-card-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.spa-content .games-page-card-stars .game-ui-star {
+  width: 15px;
+  height: 15px;
+}
+
+.spa-content .games-page-card-best {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--primary-dark, #386641);
+  background: var(--surface-2, #f6eed6);
+  padding: 2px 8px;
+  border-radius: var(--r-pill, 999px);
 }
 
 /* ---- Game view ---- */

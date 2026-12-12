@@ -19,6 +19,11 @@ import {
   type PreferredOrientation,
   type WebViewToNativeMessage,
 } from './games-catalog';
+import {
+  type GameProgressSnapshot,
+  loadGameProgress,
+  saveGameProgress,
+} from './game-progress-storage';
 
 let cachedBundledGamesHtml: string | null = null;
 function getBundledGamesHtml(): string {
@@ -47,6 +52,7 @@ export interface GameWebViewHostProps {
   onGameOver?: (reason: string) => void;
   onClose?: () => void;
   onPausedChange?: (paused: boolean) => void;
+  onProgressChange?: (snapshot: GameProgressSnapshot) => void;
   onError?: (message: string) => void;
 }
 
@@ -95,6 +101,7 @@ export const GameWebViewHost = forwardRef<GameWebViewHostHandle, GameWebViewHost
       onGameOver,
       onClose,
       onPausedChange,
+      onProgressChange,
       onError,
     },
     ref,
@@ -111,6 +118,8 @@ export const GameWebViewHost = forwardRef<GameWebViewHostHandle, GameWebViewHost
     const configRef = useRef(config);
     configRef.current = config;
 
+    const progressRef = useRef<GameProgressSnapshot | null>(null);
+
     const injectedBeforeLoad = useMemo(
       () => `window.__COOKBOOK_INITIAL_GAME__ = ${JSON.stringify(initialLaunchRef.current)}; true;`,
       [],
@@ -121,6 +130,24 @@ export const GameWebViewHost = forwardRef<GameWebViewHostHandle, GameWebViewHost
       const script = `(function(){var m=${payload};if(window.__COOKBOOK_HOST__&&typeof window.__COOKBOOK_HOST__.receive==='function'){window.__COOKBOOK_HOST__.receive(m);}else{window.__COOKBOOK_PENDING_MSGS__=window.__COOKBOOK_PENDING_MSGS__||[];window.__COOKBOOK_PENDING_MSGS__.push(m);}})();true;`;
       webViewRef.current?.injectJavaScript(script);
     }, []);
+
+    // Load persisted AsyncStorage progress and hydrate the WebView store
+    useEffect(() => {
+      let active = true;
+      void loadGameProgress().then((snap) => {
+        if (!active) return;
+        progressRef.current = snap;
+        if (bootedRef.current) {
+          sendToWebView({
+            type: 'hydrate-progress',
+            data: snap as unknown as Record<string, unknown>,
+          });
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }, [sendToWebView]);
 
     const launchCurrentGame = useCallback(() => {
       if (launchedKeyRef.current === gameKey) return;
@@ -202,6 +229,12 @@ export const GameWebViewHost = forwardRef<GameWebViewHostHandle, GameWebViewHost
         switch (msg.type) {
           case 'host-booted':
             bootedRef.current = true;
+            if (progressRef.current) {
+              sendToWebView({
+                type: 'hydrate-progress',
+                data: progressRef.current as unknown as Record<string, unknown>,
+              });
+            }
             if (msg.launchedGameKey === gameKey) {
               launchedKeyRef.current = gameKey;
             } else {
@@ -228,6 +261,14 @@ export const GameWebViewHost = forwardRef<GameWebViewHostHandle, GameWebViewHost
           case 'gameover':
             onGameOver?.(msg.reason || 'המשחק נגמר');
             break;
+          case 'progress-update':
+            if (msg.data && typeof msg.data === 'object') {
+              const snap = msg.data as unknown as GameProgressSnapshot;
+              progressRef.current = snap;
+              void saveGameProgress(snap);
+              onProgressChange?.(snap);
+            }
+            break;
           case 'close':
             onClose?.();
             break;
@@ -238,7 +279,16 @@ export const GameWebViewHost = forwardRef<GameWebViewHostHandle, GameWebViewHost
             break;
         }
       },
-      [launchCurrentGame, onClose, onComplete, onError, onGameOver, onReady, sendToWebView],
+      [
+        launchCurrentGame,
+        onClose,
+        onComplete,
+        onError,
+        onGameOver,
+        onProgressChange,
+        onReady,
+        sendToWebView,
+      ],
     );
 
     const handleLoadEnd = useCallback(() => {

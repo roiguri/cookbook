@@ -83,9 +83,19 @@ function buildAssetRegistry() {
     }
   }
 
-  // Always include every SVG under assets/knife/ (dynamically referenced via template literals)
+  // Always include every sprite under assets/<gameSubdir>/ (for dynamic URL loaders)
+  const DYNAMIC_ASSET_DIRS = [
+    'assets/knife/',
+    'assets/memory/',
+    'assets/chef-says/',
+    'assets/garden/',
+    'assets/pancake/',
+    'assets/cake/',
+    'assets/burger/',
+    'assets/tiles/',
+  ];
   for (const rel of allRelSet) {
-    if (rel.startsWith('assets/knife/') && rel.endsWith('.svg')) {
+    if (DYNAMIC_ASSET_DIRS.some((dir) => rel.startsWith(dir)) && !rel.endsWith('_full.png')) {
       referencedRelPaths.add(rel);
     }
   }
@@ -154,7 +164,8 @@ function escapeForHtmlStyle(text) {
 async function bundleGamesEngine(assetRegistry) {
   const virtualEntry = `
     import { GameWrapper, GAME_STYLES } from './src/lib/games/game_wrapper.js';
-    window.__COOKBOOK_GAMES_ENGINE__ = { GameWrapper, GAME_STYLES };
+    import { gameProgressStore } from './src/lib/games/game_progress.js';
+    window.__COOKBOOK_GAMES_ENGINE__ = { GameWrapper, GAME_STYLES, gameProgressStore };
   `;
 
   const result = await esbuild.build({
@@ -252,25 +263,38 @@ function buildHtmlDocument(tokensCss, assetRegistry, gamesBundleJs) {
   var ASSET_VARS = ${JSON.stringify(assetRegistry.cssVars)};
   window.__COOKBOOK_ASSETS__ = ASSETS;
 
-  // Lazily inject ONLY the :root CSS custom properties needed by the active sprite-backed
-  // game (burger / pizza / knife) so emoji/canvas games paint instantly and sprite games
-  // avoid stalling WKWebView/Chromium on unrelated assets during orientation changes.
+  // Lazily inject ONLY the :root CSS custom properties needed by the active game
+  // so every game paints instantly and avoids stalling WebView on unrelated sprites.
+  var GAME_ASSET_PREFIXES = {
+    pizza: ['assets/pizzatron/'],
+    knife: ['assets/knife/'],
+    memory: ['assets/memory/'],
+    'chef-says': ['assets/chef-says/'],
+    garden: ['assets/garden/'],
+    pancake: ['assets/pancake/'],
+    cake: ['assets/cake/'],
+    burger: ['assets/burger/'],
+  };
   var injectedAssetGroups = {};
   window.__ensureCookbookAssetVars = function (gameKey) {
-    if (gameKey !== 'burger' && gameKey !== 'pizza' && gameKey !== 'knife') return;
-    if (injectedAssetGroups[gameKey]) return;
+    if (!gameKey || injectedAssetGroups[gameKey]) return;
     injectedAssetGroups[gameKey] = true;
+    var prefixes = GAME_ASSET_PREFIXES[gameKey] || [];
     var varRules = [];
     for (var key in ASSET_VARS) {
       if (!Object.prototype.hasOwnProperty.call(ASSET_VARS, key) || !ASSETS[key]) continue;
-      if (gameKey === 'pizza' && key.indexOf('assets/pizzatron/') !== 0) continue;
-      if (gameKey === 'knife' && key.indexOf('assets/knife/') !== 0) continue;
-      if (
-        gameKey === 'burger' &&
-        (key.indexOf('assets/pizzatron/') === 0 || key.indexOf('assets/knife/') === 0)
-      ) {
-        continue;
+      var matches = false;
+      for (var i = 0; i < prefixes.length; i++) {
+        if (key.indexOf(prefixes[i]) === 0) {
+          matches = true;
+          break;
+        }
       }
+      // Backwards-compatible root burger sprites (assets/patty_small.png, etc.)
+      if (!matches && gameKey === 'burger' && key.indexOf('assets/') === 0 && key.indexOf('/', 7) === -1) {
+        matches = true;
+      }
+      if (!matches) continue;
       varRules.push(ASSET_VARS[key] + ':url("' + ASSETS[key] + '");');
     }
     if (varRules.length === 0) return;
@@ -541,6 +565,12 @@ function buildHtmlDocument(tokensCss, assetRegistry, gamesBundleJs) {
     }
   }
 
+  window.__COOKBOOK_PROGRESS_BRIDGE__ = {
+    save: function (snapshot) {
+      postToNative({ type: 'progress-update', data: snapshot });
+    },
+  };
+
   window.addEventListener('error', function (event) {
     postToNative({
       type: 'error',
@@ -742,6 +772,15 @@ function buildHtmlDocument(tokensCss, assetRegistry, gamesBundleJs) {
         break;
       case 'markAsyncReady':
         markAsyncReady();
+        break;
+      case 'hydrate-progress':
+        if (
+          msg.data &&
+          engine.gameProgressStore &&
+          typeof engine.gameProgressStore.hydrate === 'function'
+        ) {
+          engine.gameProgressStore.hydrate(msg.data);
+        }
         break;
       default:
         break;

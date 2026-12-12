@@ -1,15 +1,43 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { PressableScale, StackHeader } from '@/components/ui';
-import { GAMES_CATALOG, GameHostModal, type GameKey, getOrientationHintHebrew } from '@/games-host';
+import {
+  GAMES_CATALOG,
+  GameHostModal,
+  type GameKey,
+  type GameProgressSnapshot,
+  createEmptyProgressSnapshot,
+  getBestSummaryForGame,
+  getOrientationHintHebrew,
+  getStarsForGame,
+  loadGameProgress,
+} from '@/games-host';
+
+function formatBestTimeMs(ms: number): string {
+  const totalSec = Math.floor(ms / 1000);
+  const mins = Math.floor(totalSec / 60)
+    .toString()
+    .padStart(2, '0');
+  const secs = (totalSec % 60).toString().padStart(2, '0');
+  return `${mins}:${secs}`;
+}
 
 export default function GamesScreen() {
   const insets = useSafeAreaInsets();
   const [selectedGame, setSelectedGame] = useState<GameKey | null>(null);
+  const [progress, setProgress] = useState<GameProgressSnapshot>(createEmptyProgressSnapshot);
+
+  const refreshProgress = useCallback(() => {
+    void loadGameProgress().then(setProgress);
+  }, []);
+
+  useEffect(() => {
+    refreshProgress();
+  }, [refreshProgress]);
 
   const handleExit = useCallback(() => {
     if (router.canGoBack()) {
@@ -21,7 +49,8 @@ export default function GamesScreen() {
 
   const handleCloseGame = useCallback(() => {
     setSelectedGame(null);
-  }, []);
+    refreshProgress();
+  }, [refreshProgress]);
 
   return (
     <View testID="games-screen" style={styles.screen}>
@@ -43,6 +72,16 @@ export default function GamesScreen() {
           {GAMES_CATALOG.map((game) => {
             const isLandscape = game.preferredOrientation === 'landscape';
             const orientationHint = getOrientationHintHebrew(game.preferredOrientation);
+            const stars = getStarsForGame(progress, game.key);
+            const best = getBestSummaryForGame(progress, game.key);
+            const bestLabel =
+              best.endlessScore !== null
+                ? `אינסופי: ${best.endlessScore}`
+                : best.bestTimeMs !== null
+                  ? `שיא: ${formatBestTimeMs(best.bestTimeMs)}`
+                  : best.bestScore !== null
+                    ? `שיא: ${best.bestScore}`
+                    : null;
 
             return (
               <PressableScale
@@ -76,6 +115,26 @@ export default function GamesScreen() {
                 <Text style={styles.tileDesc} numberOfLines={2}>
                   {game.description}
                 </Text>
+
+                <View style={styles.tileMetaRow}>
+                  <View style={styles.starsRow} accessibilityLabel={`${stars} מתוך 3 כוכבים`}>
+                    {[0, 1, 2].map((idx) => (
+                      <Ionicons
+                        key={idx}
+                        name={idx < stars ? 'star' : 'star-outline'}
+                        size={13}
+                        color={idx < stars ? colors.caution : colors.ink4}
+                      />
+                    ))}
+                  </View>
+                  {bestLabel ? (
+                    <View style={styles.bestChip}>
+                      <Text style={styles.bestChipText} maxFontSizeMultiplier={1.15}>
+                        {bestLabel}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </PressableScale>
             );
           })}
@@ -182,6 +241,31 @@ const styles = StyleSheet.create({
     backgroundColor: statusColors.approvedBg,
   },
   orientationChipTextLandscape: {
+    fontSize: 10,
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+    includeFontPadding: false,
+  },
+  tileMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  starsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  bestChip: {
+    backgroundColor: colors.surface2,
+    borderRadius: radii.pill,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  bestChipText: {
     fontSize: 10,
     ...fontStyles.bodyBold,
     color: colors.primaryDark,
