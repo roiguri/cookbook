@@ -64,6 +64,28 @@ function main() {
     process.argv.find((a) => a.startsWith('--out-apk='))?.slice('--out-apk='.length) ||
     path.join(ROOT, 'factory/runs/latest-production/cookbook-production.apk');
 
+  // Guard: Real production distribution must come from a clean `main` commit
+  if (!dryRun) {
+    const branch = (
+      spawnSync('git', ['branch', '--show-current'], { cwd: ROOT, encoding: 'utf8' }).stdout || ''
+    ).trim();
+    if (branch !== 'main') {
+      console.error(
+        `[release-production] Refusing to distribute from branch "${branch}". Switch to clean "main" first (or pass --dry-run).`,
+      );
+      process.exit(1);
+    }
+    const dirty = (
+      spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }).stdout || ''
+    ).trim();
+    if (dirty) {
+      console.error(
+        '[release-production] Working tree has uncommitted changes. Commit or stash before distributing (or pass --dry-run).',
+      );
+      process.exit(1);
+    }
+  }
+
   if (!fs.existsSync(PROD_GOOGLE_SERVICES)) {
     console.error(`[release-production] Missing ${PROD_GOOGLE_SERVICES}`);
     process.exit(1);

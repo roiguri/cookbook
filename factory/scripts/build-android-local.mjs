@@ -111,7 +111,7 @@ if (VARIANT === 'production') {
 function nativeFingerprint() {
   const hash = crypto.createHash('sha256');
   hash.update(`variant:${VARIANT}\n`);
-  for (const rel of ['package.json', 'app.config.ts']) {
+  for (const rel of ['package.json', 'app.config.ts', 'version.json']) {
     const full = path.join(MOBILE_DIR, rel);
     if (fs.existsSync(full)) hash.update(fs.readFileSync(full));
   }

@@ -4,6 +4,12 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { withAndroidManifest, withGradleProperties, withMainActivity } from 'expo/config-plugins';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { withShareReceiver } = require('./plugins/withShareReceiver');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const mobileVersion = require('./version.json') as {
+  version: string;
+  androidVersionCode: number;
+  iosBuildNumber: number;
+};
 
 type AppVariant = 'e2e' | 'staging' | 'production';
 
@@ -224,7 +230,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: meta.name,
     slug: 'cookbook-mobile',
-    version: '1.0.0',
+    version: mobileVersion.version || '1.0.0',
     scheme: meta.scheme,
     icon: iconPath,
     splash: {
@@ -237,6 +243,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     newArchEnabled: true,
     extra: {
       appVariant: VARIANT,
+      appVersion: mobileVersion.version || '1.0.0',
+      androidVersionCode: mobileVersion.androidVersionCode || 1,
+      iosBuildNumber: mobileVersion.iosBuildNumber || 1,
       useDtu: VARIANT === 'e2e' || process.env.EXPO_PUBLIC_USE_DTU === 'true',
       applePaidEntitlementsEnabled: ENABLE_APPLE_PAID,
       supportsRTL: true,
@@ -256,6 +265,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     ios: {
       bundleIdentifier: meta.bundleId,
+      buildNumber: String(mobileVersion.iosBuildNumber || 1),
       supportsTablet: true,
       infoPlist: {
         CFBundleDevelopmentRegion: 'he',
@@ -267,6 +277,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: meta.bundleId,
+      versionCode: mobileVersion.androidVersionCode || 1,
       edgeToEdgeEnabled: true,
       adaptiveIcon: {
         foregroundImage: iconPath,

@@ -29,6 +29,7 @@
     "mobile:distribute:staging": "node factory/scripts/distribute-staging-android.mjs",
     "mobile:release:staging": "node factory/scripts/release-staging-android.mjs",
     "mobile:release:production": "node factory/scripts/release-production-android.mjs",
+    "mobile:bump": "node scripts/bump-mobile-version.mjs",
     "factory:calibrate": "node factory/validator/calibrate-mutations.mjs",
     "factory:gate": "node factory/orchestrator/orchestrator.mjs --mode=inner-gate",
     "factory:review": "node factory/orchestrator/orchestrator.mjs --mode=review",

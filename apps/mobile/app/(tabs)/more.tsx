@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +31,18 @@ const ROLE_LABELS: Record<string, string> = {
   user: 'משתמש',
   guest: 'אורח',
 };
+
+function getAppVersionLabel(): string {
+  const extra = (Constants.expoConfig?.extra || {}) as Record<string, any>;
+  const version = String(extra.appVersion || Constants.expoConfig?.version || '1.0.0');
+  const build =
+    Platform.OS === 'ios'
+      ? Number(extra.iosBuildNumber || 1)
+      : Number(extra.androidVersionCode || 1);
+  const variant = String(extra.appVariant || 'production');
+  const suffix = variant === 'staging' ? ' · Staging' : variant === 'e2e' ? ' · E2E' : '';
+  return `v${version} (${build})${suffix}`;
+}
 
 interface HubMenuRowProps {
   testID: string;
@@ -184,6 +197,10 @@ export default function MoreScreen() {
             loginTabTestID="more-auth-tab-login"
             signupTabTestID="more-auth-tab-signup"
           />
+
+          <Text testID="more-app-version" style={styles.versionFooter}>
+            {getAppVersionLabel()}
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     );
@@ -326,6 +343,10 @@ export default function MoreScreen() {
             onPress={() => setSignOutDialogVisible(true)}
           />
         </Card>
+
+        <Text testID="more-app-version" style={styles.versionFooter}>
+          {getAppVersionLabel()}
+        </Text>
       </ScrollView>
 
       <ConfirmDialog
@@ -504,5 +525,12 @@ const styles = StyleSheet.create({
     color: colors.ink3,
     textAlign: 'left',
     lineHeight: 18,
+  },
+  versionFooter: {
+    fontSize: 12,
+    ...fontStyles.body,
+    color: colors.ink4,
+    textAlign: 'center',
+    marginTop: -spacing.xs,
   },
 });
