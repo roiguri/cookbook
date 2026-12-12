@@ -4,6 +4,7 @@ const {
   onDocumentCreated,
   onDocumentUpdated,
   onDocumentDeleted,
+  onDocumentWritten,
 } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
@@ -20,7 +21,11 @@ const { withAuthAndRole } = require('./utils/guards');
 const { FAMILY_ROLES, familyMembers } = require('./utils/family');
 const apiTokens = require('./utils/api-tokens');
 const recipeApi = require('./api');
-const { sendNotificationToRole } = require('./notifications');
+const {
+  sendNotificationToRole,
+  sendNotificationToUsers,
+  sendNotificationToAllOptedIn,
+} = require('./notifications');
 const { processImportJob, cleanupTempImages } = require('./import-jobs');
 
 // Initialize Firebase Admin
@@ -379,6 +384,7 @@ async function notifyManagersOfSubmission(recipeId, { resubmitted = false } = {}
       body: recipeName,
       collapseKey: 'recipe-approval',
       url: '/dashboard',
+      category: 'manager',
       data: {
         type: 'recipe-approval',
         recipeId,
@@ -416,6 +422,237 @@ exports.onRecipeResubmitted = onDocumentUpdated('recipe_submissions/{recipeId}',
   if (before.status !== 'rejected' || after.status !== 'pending') return;
   await notifyManagersOfSubmission(event.params.recipeId, { resubmitted: true });
 });
+
+/**
+ * Notify recipe author when a manager approves or rejects their submission.
+ */
+exports.onSubmissionReviewed = onDocumentUpdated('recipe_submissions/{recipeId}', async (event) => {
+  const before = event.data?.before?.data() || {};
+  const after = event.data?.after?.data() || {};
+  if (before.status !== 'pending') return;
+  if (after.status !== 'approved' && after.status !== 'rejected') return;
+
+  const authorId = after.authorId;
+  if (!authorId || authorId === after.reviewedBy) return;
+
+  const recipeId = event.params.recipeId;
+  let recipeName = after.recipeName || 'המתכון שלך';
+  try {
+    const snap = await db.collection('recipes').doc(recipeId).get();
+    recipeName = snap.get('name') || recipeName;
+  } catch {
+    // fallback to submission recipeName
+  }
+
+  const isApproved = after.status === 'approved';
+  const reason = typeof after.rejectionReason === 'string' ? after.rejectionReason.trim() : '';
+  const body = isApproved ? recipeName : reason ? `${recipeName} — ${reason}` : recipeName;
+
+  try {
+    await sendNotificationToUsers([authorId], {
+      title: isApproved ? 'המתכון שלך אושר ופורסם!' : 'המתכון שלך ממתין לתיקון',
+      body,
+      url: `/recipe/${encodeURIComponent(recipeId)}`,
+      collapseKey: `submission-review-${recipeId}`,
+      category: 'reviews',
+      data: {
+        type: isApproved ? 'submission-approved' : 'submission-rejected',
+        recipeId,
+      },
+    });
+  } catch (error) {
+    console.error(`[submissions] author review notification failed for ${recipeId}:`, error);
+  }
+});
+
+/**
+ * Notify recipient when a family member shares a private recipe with them.
+ */
+exports.onRecipeShared = onDocumentCreated(
+  'recipes/{recipeId}/shares/{recipientUid}',
+  async (event) => {
+    const share = event.data?.data() || {};
+    const { recipeId, recipientUid } = event.params;
+    const sharedByUid = share.sharedBy?.uid || share.sharedByUid || '';
+    if (!recipientUid || recipientUid === sharedByUid) return;
+
+    const sharerName = share.sharedBy?.name || 'בן משפחה';
+    let recipeName = share.recipeName || 'מתכון חדש';
+    try {
+      const snap = await db.collection('recipes').doc(recipeId).get();
+      recipeName = snap.get('name') || recipeName;
+    } catch {
+      // fallback
+    }
+
+    try {
+      await sendNotificationToUsers([recipientUid], {
+        title: `${sharerName} שיתף/ה איתך מתכון`,
+        body: recipeName,
+        url: `/recipe/${encodeURIComponent(recipeId)}`,
+        collapseKey: `recipe-share-${recipeId}`,
+        category: 'sharing',
+        data: {
+          type: 'recipe-shared',
+          recipeId,
+        },
+      });
+    } catch (error) {
+      console.error(`[shares] share notification failed for ${recipeId}/${recipientUid}:`, error);
+    }
+  },
+);
+
+/**
+ * Notify managers when a new recipe edit suggestion is created.
+ */
+exports.onEditSuggestionCreated = onDocumentCreated(
+  'recipe_edit_suggestions/{suggestionId}',
+  async (event) => {
+    const suggestion = event.data?.data() || {};
+    if (suggestion.status && suggestion.status !== 'pending') return;
+
+    const recipeId = suggestion.recipeId || '';
+    let recipeName = suggestion.recipeName || 'מתכון';
+    if (recipeId) {
+      try {
+        const snap = await db.collection('recipes').doc(recipeId).get();
+        recipeName = snap.get('name') || recipeName;
+      } catch {
+        // fallback
+      }
+    }
+
+    try {
+      await sendNotificationToRole('manager', {
+        title: 'הצעת עריכה חדשה ממתינה לאישור',
+        body: recipeName,
+        url: '/dashboard',
+        collapseKey: 'edit-suggestion-approval',
+        category: 'manager',
+        excludeUids: suggestion.suggestedBy ? [suggestion.suggestedBy] : [],
+        data: {
+          type: 'edit-suggestion-created',
+          suggestionId: event.params.suggestionId,
+          recipeId,
+        },
+      });
+    } catch (error) {
+      console.error(`[edit-suggestions] manager notification failed:`, error);
+    }
+  },
+);
+
+/**
+ * Notify suggester when a manager approves or rejects their edit suggestion.
+ */
+exports.onEditSuggestionReviewed = onDocumentUpdated(
+  'recipe_edit_suggestions/{suggestionId}',
+  async (event) => {
+    const before = event.data?.before?.data() || {};
+    const after = event.data?.after?.data() || {};
+    if (before.status !== 'pending') return;
+    if (after.status !== 'approved' && after.status !== 'rejected') return;
+
+    const suggesterUid = after.suggestedBy || after.userId || '';
+    if (!suggesterUid || suggesterUid === after.reviewedBy) return;
+
+    const recipeId = after.recipeId || '';
+    let recipeName = after.recipeName || 'המתכון';
+    if (recipeId) {
+      try {
+        const snap = await db.collection('recipes').doc(recipeId).get();
+        recipeName = snap.get('name') || recipeName;
+      } catch {
+        // fallback
+      }
+    }
+
+    const isApproved = after.status === 'approved';
+    try {
+      await sendNotificationToUsers([suggesterUid], {
+        title: isApproved ? 'הצעת העריכה שלך אושרה!' : 'הצעת העריכה שלך לא אושרה',
+        body: recipeName,
+        url: recipeId ? `/recipe/${encodeURIComponent(recipeId)}` : '/my-recipes',
+        collapseKey: `edit-suggestion-${event.params.suggestionId}`,
+        category: 'reviews',
+        data: {
+          type: isApproved ? 'edit-suggestion-approved' : 'edit-suggestion-rejected',
+          suggestionId: event.params.suggestionId,
+          recipeId,
+        },
+      });
+    } catch (error) {
+      console.error(`[edit-suggestions] suggester notification failed:`, error);
+    }
+  },
+);
+
+/**
+ * Notify users who explicitly opted in (`notificationPrefs.newRecipes === true`)
+ * whenever a recipe is newly published to the family cookbook.
+ */
+exports.onRecipePublished = onDocumentWritten('recipes/{recipeId}', async (event) => {
+  const before = event.data?.before?.exists ? event.data.before.data() || {} : null;
+  const after = event.data?.after?.exists ? event.data.after.data() || {} : null;
+  if (!after) return;
+
+  const wasPublished = Boolean(
+    before && (before.visibility === 'published' || before.approved === true),
+  );
+  const isPublished = after.visibility === 'published' || after.approved === true;
+  if (wasPublished || !isPublished) return;
+
+  const recipeId = event.params.recipeId;
+  const recipeName = after.name || 'מתכון חדש';
+  const authorId = after.authorId || after.userId || '';
+
+  try {
+    await sendNotificationToAllOptedIn('newRecipes', {
+      title: 'מתכון חדש בספר המשפחתי!',
+      body: recipeName,
+      url: `/recipe/${encodeURIComponent(recipeId)}`,
+      collapseKey: `new-recipe-${recipeId}`,
+      excludeUids: authorId ? [authorId] : [],
+      data: {
+        type: 'new-recipe',
+        recipeId,
+      },
+    });
+  } catch (error) {
+    console.error(`[recipes] new-recipe notification failed for ${recipeId}:`, error);
+  }
+});
+
+/**
+ * Manager-only callable to broadcast an app update / announcement push notification
+ * to all users who have `announcements` enabled (on by default).
+ */
+exports.sendAnnouncementNotification = onCall(
+  withAuthAndRole(['manager'], async (request) => {
+    const rawTitle = typeof request.data?.title === 'string' ? request.data.title.trim() : '';
+    const rawBody = typeof request.data?.body === 'string' ? request.data.body.trim() : '';
+    const rawUrl = typeof request.data?.url === 'string' ? request.data.url.trim() : '/home';
+
+    if (!rawTitle || rawTitle.length > 120) {
+      throw new HttpsError('invalid-argument', 'Announcement title must be 1–120 characters.');
+    }
+    if (!rawBody || rawBody.length > 300) {
+      throw new HttpsError('invalid-argument', 'Announcement body must be 1–300 characters.');
+    }
+    const safeUrl = rawUrl.startsWith('/') ? rawUrl : '/home';
+
+    return await sendNotificationToAllOptedIn('announcements', {
+      title: rawTitle,
+      body: rawBody,
+      url: safeUrl,
+      collapseKey: 'app-announcement',
+      data: {
+        type: 'announcement',
+      },
+    });
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // Background AI Recipe Import Jobs (`users/{uid}/import_jobs/{jobId}`)

@@ -43,6 +43,19 @@ service cloud.firestore {
                 && config.get('colors', {}) is map && config.get('colors', {}).size() <= 8);
       }
 
+      function isValidNotificationPrefs(data) {
+        let prefs = data.get('notificationPrefs', null);
+        return prefs == null
+            || (prefs is map
+                && prefs.keys().hasOnly(['imports', 'sharing', 'reviews', 'announcements', 'newRecipes', 'manager'])
+                && (!('imports' in prefs) || prefs.imports is bool)
+                && (!('sharing' in prefs) || prefs.sharing is bool)
+                && (!('reviews' in prefs) || prefs.reviews is bool)
+                && (!('announcements' in prefs) || prefs.announcements is bool)
+                && (!('newRecipes' in prefs) || prefs.newRecipes is bool)
+                && (!('manager' in prefs) || prefs.manager is bool));
+      }
+
       // READ: 
       // - Users can read their own profile (for favorites, settings)
       // - Managers can read all profiles (for dashboard)
@@ -54,14 +67,16 @@ service cloud.firestore {
       // - Must set role to 'user' (default) - prevent self-promotion
       allow create: if isOwner(userId)
                     && request.resource.data.role == 'user'
-                    && isValidAvatarConfig(request.resource.data);
+                    && isValidAvatarConfig(request.resource.data)
+                    && isValidNotificationPrefs(request.resource.data);
       
       // UPDATE:
-      // - Users can update their own profile (avatar, favorites, name)
+      // - Users can update their own profile (avatar, favorites, name, notificationPrefs)
       // - CRITICAL: Users CANNOT change their role
       // - Managers can update anything (including roles)
       allow update: if (isOwner(userId) && request.resource.data.role == resource.data.role
-                        && isValidAvatarConfig(request.resource.data))
+                        && isValidAvatarConfig(request.resource.data)
+                        && isValidNotificationPrefs(request.resource.data))
                     || isManager();
                     
       // DELETE:

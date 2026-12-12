@@ -7,6 +7,7 @@
  */
 export * from './recipe-model.js';
 export * from './import-jobs.js';
+export * from './notification-prefs.js';
 export * from './push-devices.js';
 export * from './recipe-utils/library-views.js';
 export * from './recipe-utils/recipe-data-utils.js';

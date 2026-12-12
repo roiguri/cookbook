@@ -945,3 +945,43 @@ describe('user import jobs (users/{uid}/import_jobs/{jobId})', () => {
     );
   });
 });
+
+describe('user notification preferences (users/{uid}.notificationPrefs)', () => {
+  test('owner can update valid boolean notificationPrefs keys', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db(USER), 'users', USER), {
+        notificationPrefs: {
+          reviews: true,
+          newRecipes: true,
+          announcements: false,
+        },
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db(AUTHOR), 'users', AUTHOR), {
+        notificationPrefs: {
+          imports: false,
+          sharing: true,
+        },
+      }),
+    );
+  });
+
+  test('unknown keys or non-boolean values in notificationPrefs are rejected', async () => {
+    await assertFails(
+      updateDoc(doc(db(USER), 'users', USER), {
+        notificationPrefs: { unknownFlag: true },
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db(USER), 'users', USER), {
+        notificationPrefs: { newRecipes: 'yes' },
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db(USER), 'users', USER), {
+        notificationPrefs: ['imports'],
+      }),
+    );
+  });
+});

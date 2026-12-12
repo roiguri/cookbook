@@ -227,6 +227,7 @@ async function processImportJob(uid, jobId, deps = {}) {
         body: recipeName,
         collapseKey: `import-job-${jobId}`,
         url: `/propose-recipe?importJobId=${encodeURIComponent(jobId)}`,
+        category: 'imports',
         data: {
           type: 'import-job-ready',
           importJobId: jobId,
@@ -261,6 +262,7 @@ async function processImportJob(uid, jobId, deps = {}) {
         body: errorMessage,
         collapseKey: `import-job-${jobId}`,
         url: '/(tabs)/my-recipes',
+        category: 'imports',
         data: {
           type: 'import-job-failed',
           importJobId: jobId,

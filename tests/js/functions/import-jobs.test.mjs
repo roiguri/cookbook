@@ -156,6 +156,7 @@ describe('functions/import-jobs — background AI recipe extraction', () => {
         body: 'שקשוקה ביתית',
         collapseKey: 'import-job-j1',
         url: '/propose-recipe?importJobId=j1',
+        category: 'imports',
         data: {
           type: 'import-job-ready',
           importJobId: 'j1',

@@ -4,7 +4,13 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const notifications = require('../../../functions/notifications.js');
 
-const { buildPlatformMessages, sendNotificationToUsers, sendNotificationToRole } = notifications;
+const {
+  buildPlatformMessages,
+  sendNotificationToUsers,
+  sendNotificationToRole,
+  sendNotificationToAllOptedIn,
+  isCategoryEnabled,
+} = notifications;
 
 describe('functions/notifications — multi-platform FCM dispatch', () => {
   describe('buildPlatformMessages', () => {
@@ -243,6 +249,76 @@ describe('functions/notifications — multi-platform FCM dispatch', () => {
         else process.env.FCM_TWIN_URL = origTwin;
         global.fetch = origFetch;
       }
+    });
+
+    it('filters recipients by notificationPrefs category and excludeUids', async () => {
+      const makeUserDoc = (id, data) => ({ id, exists: true, data: () => data });
+      const users = {
+        u1: makeUserDoc('u1', { notificationPrefs: { imports: false, newRecipes: true } }),
+        u2: makeUserDoc('u2', { notificationPrefs: { imports: true } }),
+        u3: makeUserDoc('u3', {}), // defaults: imports=true, newRecipes=false
+      };
+      const devicesByUid = {
+        u1: [makeDeviceDoc('d1', { token: 'tok-1', platform: 'android' })],
+        u2: [makeDeviceDoc('d2', { token: 'tok-2', platform: 'android' })],
+        u3: [makeDeviceDoc('d3', { token: 'tok-3', platform: 'android' })],
+      };
+
+      const db = {
+        collection: (name) => {
+          if (name !== 'users') throw new Error(`unexpected collection ${name}`);
+          return {
+            get: async () => ({ docs: Object.values(users) }),
+            doc: (uid) => ({
+              get: async () => users[uid] || { id: uid, exists: false, data: () => null },
+              collection: (sub) => {
+                if (sub !== 'devices') throw new Error(`unexpected sub ${sub}`);
+                return { get: async () => ({ docs: devicesByUid[uid] || [] }) };
+              },
+            }),
+          };
+        },
+      };
+
+      const messaging = {
+        sendEachForMulticast: jest.fn().mockImplementation(async (msg) => ({
+          successCount: msg.tokens.length,
+          failureCount: 0,
+          responses: msg.tokens.map(() => ({ success: true })),
+        })),
+      };
+
+      // imports: u1 opted out, u3 excluded -> only u2 receives it
+      const resImports = await sendNotificationToUsers(
+        ['u1', 'u2', 'u3'],
+        { title: 'T', body: 'B', category: 'imports', excludeUids: ['u3'] },
+        { db, messaging },
+      );
+      expect(resImports.sent).toBe(1);
+      expect(messaging.sendEachForMulticast).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tokens: ['tok-2'] }),
+      );
+
+      // newRecipes (default false): only u1 explicitly opted in
+      const resNewRecipes = await sendNotificationToAllOptedIn(
+        'newRecipes',
+        { title: 'New', body: 'Recipe' },
+        { db, messaging },
+      );
+      expect(resNewRecipes).toEqual({ sent: 1, failed: 0, pruned: 0, targetedUsers: 1 });
+      expect(messaging.sendEachForMulticast).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tokens: ['tok-1'] }),
+      );
+
+      // announcements (default true): all 3 users receive it unless excluded
+      const resAnnounce = await sendNotificationToAllOptedIn(
+        'announcements',
+        { title: 'Update', body: 'v1.1', excludeUids: ['u2'] },
+        { db, messaging },
+      );
+      expect(resAnnounce).toEqual({ sent: 2, failed: 0, pruned: 0, targetedUsers: 2 });
+      expect(isCategoryEnabled(null, 'newRecipes')).toBe(false);
+      expect(isCategoryEnabled(null, 'announcements')).toBe(true);
     });
   });
 });

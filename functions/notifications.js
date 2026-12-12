@@ -28,6 +28,25 @@ const SUPPORTED_PLATFORMS = ['web', 'android', 'ios'];
 const FCM_MULTICAST_BATCH_LIMIT = 500;
 const DEFAULT_ANDROID_CHANNEL = 'cookbook_default';
 
+const DEFAULT_NOTIFICATION_PREFS = Object.freeze({
+  imports: true,
+  sharing: true,
+  reviews: true,
+  announcements: true,
+  newRecipes: false,
+  manager: true,
+});
+
+function isCategoryEnabled(prefs, category) {
+  if (!category || !Object.prototype.hasOwnProperty.call(DEFAULT_NOTIFICATION_PREFS, category)) {
+    return true;
+  }
+  if (prefs && typeof prefs === 'object' && typeof prefs[category] === 'boolean') {
+    return prefs[category];
+  }
+  return DEFAULT_NOTIFICATION_PREFS[category];
+}
+
 const PERMANENT_TOKEN_ERRORS = new Set([
   'messaging/registration-token-not-registered',
   'messaging/invalid-registration-token',
@@ -192,16 +211,42 @@ async function sendNotificationToUsers(uids, payload, deps) {
     return { sent: 0, failed: 0, pruned: 0 };
   }
 
+  const excludeSet = new Set(Array.isArray(payload?.excludeUids) ? payload.excludeUids : []);
+  let targetUids = Array.from(
+    new Set(uids.filter((u) => typeof u === 'string' && u && !excludeSet.has(u))),
+  );
+  if (targetUids.length === 0) {
+    return { sent: 0, failed: 0, pruned: 0 };
+  }
+
   const db = (deps && deps.db) || getFirestore();
   const messaging = (deps && deps.messaging) || getMessaging();
 
+  // Respect per-user notification category preferences when `payload.category` is provided
+  if (payload?.category) {
+    const userDocs = await Promise.all(
+      targetUids.map((uid) => {
+        const ref = db.collection('users').doc(uid);
+        return typeof ref.get === 'function' ? ref.get().catch(() => null) : Promise.resolve(null);
+      }),
+    );
+    targetUids = targetUids.filter((_, idx) => {
+      const snap = userDocs[idx];
+      const prefs = snap && snap.exists ? snap.data()?.notificationPrefs : null;
+      return isCategoryEnabled(prefs, payload.category);
+    });
+    if (targetUids.length === 0) {
+      return { sent: 0, failed: 0, pruned: 0 };
+    }
+  }
+
   const deviceSnapshots = await Promise.all(
-    uids.map((uid) => db.collection('users').doc(uid).collection('devices').get()),
+    targetUids.map((uid) => db.collection('users').doc(uid).collection('devices').get()),
   );
 
   const devices = [];
   deviceSnapshots.forEach((snap, idx) => {
-    const uid = uids[idx];
+    const uid = targetUids[idx];
     for (const docSnap of snap.docs) {
       const data = docSnap.data() || {};
       if (typeof data.token !== 'string' || !data.token) continue;
@@ -264,14 +309,43 @@ async function sendNotificationToRole(role, payload, deps) {
   if (!role) return { sent: 0, failed: 0, pruned: 0 };
   const db = (deps && deps.db) || getFirestore();
   const snap = await db.collection('users').where('role', '==', role).get();
-  const uids = snap.docs.map((d) => d.id);
-  return sendNotificationToUsers(uids, payload, deps);
+  const excludeSet = new Set(Array.isArray(payload?.excludeUids) ? payload.excludeUids : []);
+  const uids = snap.docs
+    .filter((d) => {
+      if (excludeSet.has(d.id)) return false;
+      if (!payload?.category) return true;
+      const data = typeof d.data === 'function' ? d.data() : null;
+      return isCategoryEnabled(data?.notificationPrefs, payload.category);
+    })
+    .map((d) => d.id);
+  const { category: _alreadyFiltered, ...restPayload } = payload || {};
+  return sendNotificationToUsers(uids, restPayload, deps);
+}
+
+async function sendNotificationToAllOptedIn(category, payload, deps) {
+  if (!category) return { sent: 0, failed: 0, pruned: 0, targetedUsers: 0 };
+  const db = (deps && deps.db) || getFirestore();
+  const snap = await db.collection('users').get();
+  const excludeSet = new Set(Array.isArray(payload?.excludeUids) ? payload.excludeUids : []);
+  const uids = snap.docs
+    .filter((d) => {
+      if (excludeSet.has(d.id)) return false;
+      const data = typeof d.data === 'function' ? d.data() : null;
+      return isCategoryEnabled(data?.notificationPrefs, category);
+    })
+    .map((d) => d.id);
+  const { category: _alreadyFiltered, ...restPayload } = payload || {};
+  const result = await sendNotificationToUsers(uids, restPayload, deps);
+  return { ...result, targetedUsers: uids.length };
 }
 
 module.exports = {
   SUPPORTED_PLATFORMS,
   FCM_MULTICAST_BATCH_LIMIT,
+  DEFAULT_NOTIFICATION_PREFS,
+  isCategoryEnabled,
   buildPlatformMessages,
   sendNotificationToUsers,
   sendNotificationToRole,
+  sendNotificationToAllOptedIn,
 };
