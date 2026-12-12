@@ -115,6 +115,16 @@ function nativeFingerprint() {
     const full = path.join(MOBILE_DIR, rel);
     if (fs.existsSync(full)) hash.update(fs.readFileSync(full));
   }
+  const pluginsDir = path.join(MOBILE_DIR, 'plugins');
+  if (fs.existsSync(pluginsDir)) {
+    for (const file of fs.readdirSync(pluginsDir).sort()) {
+      const full = path.join(pluginsDir, file);
+      if (fs.statSync(full).isFile()) {
+        hash.update(`plugin:${file}\n`);
+        hash.update(fs.readFileSync(full));
+      }
+    }
+  }
   return hash.digest('hex').slice(0, 16);
 }
 
@@ -197,15 +207,17 @@ const env = {
 };
 
 const fp = nativeFingerprint();
-const prevFp = fs.existsSync(FINGERPRINT_FILE)
+const prevRaw = fs.existsSync(FINGERPRINT_FILE)
   ? fs.readFileSync(FINGERPRINT_FILE, 'utf8').trim()
   : '';
+const [prevFp, prevVariant] = prevRaw.split(':');
 
 if (CLEAN || !fs.existsSync(ANDROID_DIR) || prevFp !== fp) {
   const prebuildArgs = ['expo', 'prebuild', '--platform', 'android', '--no-install'];
-  if (CLEAN || (prevFp && prevFp !== fp)) prebuildArgs.push('--clean');
+  // Only --clean when explicitly requested or switching variants (preserves .cxx cache for plugin edits)
+  if (CLEAN || (prevVariant && prevVariant !== VARIANT)) prebuildArgs.push('--clean');
   runOrDie('npx', prebuildArgs, MOBILE_DIR, env);
-  fs.writeFileSync(FINGERPRINT_FILE, `${fp}\n`);
+  fs.writeFileSync(FINGERPRINT_FILE, `${fp}:${VARIANT}\n`);
 } else {
   console.log(`[build-android] Native fingerprint unchanged (${fp}) — skipping expo prebuild.`);
 }

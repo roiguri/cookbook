@@ -142,72 +142,33 @@ const IC_HEART_XML = `<?xml version="1.0" encoding="utf-8"?>
 `;
 
 const LAYOUT_SEARCH_BAR_XML = `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-  android:id="@+id/widget_search_root"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:layout_width="match_parent"
   android:layout_height="match_parent"
-  android:layoutDirection="rtl"
-  android:gravity="center_vertical"
-  android:orientation="horizontal"
-  android:paddingHorizontal="16dp"
-  android:paddingVertical="10dp"
-  android:background="@drawable/widget_bg_pill">
-
-  <ImageView
-    android:id="@+id/widget_search_brand"
-    android:layout_width="26dp"
-    android:layout_height="26dp"
-    android:layout_marginEnd="12dp"
-    android:scaleType="fitCenter"
-    android:src="@drawable/ic_widget_spoon"
-    android:tint="@color/widget_primary"
-    android:contentDescription="Cookbook" />
-
-  <TextView
-    android:id="@+id/widget_search_placeholder"
-    android:layout_width="0dp"
-    android:layout_height="wrap_content"
-    android:layout_weight="1"
-    android:text="חפשו את המנה הבאה..."
-    android:textColor="@color/widget_muted"
-    android:textSize="14sp"
-    android:maxLines="1"
-    android:ellipsize="end"
-    android:gravity="start|center_vertical" />
-
-</LinearLayout>
-`;
-
-const LAYOUT_SEARCH_SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-  android:id="@+id/widget_shortcuts_root"
-  android:layout_width="match_parent"
-  android:layout_height="match_parent"
-  android:layoutDirection="rtl"
-  android:orientation="vertical"
-  android:gravity="center_vertical"
-  android:padding="12dp"
-  android:background="@drawable/widget_bg_card">
+  android:layoutDirection="rtl">
 
   <LinearLayout
-    android:id="@+id/btn_widget_search"
+    android:id="@+id/widget_search_root"
     android:layout_width="match_parent"
-    android:layout_height="44dp"
-    android:orientation="horizontal"
+    android:layout_height="52dp"
+    android:layout_gravity="center_vertical"
     android:gravity="center_vertical"
-    android:paddingHorizontal="14dp"
-    android:background="@drawable/widget_bg_search_inner">
+    android:orientation="horizontal"
+    android:paddingHorizontal="16dp"
+    android:background="@drawable/widget_bg_pill">
 
     <ImageView
-      android:layout_width="22dp"
-      android:layout_height="22dp"
-      android:layout_marginEnd="10dp"
+      android:id="@+id/widget_search_brand"
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_marginEnd="12dp"
       android:scaleType="fitCenter"
       android:src="@drawable/ic_widget_spoon"
       android:tint="@color/widget_primary"
       android:contentDescription="Cookbook" />
 
     <TextView
+      android:id="@+id/widget_search_placeholder"
       android:layout_width="0dp"
       android:layout_height="wrap_content"
       android:layout_weight="1"
@@ -220,98 +181,130 @@ const LAYOUT_SEARCH_SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
 
   </LinearLayout>
 
+</FrameLayout>
+`;
+
+const LAYOUT_SEARCH_SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:layoutDirection="rtl">
+
   <LinearLayout
+    android:id="@+id/widget_shortcuts_root"
     android:layout_width="match_parent"
-    android:layout_height="48dp"
-    android:layout_marginTop="10dp"
-    android:orientation="horizontal">
+    android:layout_height="wrap_content"
+    android:layout_gravity="center_vertical"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_bg_card">
 
-    <FrameLayout
-      android:id="@+id/btn_widget_import"
-      android:layout_width="0dp"
-      android:layout_height="match_parent"
-      android:layout_weight="1"
-      android:layout_marginEnd="8dp"
-      android:background="@drawable/widget_bg_tile"
-      android:contentDescription="ייבוא מתכון עם AI">
-
-      <ImageView
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:layout_gravity="center"
-        android:src="@drawable/ic_widget_sparkles"
-        android:contentDescription="ייבוא מתכון" />
-    </FrameLayout>
-
-    <FrameLayout
-      android:id="@+id/btn_widget_new"
-      android:layout_width="0dp"
-      android:layout_height="match_parent"
-      android:layout_weight="1"
-      android:layout_marginEnd="8dp"
-      android:background="@drawable/widget_bg_tile"
-      android:contentDescription="מתכון חדש">
+    <LinearLayout
+      android:id="@+id/btn_widget_search"
+      android:layout_width="match_parent"
+      android:layout_height="44dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:paddingHorizontal="14dp"
+      android:background="@drawable/widget_bg_search_inner">
 
       <ImageView
         android:layout_width="22dp"
         android:layout_height="22dp"
-        android:layout_gravity="center"
-        android:src="@drawable/ic_widget_plus"
-        android:contentDescription="מתכון חדש" />
-    </FrameLayout>
-
-    <FrameLayout
-      android:id="@+id/btn_widget_library"
-      android:layout_width="0dp"
-      android:layout_height="match_parent"
-      android:layout_weight="1"
-      android:layout_marginEnd="8dp"
-      android:background="@drawable/widget_bg_tile"
-      android:contentDescription="הספרייה שלי">
-
-      <ImageView
-        android:layout_width="21dp"
-        android:layout_height="21dp"
-        android:layout_gravity="center"
-        android:src="@drawable/ic_widget_bookmark"
-        android:contentDescription="הספרייה שלי" />
+        android:layout_marginEnd="10dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_spoon"
+        android:tint="@color/widget_primary"
+        android:contentDescription="Cookbook" />
 
       <TextView
-        android:id="@+id/txt_widget_library_badge"
-        android:layout_width="wrap_content"
-        android:layout_height="16dp"
-        android:minWidth="16dp"
-        android:paddingHorizontal="4dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="5dp"
-        android:layout_marginEnd="6dp"
-        android:gravity="center"
-        android:background="@drawable/widget_bg_badge"
-        android:textColor="@color/widget_badge_text"
-        android:textSize="10sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-    </FrameLayout>
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="חפשו את המנה הבאה..."
+        android:textColor="@color/widget_muted"
+        android:textSize="14sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:gravity="start|center_vertical" />
 
-    <FrameLayout
-      android:id="@+id/btn_widget_favorites"
-      android:layout_width="0dp"
-      android:layout_height="match_parent"
-      android:layout_weight="1"
-      android:background="@drawable/widget_bg_tile"
-      android:contentDescription="מועדפים">
+    </LinearLayout>
 
-      <ImageView
-        android:layout_width="21dp"
-        android:layout_height="21dp"
-        android:layout_gravity="center"
-        android:src="@drawable/ic_widget_heart"
-        android:contentDescription="מועדפים" />
-    </FrameLayout>
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="10dp"
+      android:gravity="center"
+      android:orientation="horizontal">
+
+      <FrameLayout
+        android:id="@+id/btn_widget_new"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/widget_bg_tile"
+        android:contentDescription="מתכון חדש">
+
+        <ImageView
+          android:layout_width="22dp"
+          android:layout_height="22dp"
+          android:layout_gravity="center"
+          android:src="@drawable/ic_widget_plus"
+          android:contentDescription="מתכון חדש" />
+      </FrameLayout>
+
+      <FrameLayout
+        android:id="@+id/btn_widget_library"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/widget_bg_tile"
+        android:contentDescription="הספרייה שלי">
+
+        <ImageView
+          android:layout_width="21dp"
+          android:layout_height="21dp"
+          android:layout_gravity="center"
+          android:src="@drawable/ic_widget_bookmark"
+          android:contentDescription="הספרייה שלי" />
+
+        <TextView
+          android:id="@+id/txt_widget_library_badge"
+          android:layout_width="wrap_content"
+          android:layout_height="16dp"
+          android:minWidth="16dp"
+          android:paddingHorizontal="4dp"
+          android:layout_gravity="top|end"
+          android:layout_marginTop="3dp"
+          android:layout_marginEnd="3dp"
+          android:gravity="center"
+          android:background="@drawable/widget_bg_badge"
+          android:textColor="@color/widget_badge_text"
+          android:textSize="10sp"
+          android:textStyle="bold"
+          android:visibility="gone" />
+      </FrameLayout>
+
+      <FrameLayout
+        android:id="@+id/btn_widget_favorites"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:background="@drawable/widget_bg_tile"
+        android:contentDescription="מועדפים">
+
+        <ImageView
+          android:layout_width="21dp"
+          android:layout_height="21dp"
+          android:layout_gravity="center"
+          android:src="@drawable/ic_widget_heart"
+          android:contentDescription="מועדפים" />
+      </FrameLayout>
+
+    </LinearLayout>
 
   </LinearLayout>
 
-</LinearLayout>
+</FrameLayout>
 `;
 
 const SEARCH_WIDGET_INFO_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -460,10 +453,6 @@ class ShortcutsWidgetProvider : AppWidgetProvider() {
       views.setOnClickPendingIntent(
         R.id.btn_widget_search,
         WidgetPrefs.deepLinkPendingIntent(context, "/categories?focusSearch=1", 42001)
-      )
-      views.setOnClickPendingIntent(
-        R.id.btn_widget_import,
-        WidgetPrefs.deepLinkPendingIntent(context, "/propose-recipe?openImport=1", 42002)
       )
       views.setOnClickPendingIntent(
         R.id.btn_widget_new,
