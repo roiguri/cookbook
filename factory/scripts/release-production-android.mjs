@@ -10,7 +10,7 @@
  *    `family` tester group on `my-cook-book-67fde` (skipped when `--dry-run` is passed).
  *
  * Usage:
- *   node factory/scripts/release-production-android.mjs [--notes="..."] [--groups=family] [--dry-run] [--out-apk=<path>]
+ *   node factory/scripts/release-production-android.mjs [--notes="..."] [--groups=family] [--dry-run] [--skip-build] [--out-apk=<path>]
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,6 +55,7 @@ function findApksigner(androidSdk) {
 function main() {
   const env = loadFactoryEnv();
   const dryRun = process.argv.includes('--dry-run');
+  const skipBuild = process.argv.includes('--skip-build');
   const notes =
     process.argv.find((a) => a.startsWith('--notes='))?.slice('--notes='.length) ||
     'Cookbook Android production release';
@@ -98,13 +99,21 @@ function main() {
     process.exit(1);
   }
 
-  console.log('[release-production] Building locally signed production Android APK...');
-  const buildRes = spawnSync(
-    'node',
-    ['factory/scripts/build-android-local.mjs', '--variant=production', `--out-apk=${outApk}`],
-    { cwd: ROOT, env, stdio: 'inherit' },
-  );
-  if (buildRes.status !== 0) process.exit(buildRes.status || 1);
+  if (skipBuild) {
+    if (!fs.existsSync(outApk)) {
+      console.error(`[release-production] --skip-build specified but APK not found at ${outApk}`);
+      process.exit(1);
+    }
+    console.log(`[release-production] --skip-build enabled: reusing existing APK at ${outApk}`);
+  } else {
+    console.log('[release-production] Building locally signed production Android APK...');
+    const buildRes = spawnSync(
+      'node',
+      ['factory/scripts/build-android-local.mjs', '--variant=production', `--out-apk=${outApk}`],
+      { cwd: ROOT, env, stdio: 'inherit' },
+    );
+    if (buildRes.status !== 0) process.exit(buildRes.status || 1);
+  }
 
   const androidSdk =
     env.ANDROID_HOME || env.ANDROID_SDK_ROOT || path.join(os.homedir(), 'Android/Sdk');

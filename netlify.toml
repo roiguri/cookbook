@@ -2,7 +2,10 @@
 [build]
   # Build command - uses npm run build from package.json
   command = "npm run build"
-  
+
+  # Skip Web builds when only mobile/factory/docs changed (exit 0 = skip, exit 1 = build)
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- src/ public/ netlify/ packages/ index.html vite.config.js netlify.toml package.json package-lock.json"
+
   # Directory where the built files are located
   publish = "dist"
 
