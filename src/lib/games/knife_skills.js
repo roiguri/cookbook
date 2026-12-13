@@ -1,7 +1,6 @@
 import styles from './knife_skills.css?inline';
+import { START_OVERLAY_STYLES, formatDurationMs, showStartOverlay } from './game_start_overlay.js';
 
-// Pool order is meaningful: spawns pick uniformly from these arrays. Reorder
-// to bias toward visually-clearer fruits if the playtest pass calls for it.
 const PRODUCE_POOL = [
   'apple',
   'lemon',
@@ -12,45 +11,96 @@ const PRODUCE_POOL = [
   'orange',
   'pineapple',
 ];
+const BONUS_TYPE = 'golden_pomegranate';
 const HAZARD_POOL = ['bomb', 'boot'];
 
-// Hebrew display names — used in failure reasons.
 const HAZARD_HE = {
   bomb: 'פצצה',
   boot: 'נעל',
 };
 
-// One-stop gameplay tuning. Visual sizes (fruit width/height) live in
-// knife_skills.css under .knife-fruit. Keep TUNING.fruit.sizePx in sync.
-const TUNING = {
-  win: { toSlice: 30 },
-  miss: { maxStrikes: 3 },
-  fruit: {
-    sizePx: 72, // matches .knife-fruit width/height in CSS
-    hitRadiusPx: 32, // generous-ish hit circle for slice detection
+const DIFFICULTY_PRESETS = {
+  easy: {
+    toSlice: 20,
+    maxStrikes: 4,
+    gravity: 0.155,
+    baseIntervalMs: 1600,
+    decreasePerSpawnMs: 22,
+    minIntervalMs: 950,
+    multiSpawnBaseChance: 0,
+    multiSpawnPerSpawn: 0.01,
+    multiSpawnCap: 0.28,
+    hazardBaseChance: 0.04,
+    hazardPerSpawn: 0.003,
+    hazardCap: 0.12,
+    bonusChance: 0,
+    endless: false,
   },
-  physics: {
-    gravity: 0.18, // px/frame^2
-    spawnMargin: 0.1, // % of field width kept clear at each edge
-    minUpwardVel: 10.5, // base upward velocity (px/frame)
-    upwardVelJitter: 4, // additional random upward velocity
-    angularVelMax: 4, // deg/frame
-    sliceKick: 1.2, // perpendicular velocity added to each half on slice
-    halfAngularBoost: 1.5,
-  },
-  spawn: {
+  medium: {
+    toSlice: 30,
+    maxStrikes: 3,
+    gravity: 0.18,
     baseIntervalMs: 1400,
     decreasePerSpawnMs: 25,
     minIntervalMs: 700,
     multiSpawnBaseChance: 0,
-    multiSpawnPerSpawn: 0.014, // chance at spawn N = base + perSpawn*N
+    multiSpawnPerSpawn: 0.014,
     multiSpawnCap: 0.4,
-    multiSpawnOffsetMs: 90, // stagger inside a multi-spawn burst
+    hazardBaseChance: 0.05,
+    hazardPerSpawn: 0.005,
+    hazardCap: 0.2,
+    bonusChance: 0.04,
+    endless: false,
   },
-  hazard: {
-    baseChance: 0.05,
-    perSpawn: 0.005,
-    cap: 0.2,
+  hard: {
+    toSlice: 45,
+    maxStrikes: 2,
+    gravity: 0.205,
+    baseIntervalMs: 1150,
+    decreasePerSpawnMs: 26,
+    minIntervalMs: 520,
+    multiSpawnBaseChance: 0.12,
+    multiSpawnPerSpawn: 0.018,
+    multiSpawnCap: 0.58,
+    hazardBaseChance: 0.1,
+    hazardPerSpawn: 0.006,
+    hazardCap: 0.28,
+    bonusChance: 0.07,
+    endless: false,
+  },
+  endless: {
+    toSlice: 99999,
+    maxStrikes: 3,
+    gravity: 0.185,
+    baseIntervalMs: 1320,
+    decreasePerSpawnMs: 16,
+    minIntervalMs: 480,
+    multiSpawnBaseChance: 0.06,
+    multiSpawnPerSpawn: 0.012,
+    multiSpawnCap: 0.65,
+    hazardBaseChance: 0.06,
+    hazardPerSpawn: 0.004,
+    hazardCap: 0.26,
+    bonusChance: 0.07,
+    endless: true,
+  },
+};
+
+const TUNING = {
+  fruit: {
+    sizePx: 72,
+    hitRadiusPx: 34,
+  },
+  physics: {
+    spawnMargin: 0.1,
+    minUpwardVel: 10.5,
+    upwardVelJitter: 4,
+    angularVelMax: 4,
+    sliceKick: 1.2,
+    halfAngularBoost: 1.5,
+  },
+  spawn: {
+    multiSpawnOffsetMs: 90,
   },
   stroke: {
     minVelocityPxPerMs: 0.4,
@@ -66,12 +116,11 @@ const TUNING = {
   combo: {
     minToShow: 2,
     floatMs: 720,
-    // Two consecutive slices belong to the same combo only if their motion
-    // direction vectors point roughly the same way. cos(45°) ≈ 0.707, so any
-    // direction-change >45° starts a fresh run.
     sameDirCosMin: 0.707,
   },
 };
+
+let knifeIntroPending = true;
 
 function randomFrom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -81,8 +130,6 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
-// Squared distance from `point` to the segment p1→p2. Used by the slice hit
-// test — segment-to-circle reduces to distance(segment, center) ≤ radius.
 function segmentPointDistanceSq(p1x, p1y, p2x, p2y, cx, cy) {
   const dx = p2x - p1x;
   const dy = p2y - p1y;
@@ -102,39 +149,49 @@ function segmentPointDistanceSq(p1x, p1y, p2x, p2y, cx, cy) {
 }
 
 export class KnifeSkillsGame {
+  static resetSession() {
+    knifeIntroPending = true;
+  }
+
   constructor(container, config = {}) {
     this.container = container;
+    this.difficulty = config.difficulty || 'medium';
+    const preset = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
     this.config = Object.assign(
       {
-        toSlice: TUNING.win.toSlice,
-        maxStrikes: TUNING.miss.maxStrikes,
         onComplete: null,
         onGameOver: null,
         onInteraction: null,
+        playSound: null,
       },
+      preset,
       config,
     );
+
+    this.isEndless = Boolean(this.config.endless || this.difficulty === 'endless');
 
     this.state = {
       fruits: [],
       sliced: 0,
+      score: 0,
       strikes: 0,
       spawnCounter: 0,
       isRunning: false,
+      isPaused: false,
     };
 
     this.fieldEl = null;
-    this.fieldRect = null; // {width, height} cached
+    this.fieldRect = null;
     this.trailPathEl = null;
     this.strikePipsEls = [];
     this.slicedCountEl = null;
-    this.startOverlayEl = null;
+    this._removeStartOverlay = null;
     this.gameLoopId = null;
     this.spawnerId = null;
     this.fruitIdCounter = 0;
     this.firstInteractionFired = false;
-    this.stroke = null; // active swipe: { points, slicedThisStroke, pointerId }
-    this.pendingMultiSpawns = []; // timeouts for staggered multi-spawn entries
+    this.stroke = null;
+    this.pendingMultiSpawns = [];
 
     this._onPointerDown = this.onPointerDown.bind(this);
     this._onPointerMove = this.onPointerMove.bind(this);
@@ -142,20 +199,35 @@ export class KnifeSkillsGame {
     this._onResize = this.onResize.bind(this);
   }
 
+  _applyDifficulty(nextDifficulty) {
+    this.difficulty = nextDifficulty;
+    const preset = DIFFICULTY_PRESETS[nextDifficulty] || DIFFICULTY_PRESETS.medium;
+    Object.assign(this.config, preset, { difficulty: nextDifficulty });
+    this.isEndless = Boolean(preset.endless || nextDifficulty === 'endless');
+    this._renderHud();
+  }
+
   async start() {
     this.state.isRunning = false;
+    this.state.isPaused = false;
     this.render();
     this.fieldEl = this.container.querySelector('#knife-field');
     this.trailPathEl = this.container.querySelector('#knife-trail-path');
-    this.slicedCountEl = this.container.querySelector('#knife-sliced-count');
-    this.strikePipsEls = Array.from(this.container.querySelectorAll('.knife-strike-pip'));
+    this._renderHud();
     this.measureField();
 
     this.fieldEl.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('resize', this._onResize);
 
     await this.preloadAssets();
-    this.showStartOverlay();
+
+    const shouldSkipIntro = Boolean(this.config.skipIntro) || !knifeIntroPending;
+    if (!shouldSkipIntro) {
+      knifeIntroPending = false;
+      this.showStartOverlay();
+    } else {
+      this.beginPlay();
+    }
   }
 
   measureField() {
@@ -169,12 +241,11 @@ export class KnifeSkillsGame {
   }
 
   async preloadAssets() {
-    const urls = [...PRODUCE_POOL, ...HAZARD_POOL].map((type) => {
-      // Hazards use the hazard_ prefix; produce sits flat in the knife folder.
+    const urls = [...PRODUCE_POOL, BONUS_TYPE, ...HAZARD_POOL].map((type) => {
       if (HAZARD_POOL.includes(type)) {
-        return new URL(`./assets/knife/hazard_${type}.svg`, import.meta.url).href;
+        return new URL(`./assets/knife/hazard_${type}.png`, import.meta.url).href;
       }
-      return new URL(`./assets/knife/${type}.svg`, import.meta.url).href;
+      return new URL(`./assets/knife/${type}.png`, import.meta.url).href;
     });
     await Promise.all(
       urls.map(
@@ -190,47 +261,96 @@ export class KnifeSkillsGame {
   }
 
   showStartOverlay() {
-    const overlay = document.createElement('div');
-    overlay.className = 'knife-start-overlay';
-    overlay.innerHTML = `
-      <div class="knife-start-card">
-        <div class="knife-start-emoji" aria-hidden="true">🔪</div>
-        <h3 class="knife-start-title">אמנות הסכין</h3>
-        <p class="knife-start-instructions">
-          החליקו את האצבע על הפירות כדי לחתוך אותם.
-          היזהרו מהפצצה והנעל — חתיכה אחת והמשחק נגמר.
-        </p>
-        <button class="knife-start-btn" type="button">התחל</button>
-      </div>
-    `;
     const gameEl = this.container.querySelector('.knife-game');
     if (!gameEl) return;
-    gameEl.appendChild(overlay);
-    this.startOverlayEl = overlay;
-    this._onStartClick = () => this.beginPlay();
-    overlay.querySelector('.knife-start-btn').addEventListener('click', this._onStartClick);
+
+    const tileUrl = new URL('./assets/tiles/knife.png', import.meta.url).href;
+    const progress = this.config.progress || null;
+    const instructions = this.isEndless
+      ? 'החליקו על הפירות וצברו קומבו! היזהרו מפצצה ונעל — 3 פספוסים וסוף המשחק.'
+      : 'החליקו את האצבע על הפירות כדי לחתוך אותם. היזהרו מהפצצה והנעל!';
+
+    this._removeStartOverlay = showStartOverlay(gameEl, {
+      emoji: '',
+      title: 'אמנות הסכין',
+      instructions,
+      difficulties: this.config.difficultyOptions || undefined,
+      selectedDifficulty: this.difficulty,
+      stars: progress ? progress.stars : undefined,
+      getBestLabel: (diffKey) => {
+        const tier = progress?.tiers?.[diffKey];
+        if (!tier) return '';
+        if (diffKey === 'endless' && typeof tier.bestScore === 'number') {
+          return `השיא שלך: ${tier.bestScore} נק׳`;
+        }
+        if (typeof tier.bestTimeMs === 'number') {
+          return `השיא שלך: ${formatDurationMs(tier.bestTimeMs)}`;
+        }
+        return '';
+      },
+      onDifficultyChange: (nextDiff) => {
+        this._applyDifficulty(nextDiff);
+        if (typeof this.config.onDifficultyChange === 'function') {
+          this.config.onDifficultyChange(nextDiff);
+        }
+      },
+      onStart: () => {
+        this._removeStartOverlay = null;
+        this.beginPlay();
+      },
+    });
+
+    const emojiEl = gameEl.querySelector('.game-start-emoji');
+    if (emojiEl) {
+      emojiEl.innerHTML = `<img class="knife-start-img" src="${tileUrl}" alt="" />`;
+    }
   }
 
   beginPlay() {
-    if (this.startOverlayEl) {
-      this.startOverlayEl.remove();
-      this.startOverlayEl = null;
+    if (this._removeStartOverlay) {
+      this._removeStartOverlay();
+      this._removeStartOverlay = null;
     }
     if (this.state.isRunning) return;
+    this.measureField();
     this.state.isRunning = true;
+    this.state.isPaused = false;
+    this._renderHud();
+
     if (!this.firstInteractionFired && this.config.onInteraction) {
       this.firstInteractionFired = true;
       this.config.onInteraction();
     }
     this.startGameLoop();
     this.startSpawner();
-    // Spawn one fruit immediately so the player isn't staring at an empty field.
     this.spawnFruit();
+  }
+
+  pause() {
+    if (!this.state.isRunning || this.state.isPaused) return;
+    this.state.isPaused = true;
+    if (this.gameLoopId) {
+      cancelAnimationFrame(this.gameLoopId);
+      this.gameLoopId = null;
+    }
+    if (this.spawnerId) {
+      clearTimeout(this.spawnerId);
+      this.spawnerId = null;
+    }
+    for (const id of this.pendingMultiSpawns) clearTimeout(id);
+    this.pendingMultiSpawns = [];
+  }
+
+  resume() {
+    if (!this.state.isRunning || !this.state.isPaused) return;
+    this.state.isPaused = false;
+    this.startGameLoop();
+    this.startSpawner();
   }
 
   startGameLoop() {
     const loop = () => {
-      if (!this.state.isRunning) return;
+      if (!this.state.isRunning || this.state.isPaused) return;
       this.advancePhysics();
       this.cullOffscreen();
       this.gameLoopId = requestAnimationFrame(loop);
@@ -239,34 +359,36 @@ export class KnifeSkillsGame {
   }
 
   currentSpawnInterval() {
-    const { baseIntervalMs, decreasePerSpawnMs, minIntervalMs } = TUNING.spawn;
-    return Math.max(minIntervalMs, baseIntervalMs - this.state.spawnCounter * decreasePerSpawnMs);
+    const base = this.config.baseIntervalMs ?? 1400;
+    const dec = this.config.decreasePerSpawnMs ?? 25;
+    const min = this.config.minIntervalMs ?? 700;
+    return Math.max(min, base - this.state.spawnCounter * dec);
   }
 
   currentHazardChance() {
-    const { baseChance, perSpawn, cap } = TUNING.hazard;
-    return Math.min(cap, baseChance + this.state.spawnCounter * perSpawn);
+    const base = this.config.hazardBaseChance ?? 0.05;
+    const per = this.config.hazardPerSpawn ?? 0.005;
+    const cap = this.config.hazardCap ?? 0.2;
+    return Math.min(cap, base + this.state.spawnCounter * per);
   }
 
   currentMultiSpawnChance() {
-    const { multiSpawnBaseChance, multiSpawnPerSpawn, multiSpawnCap } = TUNING.spawn;
-    return Math.min(
-      multiSpawnCap,
-      multiSpawnBaseChance + this.state.spawnCounter * multiSpawnPerSpawn,
-    );
+    const base = this.config.multiSpawnBaseChance ?? 0;
+    const per = this.config.multiSpawnPerSpawn ?? 0.014;
+    const cap = this.config.multiSpawnCap ?? 0.4;
+    return Math.min(cap, base + this.state.spawnCounter * per);
   }
 
   startSpawner() {
     const tick = () => {
-      if (!this.state.isRunning) return;
+      if (!this.state.isRunning || this.state.isPaused) return;
       this.spawnFruit();
-      // Multi-spawn roll: chain 1–2 extra spawns staggered slightly.
       if (Math.random() < this.currentMultiSpawnChance()) {
         const extras = 1 + Math.floor(Math.random() * 2);
-        for (let i = 1; i <= extras; i++) {
+        for (let i = 1; i <= extras; i += 1) {
           const t = setTimeout(() => {
             this.pendingMultiSpawns = this.pendingMultiSpawns.filter((id) => id !== t);
-            if (this.state.isRunning) this.spawnFruit();
+            if (this.state.isRunning && !this.state.isPaused) this.spawnFruit();
           }, TUNING.spawn.multiSpawnOffsetMs * i);
           this.pendingMultiSpawns.push(t);
         }
@@ -278,25 +400,39 @@ export class KnifeSkillsGame {
 
   spawnFruit() {
     if (!this.fieldEl || !this.fieldRect) return;
-    const isHazard = Math.random() < this.currentHazardChance();
-    const type = isHazard ? randomFrom(HAZARD_POOL) : randomFrom(PRODUCE_POOL);
+    const hazardChance = this.currentHazardChance();
+    const bonusChance = this.config.bonusChance ?? 0;
+    const roll = Math.random();
+
+    let isHazard = false;
+    let isBonus = false;
+    let type;
+
+    if (roll < hazardChance) {
+      isHazard = true;
+      type = randomFrom(HAZARD_POOL);
+    } else if (roll < hazardChance + bonusChance) {
+      isBonus = true;
+      type = BONUS_TYPE;
+    } else {
+      type = randomFrom(PRODUCE_POOL);
+    }
 
     const { width, height } = this.fieldRect;
-    const { spawnMargin, minUpwardVel, upwardVelJitter, angularVelMax, gravity } = TUNING.physics;
+    const gravity = this.config.gravity ?? 0.18;
+    const { spawnMargin, minUpwardVel, upwardVelJitter, angularVelMax } = TUNING.physics;
     const usableWidth = width * (1 - 2 * spawnMargin);
     const startX = width * spawnMargin + Math.random() * usableWidth - TUNING.fruit.sizePx / 2;
-    const startY = height + TUNING.fruit.sizePx; // just below the field
+    const startY = height + TUNING.fruit.sizePx;
 
     const vy = -(minUpwardVel + Math.random() * upwardVelJitter);
-    // Estimate flight time so we can aim horizontal velocity at a target X.
-    // Up-time: vy → 0 under gravity. Total flight ≈ 2 * vy / gravity (returns to start).
     const flightFrames = Math.max(60, (2 * Math.abs(vy)) / gravity);
     const aimX = width * (spawnMargin + Math.random() * (1 - 2 * spawnMargin));
-    const vx = ((aimX - startX) / flightFrames) * 0.7; // dampened so arcs aren't too steep
+    const vx = ((aimX - startX) / flightFrames) * 0.7;
     const angularVel = (Math.random() - 0.5) * 2 * angularVelMax;
 
     const el = document.createElement('div');
-    el.className = `knife-fruit knife-fruit--${type}${isHazard ? ' knife-fruit--hazard' : ''}`;
+    el.className = `knife-fruit knife-fruit--${type}${isHazard ? ' knife-fruit--hazard' : ''}${isBonus ? ' knife-fruit--bonus' : ''}`;
     el.style.transform = `translate(${startX}px, ${startY}px) rotate(0deg)`;
     this.fieldEl.appendChild(el);
 
@@ -305,6 +441,7 @@ export class KnifeSkillsGame {
       id,
       type,
       isHazard,
+      isBonus,
       x: startX,
       y: startY,
       vx,
@@ -319,7 +456,7 @@ export class KnifeSkillsGame {
   }
 
   advancePhysics() {
-    const { gravity } = TUNING.physics;
+    const gravity = this.config.gravity ?? 0.18;
     for (const f of this.state.fruits) {
       if (!f.sliced) {
         f.vy += gravity;
@@ -343,15 +480,14 @@ export class KnifeSkillsGame {
     if (!this.fieldRect) return;
     const fieldH = this.fieldRect.height;
     const margin = TUNING.fruit.sizePx * 1.5;
-    for (let i = this.state.fruits.length - 1; i >= 0; i--) {
+    for (let i = this.state.fruits.length - 1; i >= 0; i -= 1) {
       const f = this.state.fruits[i];
       if (!f.sliced) {
-        // Only count as missed once the fruit has actually risen and is falling
-        // past the bottom. vy > 0 = falling.
         if (f.y > fieldH + margin) {
           f.el.remove();
           this.state.fruits.splice(i, 1);
-          if (!f.isHazard) this.handleMiss();
+          // Missing a rare bonus fruit does not penalize with a strike
+          if (!f.isHazard && !f.isBonus) this.handleMiss();
         }
       } else if (f.halves) {
         let allGone = true;
@@ -372,6 +508,7 @@ export class KnifeSkillsGame {
     this.state.strikes += 1;
     const pip = this.strikePipsEls[this.state.strikes - 1];
     if (pip) pip.classList.add('knife-strike-pip--filled');
+    if (typeof this.config.playSound === 'function') this.config.playSound('error');
     if (this.state.strikes >= this.config.maxStrikes) {
       this.endRun('miss');
     }
@@ -379,6 +516,7 @@ export class KnifeSkillsGame {
 
   endRun(kind, sliceContext = null) {
     this.state.isRunning = false;
+    this.state.isPaused = false;
     if (this.spawnerId) {
       clearTimeout(this.spawnerId);
       this.spawnerId = null;
@@ -390,32 +528,29 @@ export class KnifeSkillsGame {
     for (const id of this.pendingMultiSpawns) clearTimeout(id);
     this.pendingMultiSpawns = [];
 
+    const stats = { score: this.isEndless ? this.state.score : this.state.sliced };
     if (kind === 'miss') {
-      if (this.config.onGameOver) this.config.onGameOver('פספסת יותר מדי פירות!');
+      if (this.config.onGameOver) this.config.onGameOver('פספסת יותר מדי פירות!', stats);
     } else if (kind === 'hazard') {
       const heName = sliceContext ? HAZARD_HE[sliceContext.type] || 'מכשול' : 'מכשול';
-      if (this.config.onGameOver) this.config.onGameOver(`פגעת ב${heName}!`);
+      if (this.config.onGameOver) this.config.onGameOver(`פגעת ב${heName}!`, stats);
     }
   }
 
   // --- Pointer input ---
 
   onPointerDown(e) {
-    if (!this.state.isRunning) return;
+    if (!this.state.isRunning || this.state.isPaused) return;
     e.preventDefault();
     try {
       this.fieldEl.setPointerCapture(e.pointerId);
     } catch {
-      /* setPointerCapture may throw if the pointer is no longer active */
+      /* setPointerCapture may throw if pointer is inactive */
     }
     const local = this.toFieldLocal(e.clientX, e.clientY);
     this.stroke = {
       pointerId: e.pointerId,
       points: [{ x: local.x, y: local.y, t: performance.now() }],
-      // direction-locked combo run inside the stroke. Slices in the same
-      // direction (cos angle ≥ combo.sameDirCosMin) accumulate into runCount;
-      // a direction change finalizes the run (firing the combo float if
-      // runCount ≥ combo.minToShow) and starts a fresh one.
       runDir: null,
       runCount: 0,
       runLastPoint: null,
@@ -429,79 +564,66 @@ export class KnifeSkillsGame {
 
   onPointerMove(e) {
     if (!this.stroke || e.pointerId !== this.stroke.pointerId) return;
+    if (!this.state.isRunning || this.state.isPaused) return;
+    e.preventDefault();
     const local = this.toFieldLocal(e.clientX, e.clientY);
     const now = performance.now();
-    const prev = this.stroke.points[this.stroke.points.length - 1];
-    const dt = Math.max(1, now - prev.t);
-    const dxs = local.x - prev.x;
-    const dys = local.y - prev.y;
-    const dist = Math.sqrt(dxs * dxs + dys * dys);
-    const velocity = dist / dt;
-
-    this.stroke.points.push({ x: local.x, y: local.y, t: now });
-    if (this.stroke.points.length > TUNING.stroke.trailMaxPoints) {
-      this.stroke.points.shift();
-    }
-
-    // Only run the hit test if the segment moved fast enough. Slow hovers
-    // (mouse idle, accidental brush) don't slice.
-    if (velocity >= TUNING.stroke.minVelocityPxPerMs) {
-      this.checkSliceHits(prev, { x: local.x, y: local.y });
-    }
+    const pts = this.stroke.points;
+    const prev = pts[pts.length - 1];
+    pts.push({ x: local.x, y: local.y, t: now });
+    if (pts.length > TUNING.stroke.trailMaxPoints) pts.shift();
 
     this.updateTrailPath();
+
+    const dt = Math.max(1, now - prev.t);
+    const dist = Math.hypot(local.x - prev.x, local.y - prev.y);
+    if (dist / dt >= TUNING.stroke.minVelocityPxPerMs) {
+      this.checkSliceHits(prev, local);
+    }
   }
 
   onPointerUp(e) {
     if (!this.stroke || e.pointerId !== this.stroke.pointerId) return;
-
-    // Finalize whatever combo run is still open at the moment the player
-    // lifts their finger.
     this.finalizeRun();
-
     try {
-      this.fieldEl.releasePointerCapture(this.stroke.pointerId);
+      this.fieldEl.releasePointerCapture(e.pointerId);
     } catch {
       /* already released */
     }
     this.fieldEl.removeEventListener('pointermove', this._onPointerMove);
     this.fieldEl.removeEventListener('pointerup', this._onPointerUp);
     this.fieldEl.removeEventListener('pointercancel', this._onPointerUp);
-
     this.trailPathEl.classList.remove('knife-trail-path--active');
-    // Clear trail after fade animation finishes.
     setTimeout(() => {
-      if (this.trailPathEl) this.trailPathEl.setAttribute('d', '');
+      if (!this.stroke && this.trailPathEl) this.trailPathEl.setAttribute('d', '');
     }, TUNING.stroke.trailFadeMs);
-
     this.stroke = null;
   }
 
-  recordSliceInRun(angleRad, centerX, centerY) {
+  recordSliceInRun(angleRad, x, y) {
     const stroke = this.stroke;
     if (!stroke) return;
-    const dirX = Math.cos(angleRad);
-    const dirY = Math.sin(angleRad);
+    const dir = { x: Math.cos(angleRad), y: Math.sin(angleRad) };
     if (stroke.runDir) {
-      const dot = stroke.runDir.x * dirX + stroke.runDir.y * dirY;
-      if (dot >= TUNING.combo.sameDirCosMin) {
-        // Same direction — keep accumulating into the current run.
-        stroke.runCount += 1;
-        stroke.runLastPoint = { x: centerX, y: centerY };
-        return;
+      const cos = dir.x * stroke.runDir.x + dir.y * stroke.runDir.y;
+      if (cos < TUNING.combo.sameDirCosMin) {
+        this.finalizeRun();
       }
-      // Direction changed — close out the run before starting a new one.
-      this.finalizeRun();
     }
-    stroke.runDir = { x: dirX, y: dirY };
-    stroke.runCount = 1;
-    stroke.runLastPoint = { x: centerX, y: centerY };
+    if (!stroke.runDir) stroke.runDir = dir;
+    stroke.runCount += 1;
+    stroke.runLastPoint = { x, y };
   }
 
   finalizeRun() {
     const stroke = this.stroke;
     if (!stroke) return;
     if (stroke.runCount >= TUNING.combo.minToShow && stroke.runLastPoint) {
+      if (this.isEndless) {
+        this.state.score += stroke.runCount;
+        this._syncCounterDisplay();
+      }
+      if (typeof this.config.playSound === 'function') this.config.playSound('ding');
       this.showCombo(stroke.runCount, stroke.runLastPoint);
     }
     stroke.runDir = null;
@@ -571,7 +693,6 @@ export class KnifeSkillsGame {
       },
     ];
 
-    // Juice particles centered on the fruit.
     const centerX = fruit.x + TUNING.fruit.sizePx / 2;
     const centerY = fruit.y + TUNING.fruit.sizePx / 2;
     this.spawnJuiceParticles(centerX, centerY, fruit.type, fruit.isHazard);
@@ -585,7 +706,7 @@ export class KnifeSkillsGame {
       setTimeout(() => this.fieldEl && this.fieldEl.classList.remove('knife-field--shake'), 320);
       this.endRun('hazard', fruit);
     } else {
-      this.handleProduceSlice();
+      this.handleProduceSlice(fruit, { x: centerX, y: centerY });
     }
   }
 
@@ -604,7 +725,7 @@ export class KnifeSkillsGame {
 
   spawnJuiceParticles(cx, cy, type, isHazard) {
     const cls = isHazard ? 'knife-juice--hazard' : `knife-juice--${type}`;
-    for (let i = 0; i < TUNING.juice.particleCount; i++) {
+    for (let i = 0; i < TUNING.juice.particleCount; i += 1) {
       const p = document.createElement('div');
       p.className = `knife-juice ${cls}`;
       const angle = Math.random() * Math.PI * 2;
@@ -620,11 +741,30 @@ export class KnifeSkillsGame {
     }
   }
 
-  handleProduceSlice() {
+  _syncCounterDisplay() {
+    if (!this.slicedCountEl) return;
+    this.slicedCountEl.textContent = String(this.isEndless ? this.state.score : this.state.sliced);
+  }
+
+  handleProduceSlice(fruit = null, point = null) {
     if (!this.state.isRunning) return;
-    this.state.sliced += 1;
-    if (this.slicedCountEl) this.slicedCountEl.textContent = String(this.state.sliced);
-    if (this.state.sliced >= this.config.toSlice) {
+    const isBonus = Boolean(fruit?.isBonus);
+    const sliceDelta = isBonus ? 3 : 1;
+    const scoreDelta = isBonus ? 5 : 1;
+
+    this.state.sliced += sliceDelta;
+    this.state.score += scoreDelta;
+    this._syncCounterDisplay();
+
+    if (typeof this.config.playSound === 'function') {
+      this.config.playSound(isBonus ? 'ding' : 'slice');
+    }
+
+    if (isBonus && point) {
+      this.showBonusFloat(this.isEndless ? '+5 רימון זהב!' : '+3 רימון זהב!', point);
+    }
+
+    if (!this.isEndless && this.state.sliced >= this.config.toSlice) {
       this.state.isRunning = false;
       if (this.spawnerId) {
         clearTimeout(this.spawnerId);
@@ -632,8 +772,23 @@ export class KnifeSkillsGame {
       }
       for (const id of this.pendingMultiSpawns) clearTimeout(id);
       this.pendingMultiSpawns = [];
-      if (this.config.onComplete) this.config.onComplete();
+      if (this.config.onComplete) {
+        this.config.onComplete({
+          score: this.state.score,
+          perfect: this.state.strikes === 0,
+        });
+      }
     }
+  }
+
+  showBonusFloat(text, point) {
+    const el = document.createElement('div');
+    el.className = 'knife-combo knife-combo--bonus';
+    el.textContent = text;
+    el.style.left = `${point.x}px`;
+    el.style.top = `${point.y}px`;
+    this.fieldEl.appendChild(el);
+    setTimeout(() => el.remove(), TUNING.combo.floatMs + 60);
   }
 
   showCombo(count, point) {
@@ -646,8 +801,6 @@ export class KnifeSkillsGame {
     setTimeout(() => el.remove(), TUNING.combo.floatMs + 60);
   }
 
-  // --- Slash trail ---
-
   updateTrailPath() {
     if (!this.stroke || !this.trailPathEl) return;
     const pts = this.stroke.points;
@@ -656,29 +809,37 @@ export class KnifeSkillsGame {
       return;
     }
     let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-    for (let i = 1; i < pts.length; i++) {
+    for (let i = 1; i < pts.length; i += 1) {
       d += ` L ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
     }
     this.trailPathEl.setAttribute('d', d);
   }
 
-  // --- Render ---
+  _renderHud() {
+    const hud = this.container.querySelector('.knife-hud');
+    if (!hud) return;
+    const maxStrikes = Number(this.config.maxStrikes) || 3;
+    const strikePips = Array.from({ length: maxStrikes })
+      .map(
+        (_, i) =>
+          `<span class="knife-strike-pip${i < this.state.strikes ? ' knife-strike-pip--filled' : ''}" aria-hidden="true"></span>`,
+      )
+      .join('');
+
+    const counterHtml = this.isEndless
+      ? `<span class="knife-counter" aria-label="ניקוד">ניקוד: <span id="knife-sliced-count">${this.state.score}</span></span>`
+      : `<span class="knife-counter" dir="ltr" aria-label="פירות שנחתכו"><span id="knife-sliced-count">${this.state.sliced}</span><span class="knife-counter-sep">/</span><span>${this.config.toSlice}</span></span>`;
+
+    hud.innerHTML = `<div class="knife-strikes" aria-label="פספוסים">${strikePips}</div>${counterHtml}`;
+    this.slicedCountEl = hud.querySelector('#knife-sliced-count');
+    this.strikePipsEls = Array.from(hud.querySelectorAll('.knife-strike-pip'));
+  }
 
   render() {
-    const totalToSlice = this.config.toSlice;
-    const maxStrikes = this.config.maxStrikes;
-    const strikePips = Array.from({ length: maxStrikes })
-      .map(() => '<span class="knife-strike-pip" aria-hidden="true"></span>')
-      .join('');
     this.container.innerHTML = `
-      <style>${styles}</style>
+      <style>${START_OVERLAY_STYLES}\n${styles}</style>
       <div class="knife-game" dir="rtl">
-        <div class="knife-hud">
-          <div class="knife-strikes" aria-label="פספוסים">${strikePips}</div>
-          <span class="knife-counter" dir="ltr" aria-label="פירות שנחתכו">
-            <span id="knife-sliced-count">0</span><span class="knife-counter-sep">/</span><span>${totalToSlice}</span>
-          </span>
-        </div>
+        <div class="knife-hud"></div>
         <div class="knife-field" id="knife-field">
           <svg class="knife-trail" aria-hidden="true">
             <path id="knife-trail-path" d=""></path>
@@ -690,6 +851,7 @@ export class KnifeSkillsGame {
 
   destroy() {
     this.state.isRunning = false;
+    this.state.isPaused = false;
     if (this.gameLoopId) {
       cancelAnimationFrame(this.gameLoopId);
       this.gameLoopId = null;
@@ -709,9 +871,9 @@ export class KnifeSkillsGame {
     }
     window.removeEventListener('resize', this._onResize);
 
-    if (this.startOverlayEl) {
-      this.startOverlayEl.remove();
-      this.startOverlayEl = null;
+    if (this._removeStartOverlay) {
+      this._removeStartOverlay();
+      this._removeStartOverlay = null;
     }
 
     this.state.fruits = [];

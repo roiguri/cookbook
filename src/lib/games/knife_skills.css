@@ -154,35 +154,52 @@
   z-index: 3;
 }
 
+.knife-start-img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 4px;
+  filter: drop-shadow(0 4px 8px rgba(31, 29, 24, 0.16));
+}
+
 .knife-fruit--apple {
-  background-image: url('./assets/knife/apple.svg');
+  background-image: url('./assets/knife/apple.png');
 }
 .knife-fruit--lemon {
-  background-image: url('./assets/knife/lemon.svg');
+  background-image: url('./assets/knife/lemon.png');
 }
 .knife-fruit--watermelon {
-  background-image: url('./assets/knife/watermelon.svg');
+  background-image: url('./assets/knife/watermelon.png');
 }
 .knife-fruit--strawberry {
-  background-image: url('./assets/knife/strawberry.svg');
+  background-image: url('./assets/knife/strawberry.png');
 }
 .knife-fruit--kiwi {
-  background-image: url('./assets/knife/kiwi.svg');
+  background-image: url('./assets/knife/kiwi.png');
 }
 .knife-fruit--banana {
-  background-image: url('./assets/knife/banana.svg');
+  background-image: url('./assets/knife/banana.png');
 }
 .knife-fruit--orange {
-  background-image: url('./assets/knife/orange.svg');
+  background-image: url('./assets/knife/orange.png');
 }
 .knife-fruit--pineapple {
-  background-image: url('./assets/knife/pineapple.svg');
+  background-image: url('./assets/knife/pineapple.png');
+}
+.knife-fruit--golden_pomegranate {
+  background-image: url('./assets/knife/golden_pomegranate.png');
 }
 .knife-fruit--bomb {
-  background-image: url('./assets/knife/hazard_bomb.svg');
+  background-image: url('./assets/knife/hazard_bomb.png');
 }
 .knife-fruit--boot {
-  background-image: url('./assets/knife/hazard_boot.svg');
+  background-image: url('./assets/knife/hazard_boot.png');
+}
+
+.knife-fruit--bonus {
+  filter: drop-shadow(0 0 10px rgba(217, 164, 42, 0.85))
+    drop-shadow(0 6px 10px rgba(31, 29, 24, 0.22));
 }
 
 /* Subtle pulsing tint on hazards so they read as "danger" without being a
@@ -246,34 +263,45 @@
 }
 
 .knife-fruit-half-sprite--apple {
-  background-image: url('./assets/knife/apple.svg');
+  background-image: url('./assets/knife/apple.png');
 }
 .knife-fruit-half-sprite--lemon {
-  background-image: url('./assets/knife/lemon.svg');
+  background-image: url('./assets/knife/lemon.png');
 }
 .knife-fruit-half-sprite--watermelon {
-  background-image: url('./assets/knife/watermelon.svg');
+  background-image: url('./assets/knife/watermelon.png');
 }
 .knife-fruit-half-sprite--strawberry {
-  background-image: url('./assets/knife/strawberry.svg');
+  background-image: url('./assets/knife/strawberry.png');
 }
 .knife-fruit-half-sprite--kiwi {
-  background-image: url('./assets/knife/kiwi.svg');
+  background-image: url('./assets/knife/kiwi.png');
 }
 .knife-fruit-half-sprite--banana {
-  background-image: url('./assets/knife/banana.svg');
+  background-image: url('./assets/knife/banana.png');
 }
 .knife-fruit-half-sprite--orange {
-  background-image: url('./assets/knife/orange.svg');
+  background-image: url('./assets/knife/orange.png');
 }
 .knife-fruit-half-sprite--pineapple {
-  background-image: url('./assets/knife/pineapple.svg');
+  background-image: url('./assets/knife/pineapple.png');
+}
+.knife-fruit-half-sprite--golden_pomegranate {
+  background-image: url('./assets/knife/golden_pomegranate.png');
 }
 .knife-fruit-half-sprite--bomb {
-  background-image: url('./assets/knife/hazard_bomb.svg');
+  background-image: url('./assets/knife/hazard_bomb.png');
 }
 .knife-fruit-half-sprite--boot {
-  background-image: url('./assets/knife/hazard_boot.svg');
+  background-image: url('./assets/knife/hazard_boot.png');
+}
+
+.knife-juice--golden_pomegranate {
+  background: #e5a928;
+}
+
+.knife-combo--bonus {
+  color: #b7791f;
 }
 
 /* ---- Juice particles ---- */

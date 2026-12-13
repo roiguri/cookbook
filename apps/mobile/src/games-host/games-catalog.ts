@@ -86,13 +86,15 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'knife',
     name: 'אמנות הסכין',
     icon: '🔪',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/knife.png') as ImageSourcePropType,
     description: 'חתכו את הפירות, היזהרו מהמכשולים',
     defaultConfig: { toSlice: 30, maxStrikes: 3 },
     successMessage: 'כל הכבוד! חיתוך מושלם',
     loadingText: 'משחיזים את הסכינים... חכה רגע!',
     preferredOrientation: 'portrait',
     excludeFromRandom: true,
-    supportsNativePause: false,
+    supportsNativePause: true,
   },
   {
     key: 'chef-says',
