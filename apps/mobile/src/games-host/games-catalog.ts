@@ -46,13 +46,15 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'memory',
     name: 'משחק זיכרון',
     icon: '🧠',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/memory.png') as ImageSourcePropType,
     description: 'מצאו את הזוגות',
     defaultConfig: { rows: 3 },
     successMessage: 'כל הכבוד! הזיכרון שלך חד!',
     loadingText: 'זה עשוי לקחת מספר שניות... הנה משחק קטן בינתיים!',
     preferredOrientation: null,
     excludeFromRandom: false,
-    supportsNativePause: false,
+    supportsNativePause: true,
   },
   {
     key: 'burger',
