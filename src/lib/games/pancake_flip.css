@@ -1,35 +1,38 @@
-/* Pancake Flip — timing mini-game. Companion to pancake_flip.js.
-   Three pans in a row (a stovetop). Phones prefer portrait; the pans size
-   from the container width (cqi), so the row fits an upright phone.
-   Each pan exposes data-zone (empty | raw | golden | burnt), data-side and a
-   --progress custom property (0 → 1) that drive the visuals below. */
+/* Pancake Flip — cast-iron stovetop timing game. Companion to pancake_flip.js.
+   Uses hand-painted gouache cast-iron skillets & 5 pancake cook states, dynamic
+   golden-window progress rings, 2/3/4-pan responsive layouts, and pause curtain. */
 
 .pancake-game {
-  /* Local palette for the batter → golden → burnt ramp. */
   --batter: #f4e4b8;
   --golden: #dc9b34;
-  --brown: #8a5527;
   --char: #3a2a1d;
-  --pan-metal: #34302b;
 
-  /* Pans size from the game's own width (cqi), not the viewport, so they
-     fit both the desktop card and the fullscreen phone modal. */
-  container-type: inline-size;
+  container-type: size;
   position: relative;
   width: 100%;
-  min-height: 380px;
+  height: min(560px, calc(100dvh - 130px));
+  min-height: 440px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 16px;
+  gap: 10px;
+  padding-bottom: 14px;
   box-sizing: border-box;
-  background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-0) 100%);
+  background: linear-gradient(180deg, var(--surface-2) 0%, #ede4d3 100%);
   border-radius: var(--r-lg);
   overflow: hidden;
   user-select: none;
   font-family: var(--font-ui-he, var(--font-ui));
+}
+
+.pancake-start-img {
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 4px 8px rgba(45, 32, 20, 0.2));
 }
 
 /* ---- HUD ---- */
@@ -40,7 +43,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.62);
   backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--hairline);
 }
@@ -65,30 +68,104 @@
   animation: pancake-pop var(--dur-2) var(--ease-out);
 }
 
+.pancake-counter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pancake-streak {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #7c4a03;
+  background: #fde68a;
+  border: 1px solid #eab308;
+  border-radius: 999px;
+  padding: 2px 7px;
+  line-height: 1.2;
+}
+
+.pancake-streak[hidden] {
+  display: none;
+}
+
 .pancake-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-family: var(--font-mono, var(--font-ui));
   font-size: var(--step-2);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 
+.pancake-stack-icon {
+  color: #b45309;
+  flex-shrink: 0;
+}
+
 .pancake-counter-sep {
-  margin: 0 2px;
+  margin: 0 1px;
   color: var(--ink-3);
+}
+
+/* ---- Expansion Banner ---- */
+
+.pancake-banner {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  color: #fffbeb;
+  border: 2px solid #fde047;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease;
+}
+
+.pancake-banner--show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 /* ---- Stove ---- */
 
 .pancake-stove {
-  --pan: clamp(70px, min(24cqi, 40vh), 170px);
+  --pan: clamp(82px, min(26cqi, 38cqh), 148px);
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: clamp(12px, 4cqi, 32px);
+  gap: clamp(12px, 4cqi, 28px);
   padding: 8px 12px;
+  margin: auto 0;
 }
 
-.pancake-stove--paused .pancake-cake {
+.pancake-stove--2 {
+  --pan: clamp(104px, min(36cqi, 44cqh), 164px);
+  gap: clamp(20px, 6cqi, 40px);
+}
+
+.pancake-stove--4 {
+  --pan: clamp(78px, min(30cqi, 26cqh), 122px);
+  display: grid;
+  grid-template-columns: repeat(2, var(--pan));
+  row-gap: calc(var(--pan) * 0.58);
+  column-gap: clamp(22px, 7cqi, 42px);
+  justify-content: center;
+  align-content: center;
+}
+
+.pancake-stove--paused .pancake-cake,
+.pancake-stove--paused .pancake-pan {
   animation-play-state: paused;
 }
 
@@ -96,61 +173,59 @@
   position: relative;
   width: var(--pan);
   height: var(--pan);
-  /* Room for the handle under the pan. */
-  margin-bottom: calc(var(--pan) * 0.32);
+  margin-bottom: calc(var(--pan) * 0.4);
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #4a453e 0%, var(--pan-metal) 70%);
-  box-shadow:
-    inset 0 0 0 calc(var(--pan) * 0.045) #24211d,
-    var(--shadow-2);
+  background: transparent;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--dur-1) var(--ease-out);
 }
 
+.pancake-stove--4 .pancake-pan {
+  margin-bottom: 0;
+}
+
 .pancake-pan:active {
-  transform: scale(var(--press-scale, 0.97));
+  transform: scale(0.95);
 }
 
 .pancake-pan:focus-visible {
   outline: none;
-  box-shadow:
-    inset 0 0 0 calc(var(--pan) * 0.045) #24211d,
-    var(--shadow-2),
-    var(--ring);
+  box-shadow: var(--ring);
 }
 
-.pancake-handle {
+.pancake-skillet-img {
   position: absolute;
-  top: 96%;
-  left: 50%;
-  width: calc(var(--pan) * 0.14);
-  height: calc(var(--pan) * 0.34);
-  transform: translateX(-50%);
-  border-radius: 0 0 var(--r-sm) var(--r-sm);
-  background: linear-gradient(90deg, #24211d, #4a453e, #24211d);
+  top: -5.5%;
+  left: -5.5%;
+  width: 111%;
+  height: auto;
+  display: block;
+  background: transparent;
   pointer-events: none;
+  z-index: 1;
+  filter: drop-shadow(0 6px 10px rgba(28, 20, 14, 0.28));
 }
 
-/* Progress ring: a track with the golden window marked (60% → 100%), and the
-   current progress drawn on top. */
+/* Progress ring: track with golden window marked (--golden-deg -> 360deg) */
 .pancake-ring {
   position: absolute;
-  inset: calc(var(--pan) * -0.07);
+  inset: calc(var(--pan) * -0.09);
   border-radius: 50%;
   background:
     conic-gradient(rgba(31, 29, 24, 0.55) calc(var(--progress, 0) * 360deg), transparent 0),
     conic-gradient(
-      var(--hairline-strong) 0 216deg,
-      color-mix(in srgb, var(--primary) 70%, transparent) 216deg 360deg
+      rgba(60, 48, 36, 0.2) 0 var(--golden-deg, 216deg),
+      color-mix(in srgb, var(--primary) 78%, transparent) var(--golden-deg, 216deg) 360deg
     );
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
   pointer-events: none;
   opacity: 0;
+  z-index: 0;
   transition: opacity var(--dur-1) var(--ease-out);
 }
 
@@ -158,21 +233,28 @@
   opacity: 1;
 }
 
-/* ---- Pancake ---- */
+/* ---- Pancake Sprite ---- */
 
 .pancake-cake {
   position: absolute;
-  inset: 16%;
+  inset: 14%;
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
-  transform: scale(0.4);
+  z-index: 2;
+  transform: scale(0.35);
   transition:
     opacity var(--dur-1) var(--ease-out),
     transform var(--dur-1) var(--ease-out);
-  box-shadow:
-    inset 0 -4px 8px rgba(0, 0, 0, 0.12),
-    0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+.pancake-cake-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background: transparent;
+  filter: drop-shadow(0 2px 4px rgba(24, 16, 8, 0.3));
 }
 
 .pancake-pan:not([data-zone='empty']) .pancake-cake {
@@ -180,45 +262,38 @@
   transform: scale(1);
 }
 
-/* Raw: batter → golden over the first 60% of a side. */
-.pancake-pan[data-zone='raw'] .pancake-cake {
-  background: color-mix(in srgb, var(--golden) calc(var(--progress) / 0.6 * 85%), var(--batter));
+/* Subtle warming tint as side 1 batter approaches golden */
+.pancake-pan[data-zone='raw'][data-side='1'] .pancake-cake-img {
+  filter: sepia(calc(var(--progress, 0) * 0.45)) saturate(calc(1 + var(--progress, 0) * 0.4))
+    drop-shadow(0 2px 4px rgba(24, 16, 8, 0.3));
 }
 
-/* Golden: browns gradually but stays readable until it burns. */
-.pancake-pan[data-zone='golden'] .pancake-cake {
-  background: color-mix(
-    in srgb,
-    var(--brown) calc((var(--progress) - 0.6) / 0.4 * 55%),
-    var(--golden)
-  );
+/* Blueberry special subtle shimmer */
+.pancake-pan[data-special='blueberry'][data-zone='golden'] .pancake-cake-img {
+  filter: drop-shadow(0 0 8px rgba(139, 92, 246, 0.7)) drop-shadow(0 2px 4px rgba(24, 16, 8, 0.3));
 }
 
-/* Second side: show the cooked face with a few darker spots. */
-.pancake-pan[data-side='2']:not([data-zone='burnt']) .pancake-cake {
-  background-image:
-    radial-gradient(circle at 30% 35%, rgba(138, 85, 39, 0.35) 0 6%, transparent 7%),
-    radial-gradient(circle at 62% 58%, rgba(138, 85, 39, 0.3) 0 5%, transparent 6%),
-    radial-gradient(circle at 45% 70%, rgba(138, 85, 39, 0.25) 0 4%, transparent 5%);
-}
-
-.pancake-pan[data-zone='burnt'] .pancake-cake {
-  background: var(--char);
-}
-
-.pancake-pan[data-zone='burnt']::after {
-  content: '💨';
+/* Soft CSS rising smoke wisps when burnt (no emoji) */
+.pancake-smoke {
   position: absolute;
-  top: -18%;
+  top: -12%;
   left: 50%;
-  font-size: calc(var(--pan) * 0.3);
-  animation: pancake-smoke 800ms var(--ease-out) forwards;
+  width: 26%;
+  height: 26%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(90, 82, 74, 0.72) 0%, transparent 72%);
+  opacity: 0;
   pointer-events: none;
+  z-index: 3;
 }
 
-/* "Tap now" cue while golden. */
+.pancake-pan[data-zone='burnt'] .pancake-smoke {
+  animation: pancake-smoke 800ms var(--ease-out) forwards;
+}
+
+/* "Tap now" cue while golden */
 .pancake-pan[data-zone='golden'] {
-  animation: pancake-ready 900ms var(--ease) infinite;
+  animation: pancake-ready 850ms var(--ease) infinite;
 }
 
 .pancake-cake--pour {
@@ -247,7 +322,7 @@
     transform: translateY(0) rotateX(0);
   }
   50% {
-    transform: translateY(-45%) rotateX(180deg) scale(1.08);
+    transform: translateY(-48%) rotateX(180deg) scale(1.1);
   }
   100% {
     transform: translateY(0) rotateX(360deg);
@@ -268,25 +343,21 @@
 @keyframes pancake-ready {
   0%,
   100% {
-    box-shadow:
-      inset 0 0 0 calc(var(--pan) * 0.045) #24211d,
-      0 0 0 0 color-mix(in srgb, var(--primary) 60%, transparent);
+    filter: drop-shadow(0 0 0 rgba(92, 146, 72, 0.65));
   }
   50% {
-    box-shadow:
-      inset 0 0 0 calc(var(--pan) * 0.045) #24211d,
-      0 0 0 10px color-mix(in srgb, var(--primary) 0%, transparent);
+    filter: drop-shadow(0 0 12px rgba(92, 146, 72, 0.8));
   }
 }
 
 @keyframes pancake-smoke {
-  from {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(0.8);
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, 6px) scale(0.7);
   }
-  to {
+  100% {
     opacity: 0;
-    transform: translate(-50%, -60%) scale(1.3);
+    transform: translate(-50%, -44px) scale(2.1);
   }
 }
 
@@ -302,7 +373,8 @@
   display: flex;
   gap: 14px;
   font-size: var(--step--1);
-  color: var(--ink-3);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .pancake-legend-item::before {
@@ -328,19 +400,20 @@
   background: var(--char);
 }
 
-/* ---- Toast ---- */
+/* ---- High-contrast Toast Badges ---- */
 
 .pancake-toast {
   position: absolute;
   transform: translate(-50%, -40%);
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  font-weight: 700;
-  font-size: var(--step-0);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.95rem;
   pointer-events: none;
   opacity: 0;
-  z-index: 5;
+  z-index: 9;
   white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(20, 15, 10, 0.24);
   transition:
     opacity var(--dur-1) var(--ease-out),
     transform var(--dur-2) var(--ease-out);
@@ -348,24 +421,54 @@
 
 .pancake-toast--show {
   opacity: 1;
-  transform: translate(-50%, -110%);
+  transform: translate(-50%, -115%);
 }
 
 .pancake-toast--good {
-  background: var(--primary);
-  color: var(--button-color);
+  background: var(--primary-dark, #2f5e2e);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+.pancake-toast--special {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  color: #fffbeb;
+  border: 2px solid #fde047;
 }
 
 .pancake-toast--bad {
-  background: var(--secondary);
-  color: var(--button-color);
+  background: var(--secondary, #c94c3e);
+  color: #ffffff;
+  border: 2px solid #ffffff;
 }
 
-/* ---- Landscape phone: tighten vertical space ---- */
+/* ---- Pause Curtain ---- */
+
+.pancake-pause-curtain {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(250, 246, 236, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--ink);
+  z-index: 15;
+}
+
+.pancake-game.is-paused .pancake-pause-curtain {
+  display: flex;
+}
+
+/* ---- Landscape phone: keep pans in a single horizontal row ---- */
 
 @media (max-height: 500px) {
   .pancake-game {
     min-height: 0;
+    height: 100%;
     gap: 6px;
     padding-bottom: 8px;
   }
@@ -375,7 +478,17 @@
   }
 
   .pancake-stove {
-    --pan: clamp(70px, min(24cqi, 34vh), 150px);
+    --pan: clamp(70px, min(22cqi, 42cqh), 130px);
+  }
+
+  .pancake-stove--4 {
+    --pan: clamp(66px, min(19cqi, 40cqh), 112px);
+    display: flex;
+    gap: clamp(12px, 3cqi, 24px);
+  }
+
+  .pancake-stove--4 .pancake-pan {
+    margin-bottom: calc(var(--pan) * 0.36);
   }
 }
 

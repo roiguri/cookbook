@@ -116,6 +116,8 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'pancake',
     name: 'מחבת הפנקייקים',
     icon: '🥞',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/pancake.png') as ImageSourcePropType,
     description: 'הפכו והגישו בדיוק בזמן',
     defaultConfig: { toServe: 10, maxStrikes: 3 },
     successMessage: 'כל הכבוד! ערימת פנקייקים מושלמת',
