@@ -1,35 +1,71 @@
 import styles from './layer_cake.css?inline';
-import { START_OVERLAY_STYLES, showStartOverlay } from './game_start_overlay.js';
+import { START_OVERLAY_STYLES, formatDurationMs, showStartOverlay } from './game_start_overlay.js';
+import { playGameSound, playMusicalNote } from './game_audio.js';
 
-// Stacking game: a cake layer slides back and forth above the cake. Tap to
-// drop it. Whatever hangs over the layer below is trimmed off and falls, so
-// the cake narrows with every sloppy drop. A drop that misses the cake
-// entirely loses; stacking `toStack` layers wins. A near-perfect drop snaps
-// into place with no trim.
-//
-// Horizontal positions and widths are fractions of the field width, and the
-// layer height is a fraction of the field height (CSS container units), so a
-// rotation or resize just rescales the cake. Everything moves in one rAF
-// loop on elapsed time; pause() (rotate prompt) or a hidden tab freezes it.
+// Patisserie stacking game: a hand-painted gouache cake tier slides back and
+// forth above the cake. Tap to drop it. Overhang is trimmed off and tumbles
+// away. Near-perfect drops snap with ascending musical chimes — and every 5
+// consecutive Perfect Snaps places a Golden Caramel tier and widens the cake!
 
-const FLAVORS = ['sponge', 'pistachio', 'chocolate', 'strawberry'];
+const ASSETS = {
+  stand: new URL('./assets/cake/cake_stand.png', import.meta.url).href,
+  cherry: new URL('./assets/cake/cherry_topper.png', import.meta.url).href,
+  tile: new URL('./assets/tiles/cake.png', import.meta.url).href,
+};
 
-const TUNING = {
-  win: { toStack: 20 },
-  base: { width: 0.6 },
-  slide: {
-    // Field widths per second; speeds up with every layer.
+const FLAVORS = ['chocolate', 'vanilla', 'strawberry', 'pistachio'];
+const PERFECT_NOTES = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+
+const CAKE_SVG = `<svg class="cake-hud-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16v-5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v5z"/><path d="M7 12V9a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/><path d="M12 7V4"/><circle cx="12" cy="3" r="1"/></svg>`;
+
+const DIFFICULTY_PRESETS = {
+  easy: {
+    toStack: 12,
+    baseWidth: 0.68,
+    baseSpeed: 0.44,
+    speedPerLayer: 0.04,
+    maxSpeed: 0.95,
+    perfectTolerance: 0.024,
+    endless: false,
+  },
+  medium: {
+    toStack: 18,
+    baseWidth: 0.6,
     baseSpeed: 0.55,
     speedPerLayer: 0.045,
-    maxSpeed: 1.35,
-    // How far past each edge a layer may slide, as a fraction of its width.
+    maxSpeed: 1.3,
+    perfectTolerance: 0.016,
+    endless: false,
+  },
+  hard: {
+    toStack: 26,
+    baseWidth: 0.5,
+    baseSpeed: 0.68,
+    speedPerLayer: 0.042,
+    maxSpeed: 1.65,
+    perfectTolerance: 0.011,
+    endless: false,
+  },
+  endless: {
+    toStack: Infinity,
+    baseWidth: 0.6,
+    baseSpeed: 0.55,
+    speedPerLayer: 0.035,
+    maxSpeed: 1.85,
+    perfectTolerance: 0.015,
+    endless: true,
+  },
+};
+
+const TUNING = {
+  slide: {
     overhang: 0.75,
-    // Distance the layer travels past the cake's edge at each end.
     clearance: 0.05,
     maxFrameSec: 0.1,
   },
-  perfect: { tolerance: 0.012 },
-  camera: { keepBelow: 6 }, // start scrolling once the cake is this tall
+  widenStep: 0.06,
+  widenEveryPerfects: 5,
+  camera: { keepBelow: 6 },
   pacing: { trimFallMs: 700, endDelayMs: 650 },
 };
 
@@ -42,27 +78,36 @@ export class LayerCakeGame {
 
   constructor(container, config = {}) {
     this.container = container;
+    this.difficulty = config.difficulty || 'medium';
+    const preset = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
     this.config = Object.assign(
       {
-        toStack: TUNING.win.toStack,
         onComplete: null,
         onGameOver: null,
         onInteraction: null,
       },
+      preset,
       config,
     );
 
+    this.isEndless = Boolean(this.config.endless || this.difficulty === 'endless');
+    if (this.isEndless) {
+      this.config.toStack = Infinity;
+    }
+
     this.state = {
-      layers: [], // placed: { left, width } — index 0 is the base
-      moving: null, // { left, width, dir, el }
+      layers: [], // placed: { left, width, flavor, el } — index 0 is the base
+      moving: null, // { left, width, dir, flavor, el }
       isRunning: false,
       isPaused: false,
       perfectStreak: 0,
     };
 
+    this.gameEl = null;
     this.fieldEl = null;
     this.stackEl = null;
     this.stackedEl = null;
+    this.targetEl = null;
     this.toastEl = null;
     this.removeStartOverlay = null;
     this.rafId = null;
@@ -75,31 +120,81 @@ export class LayerCakeGame {
     this._onKeyDown = this.onKeyDown.bind(this);
   }
 
+  _applyDifficulty(nextDifficulty) {
+    const preset = DIFFICULTY_PRESETS[nextDifficulty] || DIFFICULTY_PRESETS.medium;
+    this.difficulty = nextDifficulty;
+    this.isEndless = Boolean(preset.endless || nextDifficulty === 'endless');
+    Object.assign(this.config, preset, {
+      difficulty: nextDifficulty,
+      toStack: this.isEndless ? Infinity : preset.toStack,
+    });
+    // Reset base layer width preview on stand
+    if (this.state.layers.length === 1) {
+      const base = this.state.layers[0];
+      const w = this.config.baseWidth;
+      base.left = (1 - w) / 2;
+      base.width = w;
+      this.positionLayer(base.el, base.left, base.width, 0);
+    }
+    this._updateCounterHud();
+  }
+
   start() {
     this.render();
     this.gameEl = this.container.querySelector('.cake-game');
     this.fieldEl = this.container.querySelector('.cake-field');
     this.stackEl = this.container.querySelector('.cake-stack');
     this.stackedEl = this.container.querySelector('#cake-stacked');
+    this.targetEl = this.container.querySelector('#cake-target');
     this.toastEl = this.container.querySelector('.cake-toast');
     this.fieldEl.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('keydown', this._onKeyDown);
 
-    // Base layer sits on the plate from the start.
-    const baseWidth = TUNING.base.width;
+    const baseWidth = this.config.baseWidth ?? 0.6;
     this.placeLayer({ left: (1 - baseWidth) / 2, width: baseWidth });
+    this._updateCounterHud();
 
     if (layerCakeIntroPending) {
       layerCakeIntroPending = false;
+      const progress = this.config.progress || null;
+      const instructions = this.isEndless
+        ? 'הקישו כדי להניח כל שכבה בדיוק מעל הקודמת! 5 הנחות מושלמות ברצף מרחיבות את העוגה עם שכבת קרמל זהובה.'
+        : 'הקישו כדי להניח שכבה. מה שבולט נחתך! 5 הנחות מושלמות ברצף מרחיבות את העוגה עם שכבת קרמל זהובה.';
+
       this.removeStartOverlay = showStartOverlay(this.gameEl, {
-        emoji: '🎂',
+        emoji: '',
         title: 'עוגת שכבות',
-        instructions: `שכבה זזה מעל העוגה — הקישו כדי להניח אותה. מה שבולט מעבר לשכבה שמתחת נחתך. פספסתם לגמרי? העוגה נגמרה. בנו ${this.config.toStack} שכבות!`,
+        instructions,
+        difficulties: this.config.difficultyOptions || undefined,
+        selectedDifficulty: this.difficulty,
+        stars: progress ? progress.stars : undefined,
+        getBestLabel: (diffKey) => {
+          const tier = progress?.tiers?.[diffKey];
+          if (!tier) return '';
+          if (diffKey === 'endless' && typeof tier.bestScore === 'number') {
+            return `שיא שכבות: ${tier.bestScore}`;
+          }
+          if (typeof tier.bestTimeMs === 'number') {
+            return `השיא שלך: ${formatDurationMs(tier.bestTimeMs)}`;
+          }
+          return '';
+        },
+        onDifficultyChange: (nextDiff) => {
+          this._applyDifficulty(nextDiff);
+          if (typeof this.config.onDifficultyChange === 'function') {
+            this.config.onDifficultyChange(nextDiff);
+          }
+        },
         onStart: () => {
           this.removeStartOverlay = null;
           this.beginPlay();
         },
       });
+
+      const emojiEl = this.gameEl.querySelector('.game-start-emoji');
+      if (emojiEl) {
+        emojiEl.innerHTML = `<img class="cake-start-img" src="${ASSETS.tile}" alt="" />`;
+      }
     } else {
       this.beginPlay();
     }
@@ -116,15 +211,17 @@ export class LayerCakeGame {
     if (!this.state.isPaused) this.startLoop();
   }
 
-  // --- Pause (GameWrapper calls these while the rotate prompt is up) ---
+  // --- Pause / Resume ---
 
   pause() {
     this.state.isPaused = true;
     this.stopLoop();
+    if (this.gameEl) this.gameEl.classList.add('is-paused');
   }
 
   resume() {
     this.state.isPaused = false;
+    if (this.gameEl) this.gameEl.classList.remove('is-paused');
     if (this.state.isRunning) this.startLoop();
   }
 
@@ -143,13 +240,14 @@ export class LayerCakeGame {
   // --- Loop ---
 
   stackedCount() {
-    // The base doesn't count toward the goal.
     return this.state.layers.length - 1;
   }
 
   speed() {
-    const { baseSpeed, speedPerLayer, maxSpeed } = TUNING.slide;
-    return Math.min(maxSpeed, baseSpeed + this.stackedCount() * speedPerLayer);
+    const base = this.config.baseSpeed ?? 0.55;
+    const per = this.config.speedPerLayer ?? 0.045;
+    const max = this.config.maxSpeed ?? 1.3;
+    return Math.min(max, base + this.stackedCount() * per);
   }
 
   loop(ts) {
@@ -175,9 +273,6 @@ export class LayerCakeGame {
     this.rafId = requestAnimationFrame(this._loop);
   }
 
-  // The slide always carries the layer fully clear of the cake on both
-  // sides (so a full miss is possible from the first layer), but never more
-  // than `overhang` of it off the field, so it stays visible.
   slideRange(width) {
     const top = this.state.layers[this.state.layers.length - 1];
     const gap = TUNING.slide.clearance;
@@ -193,9 +288,10 @@ export class LayerCakeGame {
     return FLAVORS[index % FLAVORS.length];
   }
 
-  makeLayerEl(index, extraClass = '') {
+  makeLayerEl(index, extraClass = '', flavorOverride = null) {
+    const flavor = flavorOverride || this.flavorFor(index);
     const el = document.createElement('div');
-    el.className = `cake-layer cake-layer--${this.flavorFor(index)} ${extraClass}`.trim();
+    el.className = `cake-layer cake-layer--${flavor} ${extraClass}`.trim();
     this.stackEl.appendChild(el);
     return el;
   }
@@ -206,23 +302,25 @@ export class LayerCakeGame {
     el.style.setProperty('--i', String(index));
   }
 
-  placeLayer({ left, width }) {
+  placeLayer({ left, width, flavor = null, perfect = false }) {
     const index = this.state.layers.length;
-    const el = this.makeLayerEl(index, 'cake-layer--placed');
+    const classes = ['cake-layer--placed'];
+    if (perfect) classes.push('cake-layer--perfect-flash');
+    const el = this.makeLayerEl(index, classes.join(' '), flavor);
     this.positionLayer(el, left, width, index);
-    this.state.layers.push({ left, width, el });
+    this.state.layers.push({ left, width, flavor: flavor || this.flavorFor(index), el });
     this.updateCamera();
   }
 
   spawnMoving() {
     const top = this.state.layers[this.state.layers.length - 1];
     const index = this.state.layers.length;
-    // Enter from alternating sides so the rhythm changes each layer.
     const fromLeft = index % 2 === 1;
     const { minLeft, maxLeft } = this.slideRange(top.width);
     const left = fromLeft ? minLeft : maxLeft;
-    const el = this.makeLayerEl(index, 'cake-layer--moving');
-    this.state.moving = { left, width: top.width, dir: fromLeft ? 1 : -1, el };
+    const flavor = this.flavorFor(index);
+    const el = this.makeLayerEl(index, 'cake-layer--moving', flavor);
+    this.state.moving = { left, width: top.width, dir: fromLeft ? 1 : -1, flavor, el };
     this.positionLayer(el, left, top.width, index);
   }
 
@@ -252,19 +350,42 @@ export class LayerCakeGame {
     this.state.moving = null;
     const below = this.state.layers[this.state.layers.length - 1];
     const index = this.state.layers.length;
+    const tolerance = this.config.perfectTolerance ?? 0.016;
 
-    // Near-perfect: snap onto the layer below, no trim.
-    if (Math.abs(m.left - below.left) <= TUNING.perfect.tolerance) {
+    // Near-perfect: snap onto the layer below, no trim!
+    if (Math.abs(m.left - below.left) <= tolerance) {
       m.el.remove();
       this.state.perfectStreak += 1;
-      this.placeLayer({ left: below.left, width: below.width });
-      this.showToast(
-        this.state.perfectStreak > 1 ? `מושלם ×${this.state.perfectStreak}!` : 'מושלם!',
-        true,
-      );
+
+      const isWidenMilestone = this.state.perfectStreak % TUNING.widenEveryPerfects === 0;
+      let nextLeft = below.left;
+      let nextWidth = below.width;
+      let placedFlavor = m.flavor;
+
+      if (isWidenMilestone) {
+        placedFlavor = 'gold';
+        const maxW = this.config.baseWidth ?? 0.6;
+        const grown = Math.min(maxW, below.width + TUNING.widenStep);
+        const center = below.left + below.width / 2;
+        nextWidth = grown;
+        nextLeft = Math.max(0.04, Math.min(0.96 - grown, center - grown / 2));
+        playGameSound('golden');
+        this.showToast('התרחבות! ✨', 'special');
+      } else {
+        const note =
+          PERFECT_NOTES[Math.min(this.state.perfectStreak - 1, PERFECT_NOTES.length - 1)];
+        playMusicalNote(note, 0.2);
+        this.showToast(
+          this.state.perfectStreak > 1 ? `מושלם ×${this.state.perfectStreak}!` : 'מושלם!',
+          'good',
+        );
+      }
+
+      this.placeLayer({ left: nextLeft, width: nextWidth, flavor: placedFlavor, perfect: true });
       this.afterPlace();
       return;
     }
+
     this.state.perfectStreak = 0;
 
     const overlapLeft = Math.max(m.left, below.left);
@@ -272,32 +393,40 @@ export class LayerCakeGame {
     const overlap = overlapRight - overlapLeft;
 
     if (overlap <= 0) {
-      // Missed the cake entirely: the whole layer falls.
-      this.dropPiece(m.el, m.left, m.width, index);
-      this.showToast('השכבה נפלה!', false);
-      this.finish(() => this.config.onGameOver && this.config.onGameOver('השכבה נפלה מהעוגה!'));
+      playGameSound('error');
+      this.dropPiece(m.el, m.left, m.width, index, m.flavor);
+      this.showToast('השכבה נפלה!', 'bad');
+      const finalCount = this.stackedCount();
+      const msg = this.isEndless ? `העוגה הגיעה ל-${finalCount} שכבות!` : 'השכבה נפלה מהעוגה!';
+      this.finish(
+        () =>
+          this.config.onGameOver &&
+          (this.isEndless
+            ? this.config.onGameOver(msg, { score: finalCount })
+            : this.config.onGameOver(msg)),
+      );
       return;
     }
 
-    // Trim the overhang and let it fall.
+    playGameSound('pop');
     m.el.remove();
-    if (m.left < below.left) this.dropPiece(null, m.left, below.left - m.left, index);
-    else this.dropPiece(null, overlapRight, m.left + m.width - overlapRight, index);
-    this.placeLayer({ left: overlapLeft, width: overlap });
+    if (m.left < below.left) this.dropPiece(null, m.left, below.left - m.left, index, m.flavor);
+    else this.dropPiece(null, overlapRight, m.left + m.width - overlapRight, index, m.flavor);
+    this.placeLayer({ left: overlapLeft, width: overlap, flavor: m.flavor });
     this.afterPlace();
   }
 
   afterPlace() {
     const stacked = this.stackedCount();
-    if (this.stackedEl) this.stackedEl.textContent = String(stacked);
-    if (stacked >= this.config.toStack) {
-      // Cherry on top, centred on the last layer.
+    this._updateCounterHud();
+    if (!this.isEndless && stacked >= this.config.toStack) {
       const top = this.state.layers[this.state.layers.length - 1];
       const cherry = this.container.querySelector('.cake-cherry');
       if (cherry) {
         cherry.style.setProperty('--i', String(this.state.layers.length));
         cherry.style.setProperty('--c', (top.left + top.width / 2).toFixed(4));
       }
+      playGameSound('golden');
       this.gameEl.classList.add('cake-game--done');
       this.finish(() => this.config.onComplete && this.config.onComplete());
       return;
@@ -305,10 +434,8 @@ export class LayerCakeGame {
     this.spawnMoving();
   }
 
-  // A falling piece: either an existing element (whole layer) or a new
-  // trimmed sliver. Removed once its fall animation ends.
-  dropPiece(el, left, width, index) {
-    const piece = el || this.makeLayerEl(index);
+  dropPiece(el, left, width, index, flavor = null) {
+    const piece = el || this.makeLayerEl(index, '', flavor);
     piece.classList.remove('cake-layer--moving');
     piece.classList.add(
       'cake-layer--falling',
@@ -334,10 +461,17 @@ export class LayerCakeGame {
     this.timeouts.add(id);
   }
 
-  showToast(text, good) {
+  _updateCounterHud() {
+    if (this.stackedEl) this.stackedEl.textContent = String(this.stackedCount());
+    if (this.targetEl) {
+      this.targetEl.textContent = this.isEndless ? '∞' : String(this.config.toStack);
+    }
+  }
+
+  showToast(text, kind) {
     if (!this.toastEl) return;
     this.toastEl.textContent = text;
-    this.toastEl.className = `cake-toast cake-toast--${good ? 'good' : 'bad'}`;
+    this.toastEl.className = `cake-toast cake-toast--${kind}`;
     void this.toastEl.offsetWidth;
     this.toastEl.classList.add('cake-toast--show');
   }
@@ -349,22 +483,26 @@ export class LayerCakeGame {
         <div class="cake-hud">
           <span class="cake-hint">הקישו כדי להניח שכבה</span>
           <span class="cake-counter" dir="ltr" aria-label="שכבות">
-            🎂 <span id="cake-stacked">0</span><span class="cake-counter-sep">/</span><span>${this.config.toStack}</span>
+            ${CAKE_SVG}<span id="cake-stacked">0</span><span class="cake-counter-sep">/</span><span id="cake-target">${this.isEndless ? '∞' : this.config.toStack}</span>
           </span>
         </div>
         <div class="cake-field" role="button" aria-label="הקישו כדי להניח שכבה">
           <div class="cake-stack">
-            <div class="cake-plate" aria-hidden="true"></div>
-            <div class="cake-cherry" aria-hidden="true">🍒</div>
+            <img class="cake-stand-img" src="${ASSETS.stand}" alt="" draggable="false" aria-hidden="true" />
+            <div class="cake-cherry" aria-hidden="true">
+              <img class="cake-cherry-img" src="${ASSETS.cherry}" alt="" draggable="false" />
+            </div>
           </div>
           <div class="cake-toast" aria-live="polite"></div>
         </div>
+        <div class="cake-pause-curtain" aria-hidden="true">מושהה</div>
       </div>
     `;
   }
 
   destroy() {
     this.state.isRunning = false;
+    this.state.isPaused = false;
     this.stopLoop();
     for (const id of this.timeouts) clearTimeout(id);
     this.timeouts.clear();
@@ -380,6 +518,7 @@ export class LayerCakeGame {
     this.fieldEl = null;
     this.stackEl = null;
     this.stackedEl = null;
+    this.targetEl = null;
     this.toastEl = null;
     this.container.innerHTML = '';
   }

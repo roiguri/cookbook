@@ -1,9 +1,6 @@
 import { jest } from '@jest/globals';
 import { LayerCakeGame } from 'src/lib/games/layer_cake.js';
 
-// The base layer spans 0.2–0.8 of the field. Tests place the moving layer
-// exactly by writing state.moving.left before dropping, so outcomes don't
-// depend on slide timing.
 function setup(config = {}) {
   document.body.innerHTML = '<div id="host"></div>';
   const host = document.getElementById('host');
@@ -46,12 +43,14 @@ describe('LayerCakeGame', () => {
     jest.restoreAllMocks();
   });
 
-  test('start card gates play; base layer on the plate, no moving layer yet', () => {
+  test('start card with illustrated tile gates play; base layer on stand, no moving layer yet', () => {
     document.body.innerHTML = '<div id="host"></div>';
     const host = document.getElementById('host');
     const onInteraction = jest.fn();
     const game = new LayerCakeGame(host, { onInteraction });
     game.start();
+    expect(host.querySelector('.cake-start-img')).not.toBeNull();
+    expect(host.querySelector('.cake-stand-img')).not.toBeNull();
     expect(game.state.layers).toHaveLength(1);
     expect(game.state.moving).toBeNull();
     tap(host);
@@ -71,8 +70,6 @@ describe('LayerCakeGame', () => {
     for (let i = 0; i < 80; i++) {
       advance(50);
       seen.add(game.state.moving.dir);
-      // Base 0.2–0.8, layer width 0.6: slides from fully left of the cake
-      // (−0.45) to fully right of it (0.85).
       expect(game.state.moving.left).toBeGreaterThanOrEqual(-0.45 - 1e-9);
       expect(game.state.moving.left).toBeLessThanOrEqual(0.85 + 1e-9);
     }
@@ -82,46 +79,85 @@ describe('LayerCakeGame', () => {
 
   test('an offset drop trims the overhang', () => {
     const { host, game } = setup({ toStack: 5 });
-    dropAt(game, host, 0.3); // 0.3–0.9 over 0.2–0.8 → keeps 0.3–0.8
+    dropAt(game, host, 0.3);
     expect(top(game).left).toBeCloseTo(0.3);
     expect(top(game).width).toBeCloseTo(0.5);
     expect(stacked(host)).toBe('1');
     expect(host.querySelectorAll('.cake-layer--falling')).toHaveLength(1);
     advance(800);
     expect(host.querySelectorAll('.cake-layer--falling')).toHaveLength(0);
-    // Next layer has the trimmed width.
     expect(game.state.moving.width).toBeCloseTo(0.5);
     game.destroy();
   });
 
-  test('a near-perfect drop snaps with no trim', () => {
+  test('a near-perfect drop snaps with no trim and golden seam flash', () => {
     const { host, game } = setup({ toStack: 5 });
     dropAt(game, host, 0.205);
     expect(top(game).left).toBeCloseTo(0.2);
     expect(top(game).width).toBeCloseTo(0.6);
     expect(host.querySelectorAll('.cake-layer--falling')).toHaveLength(0);
+    expect(top(game).el.classList.contains('cake-layer--perfect-flash')).toBe(true);
     expect(host.querySelector('.cake-toast').textContent).toContain('מושלם');
     game.destroy();
   });
 
+  test('5 consecutive perfect drops place a golden caramel tier and widen the cake', () => {
+    const { host, game } = setup({ toStack: 10 });
+    // First trim the cake down from 0.60 to 0.45
+    dropAt(game, host, 0.35);
+    expect(top(game).width).toBeCloseTo(0.45);
+
+    // Now land 5 perfect drops in a row
+    for (let i = 0; i < 5; i++) {
+      dropAt(game, host, top(game).left);
+    }
+    expect(top(game).flavor).toBe('gold');
+    expect(top(game).width).toBeCloseTo(0.51); // 0.45 + 0.06 widen bonus!
+    expect(host.querySelector('.cake-toast').textContent).toContain('התרחבות');
+    game.destroy();
+  });
+
+  test('easy uses wider base (0.68) and hard uses narrower base (0.50)', () => {
+    const easy = setup({ difficulty: 'easy' });
+    expect(easy.game.state.layers[0].width).toBeCloseTo(0.68);
+    easy.game.destroy();
+
+    LayerCakeGame.resetSession();
+    const hard = setup({ difficulty: 'hard' });
+    expect(hard.game.state.layers[0].width).toBeCloseTo(0.5);
+    hard.game.destroy();
+  });
+
   test('missing the cake entirely loses — possible from the first layer', () => {
     const { host, game, onGameOver, onComplete } = setup();
-    // The slide reaches fully past the base on both sides.
     advance(5000);
-    dropAt(game, host, -0.45); // −0.45–0.15 vs base 0.2–0.8: no overlap
+    dropAt(game, host, -0.45);
     advance(800);
     expect(onGameOver).toHaveBeenCalledWith('השכבה נפלה מהעוגה!');
     expect(onComplete).not.toHaveBeenCalled();
     game.destroy();
   });
 
-  test('stacking toStack layers wins and shows the cherry', () => {
+  test('endless mode reports stacked tower height as score on miss', () => {
+    const { host, game, onGameOver } = setup({ difficulty: 'endless', endless: true });
+    expect(host.querySelector('#cake-target').textContent).toBe('∞');
+    dropAt(game, host, top(game).left);
+    dropAt(game, host, top(game).left);
+    dropAt(game, host, -0.45); // miss
+    advance(800);
+    expect(onGameOver).toHaveBeenCalledTimes(1);
+    expect(onGameOver.mock.calls[0][1]).toEqual({ score: 2 });
+    game.destroy();
+  });
+
+  test('stacking toStack layers wins and drops the painted cherry topper', () => {
     const { host, game, onComplete } = setup({ toStack: 3 });
     for (let i = 0; i < 3; i++) dropAt(game, host, top(game).left);
     expect(host.querySelector('.cake-game').classList.contains('cake-game--done')).toBe(true);
+    expect(host.querySelector('.cake-cherry-img')).not.toBeNull();
     advance(800);
     expect(onComplete).toHaveBeenCalledTimes(1);
-    tap(host); // no more drops after the end
+    tap(host);
     expect(game.state.layers).toHaveLength(4);
     game.destroy();
   });
@@ -144,16 +180,18 @@ describe('LayerCakeGame', () => {
     game.destroy();
   });
 
-  test('pause freezes the slide and ignores drops; resume continues', () => {
+  test('pause freezes slide behind pause curtain and ignores drops; resume continues', () => {
     const { host, game } = setup();
     advance(200);
     const left = game.state.moving.left;
     game.pause();
+    expect(host.querySelector('.cake-game').classList.contains('is-paused')).toBe(true);
     advance(5000);
     expect(game.state.moving.left).toBe(left);
     tap(host);
     expect(game.state.layers).toHaveLength(1);
     game.resume();
+    expect(host.querySelector('.cake-game').classList.contains('is-paused')).toBe(false);
     advance(200);
     expect(game.state.moving.left).not.toBe(left);
     game.destroy();
@@ -161,7 +199,7 @@ describe('LayerCakeGame', () => {
 
   test('destroy removes listeners and pending callbacks', () => {
     const { host, game, onComplete } = setup({ toStack: 1 });
-    dropAt(game, host, top(game).left); // win pending
+    dropAt(game, host, top(game).left);
     game.destroy();
     advance(2000);
     expect(onComplete).not.toHaveBeenCalled();

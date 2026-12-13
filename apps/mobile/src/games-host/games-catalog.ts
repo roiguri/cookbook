@@ -144,8 +144,10 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'cake',
     name: 'עוגת שכבות',
     icon: '🎂',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/cake.png') as ImageSourcePropType,
     description: 'בנו עוגה גבוהה, שכבה אחר שכבה',
-    defaultConfig: { toStack: 20 },
+    defaultConfig: { toStack: 18 },
     successMessage: 'כל הכבוד! עוגה מושלמת',
     loadingText: 'אופים שכבות... חכה רגע!',
     preferredOrientation: 'portrait',

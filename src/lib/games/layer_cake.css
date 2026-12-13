@@ -1,30 +1,32 @@
-/* Layer Cake — stacking mini-game. Companion to layer_cake.js.
-   The field is a size container: layer height and the plate use cqh, and
-   each layer's left/width are fractions of the field width (--l, --w), so
-   the cake rescales on rotation. --i is the layer's index from the plate,
-   --cam scrolls the stack down once the cake gets tall. Phones prefer
-   portrait (a tall cake). */
+/* Layer Cake — Parisian patisserie stacking mini-game. Companion to layer_cake.js.
+   Uses hand-painted porcelain pedestal stand, 5 seamless gouache frosted-drip cake
+   tier textures with cylindrical 3D lighting wrap, whipped-cream cherry topper,
+   golden perfect-snap seam flash, and frosted pause curtain. */
 
 .cake-game {
-  --sponge: #f0d39a;
-  /* No cream: it disappears against the parchment background. */
-  --pistachio: #b8cf8a;
-  --chocolate: #6b4226;
-  --strawberry: #f2a3ad;
-
   position: relative;
+  container-type: size;
   width: 100%;
-  min-height: 420px;
-  height: calc(100vh - 340px);
-  max-height: 640px;
+  min-height: 440px;
+  height: min(580px, calc(100dvh - 130px));
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-0) 100%);
+  background: linear-gradient(180deg, #fdf8ee 0%, #f5e9dc 100%);
   border-radius: var(--r-lg);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
   font-family: var(--font-ui-he, var(--font-ui));
+}
+
+.cake-start-img {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+  background: transparent;
+  filter: drop-shadow(0 4px 8px rgba(45, 32, 20, 0.18));
 }
 
 /* ---- HUD ---- */
@@ -35,33 +37,42 @@
   justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--hairline);
 }
 
 .cake-hint {
   font-size: var(--step--1);
-  color: var(--ink-3);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .cake-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-family: var(--font-mono, var(--font-ui));
   font-size: var(--step-2);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 
+.cake-hud-icon {
+  color: #b45309;
+  flex-shrink: 0;
+}
+
 .cake-counter-sep {
-  margin: 0 2px;
+  margin: 0 1px;
   color: var(--ink-3);
 }
 
 /* ---- Field ---- */
 
 .cake-field {
-  --layer-h: 7cqh;
-  --floor: 7cqh; /* top of the plate */
+  --layer-h: 7.5cqh;
+  --floor: 15.5cqh; /* flat top surface of the porcelain cake stand */
 
   position: relative;
   flex: 1 1 auto;
@@ -80,17 +91,24 @@
   transition: transform var(--dur-2) var(--ease-out);
 }
 
-.cake-plate {
+/* Hand-painted porcelain pedestal cake stand */
+.cake-stand-img {
   position: absolute;
-  left: 8%;
-  width: 84%;
-  bottom: calc(var(--floor) - 2.5cqh);
-  height: 3.5cqh;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 30%, #ffffff 0%, #e7e1d6 80%);
-  box-shadow: 0 6px 14px rgba(31, 29, 24, 0.2);
+  left: 50%;
+  bottom: 1.5cqh;
+  transform: translateX(-50%);
+  width: min(86%, 340px);
+  height: 15cqh;
+  object-fit: contain;
+  object-position: center top;
+  display: block;
+  background: transparent;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(45, 28, 16, 0.22));
+  z-index: 0;
 }
 
+/* Painted patisserie cake tier with cylindrical 3D light-to-shadow wrap */
 .cake-layer {
   position: absolute;
   left: calc(var(--l, 0) * 100%);
@@ -99,42 +117,85 @@
   height: var(--layer-h);
   border-radius: 6px;
   box-sizing: border-box;
+  background-color: #f0d39a;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(38, 20, 10, 0.22) 0%,
+      rgba(255, 255, 255, 0.14) 24%,
+      rgba(255, 255, 255, 0.03) 56%,
+      rgba(38, 20, 10, 0.26) 100%
+    ),
+    var(--tier-tex);
+  background-size:
+    100% 100%,
+    auto 100%;
+  background-position: center, center;
+  background-repeat: no-repeat, repeat-x;
+  border: 1.5px solid rgba(72, 46, 28, 0.55);
   box-shadow:
-    inset 0 -3px 0 rgba(0, 0, 0, 0.08),
-    0 1px 0 rgba(0, 0, 0, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -3px 4px rgba(38, 20, 10, 0.22),
+    0 2px 4px rgba(38, 20, 10, 0.18);
+  z-index: 1;
 }
 
-/* Frosting line on top of every layer. */
-.cake-layer::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 22%;
-  border-radius: 6px 6px 40% 40% / 6px 6px 100% 100%;
-  background: rgba(255, 255, 255, 0.55);
+.cake-layer--vanilla {
+  --tier-tex: url('./assets/cake/tier_vanilla.png');
 }
 
-.cake-layer--sponge {
-  background: var(--sponge);
-}
-.cake-layer--pistachio {
-  background: var(--pistachio);
-}
 .cake-layer--chocolate {
-  background: var(--chocolate);
+  --tier-tex: url('./assets/cake/tier_chocolate.png');
 }
+
 .cake-layer--strawberry {
-  background: var(--strawberry);
+  --tier-tex: url('./assets/cake/tier_strawberry.png');
+}
+
+.cake-layer--pistachio {
+  --tier-tex: url('./assets/cake/tier_pistachio.png');
+}
+
+.cake-layer--gold {
+  --tier-tex: url('./assets/cake/tier_gold.png');
+  border-color: #b45309;
+  box-shadow:
+    0 0 12px rgba(250, 204, 21, 0.65),
+    inset 0 1px 0 rgba(255, 251, 235, 0.7),
+    inset 0 -3px 4px rgba(120, 53, 15, 0.25);
 }
 
 .cake-layer--moving {
   box-shadow:
-    inset 0 -3px 0 rgba(0, 0, 0, 0.08),
-    0 6px 10px rgba(31, 29, 24, 0.22);
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 8px 14px rgba(38, 20, 10, 0.28);
+  z-index: 2;
 }
 
 .cake-layer--placed {
   animation: cake-settle 180ms var(--ease-out);
+}
+
+.cake-layer--perfect-flash::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 7px;
+  border: 2px solid #fde047;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.85);
+  pointer-events: none;
+  animation: cake-perfect-glow 520ms ease-out forwards;
+}
+
+@keyframes cake-perfect-glow {
+  0% {
+    opacity: 1;
+    transform: scale(1.01, 1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04, 1.12);
+  }
 }
 
 @keyframes cake-settle {
@@ -142,16 +203,16 @@
     transform: translateY(-20%);
   }
   60% {
-    transform: translateY(4%) scaleY(0.9);
+    transform: translateY(4%) scaleY(0.92);
   }
   100% {
     transform: none;
   }
 }
 
-/* Trimmed slivers and missed layers tumble off the cake. */
+/* Trimmed slivers and missed layers tumble off the cake */
 .cake-layer--falling {
-  z-index: 2;
+  z-index: 3;
   pointer-events: none;
 }
 
@@ -177,91 +238,126 @@
   }
 }
 
+/* Painted whipped-cream cherry topper */
 .cake-cherry {
   position: absolute;
   left: calc(var(--c, 0.5) * 100%);
   bottom: calc(var(--floor) + var(--i, 0) * var(--layer-h) - 1cqh);
+  width: calc(var(--layer-h) * 2.1);
+  height: calc(var(--layer-h) * 2.1);
   transform: translateX(-50%);
-  font-size: calc(var(--layer-h) * 1.3);
-  line-height: 1;
   opacity: 0;
   pointer-events: none;
+  z-index: 4;
+}
+
+.cake-cherry-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  display: block;
+  background: transparent;
+  filter: drop-shadow(0 3px 5px rgba(38, 20, 10, 0.25));
 }
 
 .cake-game--done .cake-cherry {
-  animation: cake-cherry 450ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: cake-cherry 480ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
 @keyframes cake-cherry {
   from {
     opacity: 0;
-    transform: translate(-50%, -120%);
+    transform: translate(-50%, -120%) scale(0.7);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translate(-50%, 0) scale(1);
   }
 }
 
-/* ---- Toast ---- */
+/* ---- High-contrast Toast Pills ---- */
 
 .cake-toast {
   position: absolute;
-  top: 12px;
+  top: 14px;
   left: 50%;
   transform: translate(-50%, -6px);
-  padding: 4px 14px;
-  border-radius: var(--r-pill);
-  font-weight: 700;
-  color: var(--button-color);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #ffffff;
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
-  z-index: 3;
+  z-index: 6;
+  box-shadow: 0 3px 10px rgba(20, 15, 10, 0.24);
 }
 
 .cake-toast--good {
-  background: var(--primary);
+  background: var(--primary-dark, #2f5e2e);
+  border: 2px solid #ffffff;
+}
+
+.cake-toast--special {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  color: #fffbeb;
+  border: 2px solid #fde047;
 }
 
 .cake-toast--bad {
-  background: var(--secondary);
+  background: var(--secondary, #c94c3e);
+  border: 2px solid #ffffff;
 }
 
 .cake-toast--show {
-  animation: cake-toast 900ms var(--ease-out);
+  animation: cake-toast 920ms var(--ease-out);
 }
 
 @keyframes cake-toast {
   0% {
     opacity: 0;
-    transform: translate(-50%, -6px);
+    transform: translate(-50%, -6px) scale(0.85);
   }
-  15%,
+  18%,
   75% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translate(-50%, 0) scale(1);
   }
   100% {
     opacity: 0;
+    transform: translate(-50%, -8px) scale(0.95);
   }
 }
 
-/* ---- Phones ---- */
+/* ---- Pause Curtain ---- */
 
-@media (max-width: 600px) {
-  .cake-game {
-    min-height: 420px;
-    height: calc(100vh - 160px);
-  }
+.cake-pause-curtain {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(250, 246, 236, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--ink);
+  z-index: 15;
 }
 
-/* Landscape phone (after "continue anyway"): shorter field, thicker
-   layers relative to it so they stay tappable-looking. */
+.cake-game.is-paused .cake-pause-curtain {
+  display: flex;
+}
+
+/* ---- Landscape phone ---- */
+
 @media (max-height: 500px) {
   .cake-game {
     min-height: 0;
-    height: calc(100vh - 90px);
+    height: 100%;
   }
 
   .cake-hud {
@@ -269,13 +365,15 @@
   }
 
   .cake-field {
-    --layer-h: 9cqh;
+    --layer-h: 9.5cqh;
+    --floor: 18cqh;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cake-layer--placed,
-  .cake-game--done .cake-cherry {
+  .cake-game--done .cake-cherry,
+  .cake-layer--perfect-flash::after {
     animation-duration: 1ms;
   }
 
