@@ -241,7 +241,54 @@
   opacity: 1;
 }
 
+.overlay-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.overlay-confetti-piece {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  width: 9px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--c, #eab308);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.4);
+  animation: gw-confetti-burst 1150ms cubic-bezier(0.18, 0.72, 0.28, 1) var(--delay, 0ms) forwards;
+}
+
+.overlay-confetti-piece.is-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+@keyframes gw-confetti-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px) + 56px))
+      scale(0.95) rotate(var(--rot, 180deg));
+  }
+}
+
 .overlay-content {
+  position: relative;
+  z-index: 1;
   margin: auto;
   display: flex;
   flex-direction: column;
@@ -302,6 +349,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .overlay-confetti {
+    display: none;
+  }
   .overlay-content {
     transform: none;
     transition: none;

@@ -478,6 +478,7 @@ export class GameWrapper {
         ${rotateBlock}
 
         <div class="game-overlay" style="display: none;">
+          <div class="overlay-confetti" aria-hidden="true"></div>
           <div class="overlay-content">
             <div class="overlay-icon">${GAME_UI_ICONS.trophy}</div>
             <div class="overlay-new-best" hidden>${GAME_UI_ICONS.sparkle}<span>שיא חדש!</span></div>
@@ -754,6 +755,30 @@ export class GameWrapper {
 
     content.classList.remove('success-theme', 'failure-theme');
     content.classList.add(isSuccess ? 'success-theme' : 'failure-theme');
+
+    const confettiEl = this.container.querySelector('.overlay-confetti');
+    if (confettiEl) {
+      confettiEl.innerHTML = '';
+      if (isSuccess || isNewBest) {
+        const palette = ['#eab308', '#6a994e', '#c94c3e', '#f59e0b', '#fde68a'];
+        const count = 22;
+        const pieces = [];
+        for (let i = 0; i < count; i += 1) {
+          const angle = ((i / count) * 360 + (i % 3) * 9) * (Math.PI / 180);
+          const dist = 75 + (i % 5) * 26;
+          const dx = Math.round(Math.cos(angle) * dist);
+          const dy = Math.round(Math.sin(angle) * dist * 0.72 - 18);
+          const rot = (i % 2 === 0 ? 1 : -1) * (120 + (i % 4) * 55);
+          const delay = (i % 6) * 28;
+          const color = palette[i % palette.length];
+          const isDot = i % 3 === 0;
+          pieces.push(
+            `<span class="overlay-confetti-piece${isDot ? ' is-dot' : ''}" style="--dx:${dx}px;--dy:${dy}px;--rot:${rot}deg;--delay:${delay}ms;--c:${color};"></span>`,
+          );
+        }
+        confettiEl.innerHTML = pieces.join('');
+      }
+    }
 
     if (overlay) {
       overlay.style.display = 'flex';
