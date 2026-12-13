@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [development, staging, main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, Test, Typecheck & Web Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+            apps/mobile/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install functions dependencies
+        run: npm --prefix functions ci
+
+      - name: Install mobile dependencies
+        run: npm --prefix apps/mobile ci
+
+      - name: Install Pillow for validator calibration tests
+        run: python3 -m pip install --quiet pillow
+
+      - name: Check shared design tokens
+        run: npm run check:tokens
+
+      - name: Lint (Web & Shared JS)
+        run: npm run lint
+
+      - name: Unit tests & Mobile architecture guard
+        run: npm test
+
+      - name: Mobile TypeScript typecheck
+        run: npm --prefix apps/mobile run typecheck
+
+      - name: Verify Web Vite build
+        run: npm run build
