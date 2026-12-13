@@ -101,6 +101,10 @@ export default function GamesScreen() {
     ],
   };
 
+  const totalStars = GAMES_CATALOG.reduce((sum, g) => sum + getStarsForGame(progress, g.key), 0);
+  const maxTotalStars = GAMES_CATALOG.length * 3;
+  const masteryPct = maxTotalStars > 0 ? Math.min(100, (totalStars / maxTotalStars) * 100) : 0;
+
   return (
     <View testID="games-screen" style={styles.screen}>
       <StackHeader title="" onBack={handleExit} />
@@ -115,6 +119,19 @@ export default function GamesScreen() {
         <Animated.View style={[styles.hero, heroAnimatedStyle]}>
           <Text style={styles.heroTitle}>פינת המשחקים</Text>
           <Text style={styles.heroSubtitle}>מצאת את האיסטר אג. הנה הפסקה קטנה.</Text>
+          <View
+            testID="games-mastery-pill"
+            style={[styles.masteryPill, shadows.level1]}
+            accessibilityLabel={`סך הכל ${totalStars} מתוך ${maxTotalStars} כוכבים`}
+          >
+            <Ionicons name="star" size={14} color={colors.caution} />
+            <Text style={styles.masteryText}>
+              {totalStars} / {maxTotalStars}
+            </Text>
+            <View style={styles.masteryTrack}>
+              <View style={[styles.masteryFill, { width: `${masteryPct}%` }]} />
+            </View>
+          </View>
         </Animated.View>
 
         <View testID="games-grid" style={styles.grid}>
@@ -280,6 +297,36 @@ const styles = StyleSheet.create({
     ...fontStyles.body,
     color: colors.ink3,
     textAlign: 'center',
+  },
+  masteryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+  },
+  masteryText: {
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.bodyBold,
+    color: colors.ink,
+    includeFontPadding: false,
+  },
+  masteryTrack: {
+    width: 82,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface2,
+    overflow: 'hidden',
+  },
+  masteryFill: {
+    height: '100%',
+    borderRadius: radii.pill,
+    backgroundColor: colors.caution,
   },
   grid: {
     flexDirection: 'row',

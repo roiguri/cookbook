@@ -97,11 +97,16 @@ export default {
     const store = this._gameProgressStore;
     const renderStars = this._renderStarsSvg;
     const fmt = this._formatDurationMs;
+    const games = this._GameWrapper.list();
 
-    this._chooser.innerHTML = this._GameWrapper
-      .list()
+    let totalStars = 0;
+    const maxTotalStars = games.length * 3;
+
+    this._chooser.innerHTML = games
       .map((g, i) => {
         const prog = store.getGameProgress(g.key);
+        totalStars += prog.stars;
+        const isMastered = prog.stars >= 3;
         const endlessScore = prog.tiers?.endless?.bestScore;
         let bestText = '';
         if (typeof endlessScore === 'number') {
@@ -117,7 +122,7 @@ export default {
           : `<span class="games-page-card-icon" aria-hidden="true">${g.icon}</span>`;
 
         return `
-          <button class="games-page-card" type="button" data-game-key="${g.key}" style="--card-i: ${i};">
+          <button class="games-page-card${isMastered ? ' games-page-card--mastered' : ''}" type="button" data-game-key="${g.key}" style="--card-i: ${i};">
             <span class="games-page-card-art">${artHtml}</span>
             <span class="games-page-card-name">${g.name}</span>
             <span class="games-page-card-desc">${g.description}</span>
@@ -129,6 +134,17 @@ export default {
         `;
       })
       .join('');
+
+    const masteryEl = document.getElementById('games-page-mastery');
+    if (masteryEl) {
+      const pct = maxTotalStars > 0 ? Math.min(100, (totalStars / maxTotalStars) * 100) : 0;
+      masteryEl.setAttribute('aria-label', `סך הכל ${totalStars} מתוך ${maxTotalStars} כוכבים`);
+      masteryEl.innerHTML = `
+        <svg class="games-page-mastery-star" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>
+        <span class="games-page-mastery-count" dir="ltr">${totalStars} / ${maxTotalStars}</span>
+        <span class="games-page-mastery-track" aria-hidden="true"><span class="games-page-mastery-fill" style="width: ${pct.toFixed(1)}%;"></span></span>
+      `;
+    }
   },
 
   _isMobile() {
