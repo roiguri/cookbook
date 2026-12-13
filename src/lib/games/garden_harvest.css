@@ -1,21 +1,22 @@
 /* Garden Harvest — whack-a-mole in a vegetable bed. Companion to
-   garden_harvest.js. Phones prefer portrait. The 3×3 bed is a square sized
-   to the shorter side (same approach as Chef Says); after "continue anyway"
-   on a landscape phone the HUD moves beside it. Each hole exposes data-state
-   (empty | up | hit | missed | bitten | gone) and data-kind (veg | worm). */
+   garden_harvest.js. Uses illustrated gouache produce sprites popping from
+   warm earthen soil mounds, golden carrot bonus shimmer, and container-query
+   sizing so the 3×3 bed never clips on portrait or landscape phones. */
 
 .garden-game {
   --soil: #7a5536;
   --soil-dark: #4f3522;
 
   position: relative;
+  container-type: size;
   width: 100%;
-  min-height: 420px;
+  height: min(560px, calc(100dvh - 130px));
+  min-height: 460px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  padding: 0 0 14px;
+  padding: 0 0 16px;
   box-sizing: border-box;
   background: linear-gradient(
     180deg,
@@ -28,6 +29,15 @@
   font-family: var(--font-ui-he, var(--font-ui));
 }
 
+.garden-start-img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 4px 8px rgba(45, 32, 20, 0.16));
+}
+
 /* ---- HUD ---- */
 
 .garden-hud {
@@ -37,7 +47,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.62);
   backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--hairline);
 }
@@ -63,7 +73,7 @@
 .garden-status {
   flex: 1;
   text-align: center;
-  font-weight: 600;
+  font-weight: 700;
   font-size: var(--step-0);
   color: var(--secondary-dark);
   opacity: 0;
@@ -86,16 +96,45 @@
   }
 }
 
+.garden-counter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.garden-streak {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #7c4a03;
+  background: #fde68a;
+  border: 1px solid #eab308;
+  border-radius: 999px;
+  padding: 2px 7px;
+  line-height: 1.2;
+}
+
+.garden-streak[hidden] {
+  display: none;
+}
+
 .garden-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-family: var(--font-mono, var(--font-ui));
   font-size: var(--step-2);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
 }
 
+.garden-basket-icon {
+  color: var(--primary-dark, #3e6b35);
+  flex-shrink: 0;
+}
+
 .garden-counter-sep {
-  margin: 0 2px;
+  margin: 0 1px;
   color: var(--ink-3);
 }
 
@@ -106,9 +145,10 @@
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   gap: clamp(8px, 2.5vmin, 16px);
-  width: min(calc(100% - 28px), 440px, calc(100vh - 300px));
-  min-width: 240px;
+  width: min(calc(100% - 28px), 420px, calc(100cqh - 86px));
+  min-width: 220px;
   aspect-ratio: 1 / 1;
+  margin: auto 0;
 }
 
 .garden-hole {
@@ -117,13 +157,8 @@
   border: 0;
   background: none;
   cursor: pointer;
-  /* Clip only below and at the sides, so a plucked item can rise above the
-     hole while a sunk one stays hidden under it. */
-  clip-path: inset(-60% -10% 0 -10%);
-  /* The item sizes from the hole, not the viewport, so it reads the same in
-     the desktop card, the portrait modal and the landscape layout. */
+  overflow: visible;
   container-type: size;
-  border-radius: 50% 50% var(--r-lg) var(--r-lg) / 40% 40% var(--r-lg) var(--r-lg);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -131,45 +166,78 @@
 .garden-hole:focus-visible {
   outline: none;
   box-shadow: var(--ring);
+  border-radius: var(--r-lg);
 }
 
-/* Soil mound across the lower part of the hole; the item rises from behind it. */
+/* Pixel-matched 2.5D painted crater mound: back rim behind the veggie, front lip in front */
 .garden-soil {
   position: absolute;
-  /* A rounded mound, not a flat strip: ~1.6:1 rather than full width. */
-  inset: auto 8% 0 8%;
-  height: 52%;
-  border-radius: 50% 50% 40% 40% / 62% 62% 38% 38%;
-  background: radial-gradient(ellipse at 50% 20%, var(--soil) 0%, var(--soil-dark) 90%);
-  box-shadow: inset 0 6px 8px rgba(0, 0, 0, 0.25);
+  left: -4%;
+  bottom: 0;
+  width: 108%;
+  height: auto;
+  display: block;
+  pointer-events: none;
+  transform-origin: center bottom;
+}
+
+.garden-soil-back {
+  z-index: 0;
+  filter: drop-shadow(0 3px 4px rgba(34, 22, 10, 0.22));
+}
+
+.garden-soil-front {
   z-index: 2;
 }
 
-.garden-hole::before {
-  /* the dark opening */
-  content: '';
+/* Clip container nestled inside the painted crater between soil-back and soil-front */
+.garden-mask {
   position: absolute;
-  left: 18%;
-  right: 18%;
-  bottom: 40%;
-  height: 20%;
-  border-radius: 50%;
-  background: #2b1d12;
-  z-index: 0;
+  left: -12%;
+  right: -12%;
+  top: -70%;
+  bottom: 10%;
+  overflow: hidden;
+  z-index: 1;
+  pointer-events: none;
 }
 
 .garden-item {
   position: absolute;
   left: 50%;
-  bottom: 42%;
-  font-size: 50cqh;
-  line-height: 1;
-  /* Resting state: below the soil and invisible, with no transition, so a
-     hole that resets never shows the item travelling back down. */
-  transform: translate(-50%, 110%);
+  bottom: -2%;
+  width: 68cqh;
+  height: 68cqh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform: translate(-50%, 118%);
   opacity: 0;
-  z-index: 1;
   pointer-events: none;
+}
+
+.garden-item-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  display: block;
+  filter: drop-shadow(0 3px 5px rgba(32, 20, 10, 0.26));
+}
+
+.garden-hole[data-kind='golden'] .garden-item-img {
+  animation: garden-golden-pulse 700ms ease-in-out infinite alternate;
+}
+
+@keyframes garden-golden-pulse {
+  from {
+    filter: drop-shadow(0 0 8px rgba(255, 215, 64, 0.95))
+      drop-shadow(0 0 18px rgba(245, 158, 11, 0.7)) brightness(1.04);
+  }
+  to {
+    filter: drop-shadow(0 0 14px rgba(255, 240, 120, 1))
+      drop-shadow(0 0 26px rgba(245, 158, 11, 0.9)) brightness(1.14);
+  }
 }
 
 /* Pop: springy rise with a little overshoot. */
@@ -181,23 +249,19 @@
     opacity 80ms linear;
 }
 
-/* Soil heaves as something comes up. */
 .garden-hole[data-state='up'] .garden-soil {
   animation: garden-heave 260ms var(--ease-out);
 }
 
-/* Harvest: plucked up out of the hole with a twist, then gone. */
 .garden-hole[data-state='hit'] .garden-item {
   animation: garden-pluck 420ms var(--ease-out) forwards;
 }
 
-/* Missed vegetable: sinks back slowly. */
 .garden-hole[data-state='missed'] .garden-item,
 .garden-hole[data-state='gone'] .garden-item {
   animation: garden-sink 320ms ease-in forwards;
 }
 
-/* Tapped worm: wriggles, then ducks back in. */
 .garden-hole[data-state='bitten'] .garden-item {
   animation: garden-wriggle 420ms var(--ease) forwards;
 }
@@ -223,7 +287,7 @@
     opacity: 1;
   }
   to {
-    transform: translate(-50%, 110%);
+    transform: translate(-50%, 115%);
     opacity: 1;
   }
 }
@@ -244,7 +308,7 @@
     opacity: 1;
   }
   100% {
-    transform: translate(-50%, 110%) rotate(0);
+    transform: translate(-50%, 115%) rotate(0);
     opacity: 1;
   }
 }
@@ -259,41 +323,91 @@
 .garden-hole[data-state='bitten']::after,
 .garden-hole[data-state='missed']::after {
   position: absolute;
-  top: 0;
+  top: -6%;
   left: 50%;
   transform: translateX(-50%);
-  font-weight: 700;
-  font-size: var(--step-1);
-  z-index: 3;
+  font-weight: 800;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 4px 10px;
+  border-radius: 999px;
+  z-index: 6;
   pointer-events: none;
-  animation: garden-float 450ms var(--ease-out) forwards;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(20, 15, 10, 0.25);
+  animation: garden-float 680ms var(--ease-out) forwards;
 }
 
 .garden-hole[data-state='hit']::after {
-  content: '+1';
-  color: var(--primary-dark);
-  text-shadow: 0 1px 0 #fff;
+  content: attr(data-pop-label);
+  color: #ffffff;
+  background: var(--primary-dark, #2f5e2e);
+  border: 2px solid #ffffff;
+}
+
+.garden-hole[data-kind='golden'][data-state='hit']::after {
+  color: #fffbeb;
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  border: 2px solid #fde047;
+  font-size: 1.25rem;
+  box-shadow:
+    0 0 12px rgba(250, 204, 21, 0.75),
+    0 4px 10px rgba(20, 15, 10, 0.3);
 }
 
 .garden-hole[data-state='bitten']::after {
   content: '✕';
-  color: var(--secondary);
+  color: #ffffff;
+  background: var(--secondary, #c94c3e);
+  border: 2px solid #ffffff;
 }
 
 .garden-hole[data-state='missed']::after {
   content: '…';
-  color: var(--ink-3);
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: none;
+  padding: 2px 6px;
 }
 
 @keyframes garden-float {
-  from {
-    opacity: 1;
-    transform: translate(-50%, 4px);
-  }
-  to {
+  0% {
     opacity: 0;
-    transform: translate(-50%, -14px);
+    transform: translate(-50%, 6px) scale(0.75);
   }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -32px) scale(0.95);
+  }
+}
+
+/* ---- Pause Curtain ---- */
+
+.garden-pause-curtain {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(250, 246, 236, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--ink);
+  z-index: 15;
+}
+
+.garden-game.is-paused .garden-pause-curtain {
+  display: flex;
 }
 
 /* ---- Landscape phone: HUD beside the bed ---- */
@@ -301,6 +415,7 @@
 @media (max-height: 500px) and (orientation: landscape) {
   .garden-game {
     min-height: 0;
+    height: 100%;
     flex-direction: row;
     justify-content: center;
     align-items: center;
@@ -318,7 +433,7 @@
   }
 
   .garden-bed {
-    width: calc(100vh - 130px);
+    width: min(55vw, calc(100vh - 120px));
     min-width: 0;
   }
 }

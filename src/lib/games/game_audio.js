@@ -65,6 +65,14 @@ const EFFECTS = {
     playTone(ctx, { freq: 880, duration: 0.18, type: 'sine', gain: 0.11 });
     playTone(ctx, { freq: 1320, duration: 0.22, type: 'sine', gain: 0.07, delay: 0.04 });
   },
+  golden(ctx) {
+    // Sparkling treasure arpeggio (G5 -> B5 -> D6 -> G6) for golden bonus items
+    playTone(ctx, { freq: 783.99, duration: 0.12, type: 'triangle', gain: 0.12, delay: 0 });
+    playTone(ctx, { freq: 987.77, duration: 0.13, type: 'triangle', gain: 0.12, delay: 0.055 });
+    playTone(ctx, { freq: 1174.66, duration: 0.15, type: 'sine', gain: 0.13, delay: 0.11 });
+    playTone(ctx, { freq: 1567.98, duration: 0.3, type: 'sine', gain: 0.14, delay: 0.165 });
+    playTone(ctx, { freq: 2349.32, duration: 0.22, type: 'sine', gain: 0.06, delay: 0.2 });
+  },
   error(ctx) {
     playTone(ctx, { freq: 240, endFreq: 155, duration: 0.18, type: 'sawtooth', gain: 0.08 });
   },

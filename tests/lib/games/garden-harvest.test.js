@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { GardenHarvestGame } from 'src/lib/games/garden_harvest.js';
 
 // Fake timers drive the rAF loop. Math.random is scripted per test:
-// with 0.5 every pop is a vegetable (worm chance 0.22) in a middle hole.
+// with 0.5 every pop is a vegetable (worm chance 0.24, golden 0.08 -> 0.32..1.0 is veg).
 function setup(config = {}, random = 0.5) {
   document.body.innerHTML = '<div id="host"></div>';
   const host = document.getElementById('host');
@@ -40,12 +40,13 @@ describe('GardenHarvestGame', () => {
     jest.restoreAllMocks();
   });
 
-  test('start card gates play; nothing pops before התחל', () => {
+  test('start card with illustrated tile gates play; nothing pops before התחל', () => {
     document.body.innerHTML = '<div id="host"></div>';
     const host = document.getElementById('host');
     const onInteraction = jest.fn();
     const game = new GardenHarvestGame(host, { onInteraction });
     game.start();
+    expect(host.querySelector('.garden-start-img')).not.toBeNull();
     advance(3000);
     expect(upHoles(host)).toHaveLength(0);
     host.querySelector('.game-start-btn').click();
@@ -55,11 +56,12 @@ describe('GardenHarvestGame', () => {
     game.destroy();
   });
 
-  test('tapping a vegetable harvests it', () => {
+  test('tapping a vegetable harvests it and renders illustrated sprite', () => {
     const { host, game } = setup({ toHarvest: 10 });
     advance(FIRST_POP_MS);
     const [hole] = upHoles(host);
     expect(hole.dataset.kind).toBe('veg');
+    expect(hole.querySelector('.garden-item-img').getAttribute('src')).toBeTruthy();
     hole.click();
     expect(harvested(host)).toBe('1');
     expect(hole.dataset.state).toBe('hit');
@@ -68,24 +70,35 @@ describe('GardenHarvestGame', () => {
     game.destroy();
   });
 
+  test('tapping a rare golden carrot grants +3 harvest', () => {
+    // medium wormChance 0.24, goldenChance 0.08 -> roll 0.28 hits golden!
+    const { host, game } = setup({ toHarvest: 10 }, 0.28);
+    advance(FIRST_POP_MS);
+    const [hole] = upHoles(host);
+    expect(hole.dataset.kind).toBe('golden');
+    hole.click();
+    expect(harvested(host)).toBe('3');
+    expect(hole.dataset.popLabel).toContain('+3');
+    game.destroy();
+  });
+
   test('a vegetable that sinks unpicked is not a strike', () => {
     const { host, game } = setup({ maxStrikes: 9 });
     advance(FIRST_POP_MS + 1750);
     expect(host.querySelector('.garden-hole[data-state="missed"]')).not.toBeNull();
-    advance(10000); // many more vegetables come and go
+    advance(10000);
     expect(pips(host)).toBe(0);
     game.destroy();
   });
 
   test('tapping a worm is a strike; an untouched worm is not', () => {
-    // random 0.1 → every pop is a worm.
     const { host, game } = setup({ maxStrikes: 9 }, 0.1);
     advance(FIRST_POP_MS);
     const [worm] = upHoles(host);
     expect(worm.dataset.kind).toBe('worm');
     worm.click();
     expect(pips(host)).toBe(1);
-    advance(5000); // more worms pop and sink on their own
+    advance(5000);
     expect(pips(host)).toBe(1);
     game.destroy();
   });
@@ -98,8 +111,8 @@ describe('GardenHarvestGame', () => {
     game.destroy();
   });
 
-  test('never more than three items above ground', () => {
-    const { host, game } = setup({ maxStrikes: 99 }, 0.1);
+  test('never more than maxUp items above ground', () => {
+    const { host, game } = setup({ maxStrikes: 99, difficulty: 'medium' }, 0.1);
     for (let i = 0; i < 40; i++) {
       advance(100);
       expect(
@@ -133,17 +146,47 @@ describe('GardenHarvestGame', () => {
     lose.game.destroy();
   });
 
-  test('pause freezes the bed and ignores taps; resume continues', () => {
+  test('endless mode builds streak multiplier and reports score on game over', () => {
+    const { host, game, onGameOver } = setup(
+      { difficulty: 'endless', endless: true, maxStrikes: 1 },
+      0.5,
+    );
+    expect(host.querySelector('#garden-target').textContent).toBe('∞');
+
+    // Harvest 6 veggies in a row -> streak 6 activates x2 multiplier!
+    for (let i = 0; i < 6; i++) {
+      advance(1000);
+      const [h] = upHoles(host);
+      h.click();
+    }
+    expect(host.querySelector('.garden-streak').hidden).toBe(false);
+    expect(host.querySelector('.garden-streak').textContent).toBe('×2');
+    expect(Number(harvested(host))).toBe(7); // 5×1 + 1×2 = 7
+
+    // Now force a worm and tap it to end endless run
+    Math.random.mockReturnValue(0.05);
+    advance(1000);
+    const worm = upHoles(host).find((h) => h.dataset.kind === 'worm');
+    worm.click();
+    advance(500);
+    expect(onGameOver).toHaveBeenCalledTimes(1);
+    expect(onGameOver.mock.calls[0][1]).toEqual({ score: 7 });
+    game.destroy();
+  });
+
+  test('pause freezes the bed with pause curtain and ignores taps; resume continues', () => {
     const { host, game } = setup({ toHarvest: 10 });
     advance(FIRST_POP_MS);
     const [hole] = upHoles(host);
     game.pause();
-    advance(10000); // would have sunk and popped many times
+    expect(host.querySelector('.garden-game').classList.contains('is-paused')).toBe(true);
+    advance(10000);
     expect(hole.dataset.state).toBe('up');
     expect(upHoles(host)).toHaveLength(1);
     hole.click();
     expect(harvested(host)).toBe('0');
     game.resume();
+    expect(host.querySelector('.garden-game').classList.contains('is-paused')).toBe(false);
     hole.click();
     expect(harvested(host)).toBe('1');
     game.destroy();
@@ -152,7 +195,7 @@ describe('GardenHarvestGame', () => {
   test('destroy stops the loop and pending callbacks', () => {
     const { host, game, onComplete } = setup({ toHarvest: 1 });
     advance(FIRST_POP_MS);
-    upHoles(host)[0].click(); // win pending
+    upHoles(host)[0].click();
     game.destroy();
     advance(3000);
     expect(onComplete).not.toHaveBeenCalled();

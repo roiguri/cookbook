@@ -128,8 +128,10 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'garden',
     name: 'קציר בגינה',
     icon: '🥕',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/garden.png') as ImageSourcePropType,
     description: 'קטפו ירקות, היזהרו מתולעים',
-    defaultConfig: { toHarvest: 20, maxStrikes: 3 },
+    defaultConfig: { toHarvest: 22, maxStrikes: 3 },
     successMessage: 'כל הכבוד! סל מלא ירקות',
     loadingText: 'משקים את הגינה... חכה רגע!',
     preferredOrientation: 'portrait',
