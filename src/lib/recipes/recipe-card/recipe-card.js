@@ -54,6 +54,24 @@ import RECIPE_CARD_CONFIG from './recipe-card-config.js';
 import { recipeCardStyles } from './recipe-card-styles.js';
 import baseButtonStyles from '../../../styles/components/base_button.css?inline';
 
+const CATEGORY_PLACEHOLDER_IDS = new Set([
+  'appetizers',
+  'main-courses',
+  'side-dishes',
+  'soups-stews',
+  'salads',
+  'desserts',
+  'breakfast-brunch',
+  'breads-pastries',
+  'snacks',
+  'beverages',
+]);
+
+function getCategoryPlaceholderUrl(category) {
+  if (!category || !CATEGORY_PLACEHOLDER_IDS.has(category)) return null;
+  return `/img/placeholders/${category}.webp`;
+}
+
 class RecipeCard extends HTMLElement {
   static get observedAttributes() {
     return RECIPE_CARD_CONFIG.OBSERVED_ATTRIBUTES;
@@ -684,6 +702,22 @@ class RecipeCard extends HTMLElement {
       recipeImage.setAttribute('data-src', this._imageUrl);
       recipeImage.setAttribute('alt', name);
       recipeImage.setAttribute('data-fallback', RECIPE_CARD_CONFIG.FALLBACKS.image);
+    } else if (photo && photo.classList.contains('no-image-placeholder')) {
+      const placeholderUrl = getCategoryPlaceholderUrl(category);
+      if (placeholderUrl) {
+        const img = document.createElement('img');
+        img.className = 'placeholder-illustration';
+        img.src = placeholderUrl;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.addEventListener('error', () => {
+          img.remove();
+          photo.classList.remove('has-illustration');
+        });
+        photo.classList.add('has-illustration');
+        photo.insertBefore(img, photo.firstChild);
+      }
     }
 
     if (recipeLink) {

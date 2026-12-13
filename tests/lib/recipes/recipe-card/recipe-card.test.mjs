@@ -19,7 +19,9 @@ global.fetch = jest.fn(() =>
       <template id="error-template"><div class="error-state">Error</div></template>
       <template id="no-image-card-template">
         <div class="recipe-card">
-           <div class="no-image-placeholder recipe-image"></div>
+           <div class="photo no-image-placeholder">
+             <svg class="no-image-icon"></svg>
+           </div>
            <div class="recipe-content">
              <a class="recipe-link"></a>
            </div>
@@ -148,5 +150,46 @@ describe('RecipeCard Component', () => {
 
     const recipeImage = element.shadowRoot.querySelector('.recipe-image');
     expect(recipeImage.getAttribute('data-src')).toBe('http://example.com/img.jpg');
+  });
+
+  it('renders category placeholder illustration for no-photo recipes with a known category', async () => {
+    element.recipeData = {
+      id: 'no-photo-1',
+      name: 'עוגת שוקולד',
+      category: 'desserts',
+      prepTime: 15,
+      waitTime: 30,
+      difficulty: 'קל',
+      images: [],
+    };
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    element._render();
+
+    const photo = element.shadowRoot.querySelector('.photo.no-image-placeholder');
+    expect(photo).toBeTruthy();
+    expect(photo.classList.contains('has-illustration')).toBe(true);
+
+    const illustration = photo.querySelector('img.placeholder-illustration');
+    expect(illustration).toBeTruthy();
+    expect(illustration.getAttribute('src')).toBe('/img/placeholders/desserts.webp');
+  });
+
+  it('falls back to muted icon for no-photo recipes with an unknown category', async () => {
+    element.recipeData = {
+      id: 'no-photo-2',
+      name: 'מתכון כללי',
+      category: 'unknown-category',
+      prepTime: 10,
+      waitTime: 0,
+      difficulty: 'קל',
+      images: [],
+    };
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    element._render();
+
+    const photo = element.shadowRoot.querySelector('.photo.no-image-placeholder');
+    expect(photo).toBeTruthy();
+    expect(photo.classList.contains('has-illustration')).toBe(false);
+    expect(photo.querySelector('img.placeholder-illustration')).toBeNull();
   });
 });
