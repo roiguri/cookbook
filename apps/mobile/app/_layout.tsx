@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { I18nManager, View, StyleSheet } from 'react-native';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -10,6 +10,7 @@ import { colors } from '@/theme';
 import { initTelemetry } from '@/services/logger';
 import { ToastProvider } from '@/components/ui';
 import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
+import { BootSplashProvider, useBootSplash } from '@/context/BootSplashContext';
 import { ImportJobsProvider } from '@/context/ImportJobsContext';
 import { NavBadgesProvider } from '@/context/NavBadgesContext';
 import { OnboardingProvider, useOnboarding } from '@/context/OnboardingContext';
@@ -39,8 +40,10 @@ registerSuggestEditModalRenderer(({ visible, recipeId, onClose, onSubmitted }) =
 
 function AppLifecycleBridge({ fontsReady }: { fontsReady: boolean }) {
   useDeepLinks();
+  const pathname = usePathname();
   const { loading: sessionLoading } = useSession();
-  const { ready: onboardingReady } = useOnboarding();
+  const { ready: onboardingReady, visible: onboardingVisible } = useOnboarding();
+  const { homeReady } = useBootSplash();
   const { foregroundNotification, pressForegroundNotification, dismissForegroundNotification } =
     usePushNotifications();
 
@@ -58,12 +61,25 @@ function AppLifecycleBridge({ fontsReady }: { fontsReady: boolean }) {
     return () => clearTimeout(timer);
   }, []);
 
+  // Wait until index.tsx finishes redirecting away from '/' and either:
+  // - Home has mounted & painted its initial content, or
+  // - Onboarding Slide 1 is open, or
+  // - A deep-link destination route (non-Home) has mounted.
+  const routeReady = pathname !== '/' && (pathname !== '/home' || homeReady || onboardingVisible);
+
   useEffect(() => {
-    if (!fontsReady || sessionLoading || !onboardingReady) return;
-    // Wait one animation frame so the hydrated UI (Home or Onboarding Slide 1) is painted first
-    const raf = requestAnimationFrame(hideSplashOnce);
-    return () => cancelAnimationFrame(raf);
-  }, [fontsReady, sessionLoading, onboardingReady]);
+    if (!fontsReady || sessionLoading || !onboardingReady || !routeReady) return;
+    // Wait two animation frames so React Native commits the hydrated UI to Android's surface
+    // before the native splash screen fades out (zero blank screen in between).
+    let innerRaf: number | null = null;
+    const outerRaf = requestAnimationFrame(() => {
+      innerRaf = requestAnimationFrame(hideSplashOnce);
+    });
+    return () => {
+      cancelAnimationFrame(outerRaf);
+      if (innerRaf !== null) cancelAnimationFrame(innerRaf);
+    };
+  }, [fontsReady, sessionLoading, onboardingReady, routeReady]);
 
   return (
     <PushForegroundBanner
@@ -100,41 +116,43 @@ export default function RootLayout() {
         <View testID="app-root" collapsable={false} style={styles.root}>
           <StatusBar style="dark" />
           <ToastProvider>
-            <SessionProvider>
-              <ImportJobsProvider>
-                <NavBadgesProvider>
-                  <OnboardingProvider>
-                    <EasterEggProvider>
-                      <Stack
-                        screenOptions={{
-                          headerShown: false,
-                          contentStyle: { backgroundColor: colors.surface0 },
-                        }}
-                      >
-                        <Stack.Screen name="index" />
-                        <Stack.Screen name="(tabs)" />
-                        <Stack.Screen name="my-meal" />
-                        <Stack.Screen name="grandmas-cooking" />
-                        <Stack.Screen name="dashboard" />
-                        <Stack.Screen name="propose-recipe" />
-                        <Stack.Screen name="auth" />
-                        <Stack.Screen name="recipe/[id]" />
-                        <Stack.Screen name="widget-config" />
-                        <Stack.Screen name="random-recipe" />
-                        <Stack.Screen
-                          name="games"
-                          options={{
-                            animation: 'none',
+            <BootSplashProvider>
+              <SessionProvider>
+                <ImportJobsProvider>
+                  <NavBadgesProvider>
+                    <OnboardingProvider>
+                      <EasterEggProvider>
+                        <Stack
+                          screenOptions={{
+                            headerShown: false,
+                            contentStyle: { backgroundColor: colors.surface0 },
                           }}
-                        />
-                      </Stack>
-                    </EasterEggProvider>
-                    <OnboardingModal />
-                    <AppLifecycleBridge fontsReady={fontsReady} />
-                  </OnboardingProvider>
-                </NavBadgesProvider>
-              </ImportJobsProvider>
-            </SessionProvider>
+                        >
+                          <Stack.Screen name="index" />
+                          <Stack.Screen name="(tabs)" />
+                          <Stack.Screen name="my-meal" />
+                          <Stack.Screen name="grandmas-cooking" />
+                          <Stack.Screen name="dashboard" />
+                          <Stack.Screen name="propose-recipe" />
+                          <Stack.Screen name="auth" />
+                          <Stack.Screen name="recipe/[id]" />
+                          <Stack.Screen name="widget-config" />
+                          <Stack.Screen name="random-recipe" />
+                          <Stack.Screen
+                            name="games"
+                            options={{
+                              animation: 'none',
+                            }}
+                          />
+                        </Stack>
+                      </EasterEggProvider>
+                      <OnboardingModal />
+                      <AppLifecycleBridge fontsReady={fontsReady} />
+                    </OnboardingProvider>
+                  </NavBadgesProvider>
+                </ImportJobsProvider>
+              </SessionProvider>
+            </BootSplashProvider>
           </ToastProvider>
         </View>
       </SafeAreaProvider>

@@ -32,6 +32,7 @@ import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service
 import { syncDailyWidgetPool } from '@/services/native/widget-sync';
 import { FavoritesService } from '@/services/users/favorites-service';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
+import { useBootSplash } from '@/context/BootSplashContext';
 import { useEasterEgg } from '@/context/EasterEggContext';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useSession } from '@/context/SessionContext';
@@ -82,6 +83,7 @@ const CategoryTile = React.memo(function CategoryTile({
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { user, profile, role, isAuthenticated, isApproved, isManager } = useSession();
+  const { markHomeReady } = useBootSplash();
   const { activeMealCount, pendingReviewCount, refreshManagerCounts } = useNavBadges();
   const { registerLogoTap, tapCount } = useEasterEgg();
   const { showToast } = useToast();
@@ -374,8 +376,28 @@ export default function HomeScreen() {
     [showNextAddTile, nextRecipes.length],
   );
 
+  const [homeLaidOut, setHomeLaidOut] = useState(false);
+
+  // Release the native splash screen directly into the painted Home screen once
+  // layout and initial recipe strips settle (with a 1.4s cap for slow/offline networks).
+  useEffect(() => {
+    const timer = setTimeout(markHomeReady, 1400);
+    return () => clearTimeout(timer);
+  }, [markHomeReady]);
+
+  useEffect(() => {
+    if (!homeLaidOut || loadingFeatured) return;
+    if (isAuthenticated && isApproved && loadingNext) return;
+    markHomeReady();
+  }, [homeLaidOut, loadingFeatured, isAuthenticated, isApproved, loadingNext, markHomeReady]);
+
   return (
-    <View style={styles.root}>
+    <View
+      style={styles.root}
+      onLayout={() => {
+        if (!homeLaidOut) setHomeLaidOut(true);
+      }}
+    >
       <ScrollView
         testID="home-screen"
         style={styles.screen}
