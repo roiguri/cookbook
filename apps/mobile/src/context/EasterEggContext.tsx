@@ -11,26 +11,27 @@ import {
   Animated,
   Easing,
   I18nManager,
+  Image,
+  type ImageSourcePropType,
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { zIndex } from '@/theme';
+import { colors, statusColors, zIndex } from '@/theme';
 import { IS_DTU_MODE } from '@/services/dtu-health-service';
 
 // Exact constants mirrored from src/lib/easter-egg/games-unlock.js
 export const TAP_TARGET = 7;
 export const TAP_WINDOW_MS = 2000;
 const EFFECTIVE_TAP_WINDOW_MS = IS_DTU_MODE ? 5000 : TAP_WINDOW_MS;
-export const UNLOCK_COOLDOWN_MS = 2200;
-const UNLOCK_NAV_DELAY_MS = 920;
-const UNLOCK_ANIM_DURATION_MS = 1920;
-const PARTICLE_BOX_SIZE = 84;
-const PARTICLE_FONT_SIZE = 60;
+export const UNLOCK_COOLDOWN_MS = 2400;
+const UNLOCK_NAV_DELAY_MS = 960;
+const UNLOCK_ANIM_DURATION_MS = 2350;
+const PARTICLE_BOX_SIZE = 88;
+const FLASH_SIZE = 128;
 
 export type UnlockGlowLevel = 0 | 1 | 2 | 3;
 
@@ -102,7 +103,7 @@ function computeGlowLevel(count: number): UnlockGlowLevel {
 
 interface StreamParticleSpec {
   id: number;
-  emoji: string;
+  imageIndex: number;
   /** Normalized launch time along the master timeline (0.004..0.42). */
   launchAt: number;
   /** Normalized flight duration from corner until exiting off the bottom (0.48..0.56). */
@@ -111,20 +112,30 @@ interface StreamParticleSpec {
   inwardFrac: number;
   /** True for the high-arc horizontal jet that floods the far top corner before plunging down. */
   isHighArc: boolean;
-  /** Initial upward fountain kick in dp before gravity pulls the emoji down. */
+  /** Initial upward fountain kick in dp before gravity pulls the emblem down. */
   upKick: number;
-  /** Peak GPU scale multiplier (all particles share one fontSize for 8-glyph GPU atlas caching). */
+  /** Peak GPU scale multiplier (all 8 gouache textures stay GPU-cached at 60-120fps). */
   peakScale: number;
   /** Start & exit spin angles in degrees. */
   startDeg: number;
   endDeg: number;
 }
 
-// 8 distinct kitchen emojis sharing a single uniform fontSize (60dp) so Android Skia
-// caches just 8 glyph textures total and scales them purely on the GPU at 60-120fps.
-const STREAM_EMOJIS = ['🍔', '🍕', '🥞', '🎂', '🥕', '🥄', '👨‍🍳', '✨'] as const;
+// 8 bold, unmistakable single-silhouette gouache food sprites (8 GPU-cached textures total).
+/* eslint-disable @typescript-eslint/no-require-imports */
+const STREAM_TILE_IMAGES: readonly ImageSourcePropType[] = [
+  require('../../assets/games/tiles/burger.png') as ImageSourcePropType,
+  require('../../assets/games/tiles/pizza.png') as ImageSourcePropType,
+  require('../../assets/games/easter-egg/cupcake.png') as ImageSourcePropType,
+  require('../../assets/games/easter-egg/croissant.png') as ImageSourcePropType,
+  require('../../assets/games/easter-egg/watermelon.png') as ImageSourcePropType,
+  require('../../assets/games/easter-egg/strawberry.png') as ImageSourcePropType,
+  require('../../assets/games/easter-egg/cheese.png') as ImageSourcePropType,
+  require('../../assets/games/easter-egg/tomato.png') as ImageSourcePropType,
+] as const;
+/* eslint-enable @typescript-eslint/no-require-imports */
 
-// Deterministic PRNG so the 64-particle dual-stream fountain is lush, organic, and stable.
+// Deterministic PRNG so the 28-particle fountain is airy, bold, and clearly readable in mid-air.
 function buildStreamParticles(): readonly StreamParticleSpec[] {
   let seed = 42197;
   const rand = () => {
@@ -132,49 +143,42 @@ function buildStreamParticles(): readonly StreamParticleSpec[] {
     return seed / 0xffffffff;
   };
 
-  const WAVES = 8;
-  const PER_WAVE = 8; // 5 main cascade + 3 high-arc top-far jet = 64 GPU-cached particles
+  const WAVES = 7;
+  const PER_WAVE = 4; // 3 main cascade + 1 high-arc far jet = 28 crisp, uncrowded icons
   const specs: StreamParticleSpec[] = [];
   let id = 0;
 
   for (let wave = 0; wave < WAVES; wave += 1) {
     const waveFrac = wave / (WAVES - 1); // 0..1
-    const isCoreWall = wave >= 1 && wave <= 6;
+    const isCoreWall = wave >= 1 && wave <= 5;
 
     for (let slot = 0; slot < PER_WAVE; slot += 1) {
-      // Slots 5..7 form a dedicated high-arc horizontal jet that shoots across the top edge
-      // to blanket the far top corner (top-left in RTL) before plunging down the far side.
-      const isHighArc = slot >= 5;
+      const isHighArc = slot === 3;
       const inwardFrac = isHighArc
-        ? Math.max(0.54, Math.min(1.06, 0.56 + ((slot - 5) / 2.2) * 0.48 + (rand() - 0.5) * 0.14))
-        : Math.max(-0.04, Math.min(0.76, ((slot + 0.5) / 5) * 0.72 + (rand() - 0.5) * 0.14));
+        ? Math.max(0.62, Math.min(0.98, 0.72 + (rand() - 0.5) * 0.28))
+        : Math.max(0.06, Math.min(0.72, ((slot + 0.5) / 3) * 0.68 + (rand() - 0.5) * 0.14));
 
-      const launchJitter = rand() * 0.03;
-      const launchAt = Math.max(0.004, Math.min(0.42, waveFrac * 0.39 + launchJitter));
-      const flightDur = 0.48 + rand() * 0.08;
+      const launchJitter = rand() * 0.025;
+      const launchAt = Math.max(0.005, Math.min(0.36, waveFrac * 0.34 + launchJitter));
+      const flightDur = 0.56 + rand() * 0.08;
 
-      const isSparkle = slot === 4 && wave % 2 === 0;
-      const emoji = isSparkle ? '✨' : STREAM_EMOJIS[(id + Math.floor(rand() * 3)) % 7];
+      const imageIndex = id % STREAM_TILE_IMAGES.length;
 
-      // Core waves scale up to 1.35x..1.9x (~81..114dp) purely via GPU transform
-      const peakScale = isSparkle
-        ? 0.85 + rand() * 0.25
-        : isCoreWall
-          ? 1.35 + rand() * 0.55
-          : 1.05 + rand() * 0.35;
+      // Larger, readable scale (~92..118dp) with gentle tilt so every food is unmistakable
+      const peakScale = isCoreWall ? 1.08 + rand() * 0.26 : 0.94 + rand() * 0.2;
 
       const spinDir = id % 2 === 0 ? 1 : -1;
-      const startDeg = Math.round((rand() - 0.5) * 36);
-      const endDeg = startDeg + spinDir * Math.round(90 + rand() * 100);
+      const startDeg = Math.round((rand() - 0.5) * 20);
+      const endDeg = startDeg + spinDir * Math.round(14 + rand() * 16);
 
       specs.push({
         id,
-        emoji,
+        imageIndex,
         launchAt,
         flightDur,
         inwardFrac,
         isHighArc,
-        upKick: isHighArc ? Math.round(32 + rand() * 42) : Math.round(14 + rand() * 34),
+        upKick: isHighArc ? Math.round(40 + rand() * 36) : Math.round(22 + rand() * 32),
         peakScale,
         startDeg,
         endDeg,
@@ -242,8 +246,32 @@ function UnlockEmojiStreamOverlay({
     (I18nManager.isRTL ? windowWidth - resolvedX : resolvedX) - PARTICLE_BOX_SIZE / 2;
   const fallDistance = windowHeight - resolvedY + 170;
 
+  const flashTop = resolvedY - FLASH_SIZE / 2;
+  const flashStart = (I18nManager.isRTL ? windowWidth - resolvedX : resolvedX) - FLASH_SIZE / 2;
+  const flashScale = progress.interpolate({
+    inputRange: [0, 0.08, 0.28, 1],
+    outputRange: [0.2, 2.2, 3.6, 3.6],
+    extrapolate: 'clamp',
+  });
+  const flashOpacity = progress.interpolate({
+    inputRange: [0, 0.06, 0.26, 1],
+    outputRange: [0, 0.55, 0, 0],
+    extrapolate: 'clamp',
+  });
+
   return (
     <View pointerEvents="none" style={styles.overlay}>
+      <Animated.View
+        style={[
+          styles.unlockFlash,
+          {
+            top: flashTop,
+            start: flashStart,
+            opacity: flashOpacity,
+            transform: [{ scale: flashScale }],
+          },
+        ]}
+      />
       {STREAM_PARTICLES.map((spec) => {
         const targetX = onRightHalf
           ? windowWidth * (1 - spec.inwardFrac)
@@ -332,9 +360,12 @@ function UnlockEmojiStreamOverlay({
               },
             ]}
           >
-            <Text style={styles.confettiEmoji} allowFontScaling={false}>
-              {spec.emoji}
-            </Text>
+            <Image
+              source={STREAM_TILE_IMAGES[spec.imageIndex]}
+              style={styles.confettiImage}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
           </Animated.View>
         );
       })}
@@ -494,6 +525,15 @@ const styles = StyleSheet.create({
     zIndex: zIndex.fullscreen,
     overflow: 'hidden',
   },
+  unlockFlash: {
+    position: 'absolute',
+    width: FLASH_SIZE,
+    height: FLASH_SIZE,
+    borderRadius: FLASH_SIZE / 2,
+    backgroundColor: statusColors.pendingBg,
+    borderWidth: 3,
+    borderColor: colors.caution,
+  },
   confettiItem: {
     position: 'absolute',
     width: PARTICLE_BOX_SIZE,
@@ -501,10 +541,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  confettiEmoji: {
-    fontSize: PARTICLE_FONT_SIZE,
-    lineHeight: PARTICLE_BOX_SIZE - 8,
-    textAlign: 'center',
-    includeFontPadding: false,
+  confettiImage: {
+    width: PARTICLE_BOX_SIZE - 8,
+    height: PARTICLE_BOX_SIZE - 8,
   },
 });

@@ -1,9 +1,28 @@
 import './games-unlock.css';
+import { playGameSound, playMusicalNote } from '../games/game_audio.js';
 
 const TAP_TARGET = 7;
 const TAP_WINDOW_MS = 2000;
 const UNLOCK_COOLDOWN_MS = 1500;
 const BRAND_SELECTOR = 'header .logo, .drawer-brand';
+
+const TAP_NOTES = {
+  3: 523.25, // C5
+  4: 659.25, // E5
+  5: 783.99, // G5
+  6: 987.77, // B5
+};
+
+const EMBLEM_URLS = [
+  new URL('../games/assets/tiles/burger.png', import.meta.url).href,
+  new URL('../games/assets/tiles/pizza.png', import.meta.url).href,
+  new URL('../games/assets/memory/cupcake.png', import.meta.url).href,
+  new URL('../games/assets/memory/croissant.png', import.meta.url).href,
+  new URL('../games/assets/knife/watermelon.png', import.meta.url).href,
+  new URL('../games/assets/knife/strawberry.png', import.meta.url).href,
+  new URL('../games/assets/chef_says/cheese.png', import.meta.url).href,
+  new URL('../games/assets/chef_says/tomato.png', import.meta.url).href,
+];
 
 let tapCount = 0;
 let lastTapAt = 0;
@@ -92,12 +111,18 @@ function handleClick(event) {
   updateGlow(brand, tapCount);
   scheduleGlowReset();
 
-  if (tapCount < TAP_TARGET) return;
+  if (tapCount < TAP_TARGET) {
+    if (TAP_NOTES[tapCount]) {
+      playMusicalNote(TAP_NOTES[tapCount], 0.14);
+    }
+    return;
+  }
 
   event.preventDefault();
   event.stopImmediatePropagation();
   reset();
   cooldownUntil = Date.now() + UNLOCK_COOLDOWN_MS;
+  playGameSound('golden');
 
   // Fire-and-forget the sparkle overlay (lives on body, survives the SPA swap).
   // Navigate while it's still mid-burst so the games page renders underneath
@@ -150,6 +175,22 @@ function runUnlockAnimation(origin) {
       if (i % 3 === 0) sparkle.style.setProperty('--sparkle-color', '#fbbf24');
       burst.appendChild(sparkle);
     }
+
+    // Burst all 8 hand-painted gouache game emblems outward alongside the sparkles!
+    EMBLEM_URLS.forEach((src, i) => {
+      const img = document.createElement('img');
+      img.className = 'games-unlock-emblem';
+      img.src = src;
+      img.alt = '';
+      const angle = (360 / EMBLEM_URLS.length) * i + 18;
+      const dist = 160 + (i % 2) * 55;
+      const delay = 30 + i * 24;
+      img.style.setProperty('--angle', `${angle}deg`);
+      img.style.setProperty('--dist', `${dist}px`);
+      img.style.setProperty('--delay', `${delay}ms`);
+      burst.appendChild(img);
+    });
+
     overlay.appendChild(burst);
 
     document.body.appendChild(overlay);

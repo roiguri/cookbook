@@ -164,3 +164,39 @@ header .logo[data-unlock-glow='3'],
     opacity: 0;
   }
 }
+
+.games-unlock-emblem {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  object-fit: contain;
+  background: transparent;
+  filter: drop-shadow(0 4px 10px rgba(31, 29, 24, 0.28));
+  opacity: 0;
+  animation: games-unlock-emblem-fly 980ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes games-unlock-emblem-fly {
+  0% {
+    transform: rotate(var(--angle, 0deg)) translateX(0) rotate(calc(var(--angle, 0deg) * -1))
+      scale(0.2);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+    transform: rotate(var(--angle, 0deg)) translateX(52px)
+      rotate(calc(var(--angle, 0deg) * -1 + 12deg)) scale(1.15);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--angle, 0deg)) translateX(var(--dist, 190px))
+      rotate(calc(var(--angle, 0deg) * -1 - 16deg)) scale(0.75);
+    opacity: 0;
+  }
+}
