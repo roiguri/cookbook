@@ -1812,6 +1812,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     <View style={styles.root}>
       <ScrollView
         ref={scrollRef}
+        nestedScrollEnabled
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

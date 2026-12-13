@@ -1,20 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, fontStyles, radii, shadows, spacing, typeScale } from '@/theme';
-import { Button, ConfirmDialog, EmptyState, PressableScale, useToast } from '@/components/ui';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { colors, fontStyles, radii, spacing, typeScale } from '@/theme';
+import { Button, ConfirmDialog, EmptyState, ModalSheet, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
-import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { captureError } from '@/services/logger';
 import { RecipeEditSuggestionService } from '@/services/recipes/recipe-edit-suggestion-service';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
@@ -33,8 +21,6 @@ export function SuggestEditModal({
   onClose,
   onSubmitted,
 }: SuggestEditModalProps) {
-  const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardVisible();
   const { user, profile } = useSession();
   const { showToast } = useToast();
 
@@ -154,42 +140,66 @@ export function SuggestEditModal({
     [recipeId, user, profile, note, showToast, onSubmitted, onClose],
   );
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={handleClose}
-    >
-      <KeyboardAvoidingView
-        behavior="padding"
-        enabled={Platform.OS === 'ios' || keyboardVisible}
-        style={[
-          styles.container,
-          { paddingTop: Math.max(insets.top, 8), paddingBottom: Math.max(insets.bottom, 8) },
-        ]}
-      >
-        {/* Header */}
-        <View testID="suggest-edit-modal" style={styles.header}>
-          <View style={styles.headerTextCol}>
-            <Text style={styles.headerTitle}>הצע עריכה למתכון</Text>
-            <Text style={styles.headerSubtitle}>
-              השינויים שלך יישלחו לאישור מנהל לפני שיופיעו במתכון.
-            </Text>
-          </View>
-          <PressableScale
-            testID="suggest-edit-close-btn"
-            variant="icon"
-            disabled={submitting}
-            onPress={handleClose}
-            accessibilityLabel="סגור"
-            style={styles.closeBtn}
-          >
-            <Ionicons name="close" size={22} color={colors.ink2} />
-          </PressableScale>
-        </View>
+  const hasUnsavedChanges = formDirty || note.trim().length > 0;
 
-        {/* Body */}
+  const footerNode =
+    recipe && !loading && !loadError ? (
+      <View style={styles.actionBar}>
+        <TextInput
+          testID="suggest-edit-note"
+          editable={!submitting}
+          value={note}
+          onChangeText={setNote}
+          placeholder="הערה למנהל (אופציונלי)"
+          placeholderTextColor={colors.ink4}
+          style={styles.noteInput}
+        />
+        <View style={styles.actionButtonsRow}>
+          <Button
+            testID="suggest-edit-clear-btn"
+            label="איפוס"
+            variant="secondary"
+            size="sm"
+            disabled={submitting}
+            onPress={() => formRef.current?.requestClear()}
+            style={styles.resetBtn}
+          />
+          <Button
+            testID="suggest-edit-submit-btn"
+            label="שלח לאישור"
+            variant="primary"
+            size="sm"
+            loading={submitting}
+            onPress={() => formRef.current?.submit()}
+            style={styles.submitBtn}
+          />
+        </View>
+      </View>
+    ) : undefined;
+
+  return (
+    <>
+      <ModalSheet
+        visible={visible}
+        testID="suggest-edit-modal"
+        closeTestID="suggest-edit-close-btn"
+        title="הצע עריכה למתכון"
+        subtitle={
+          recipe
+            ? `${recipe.name} · השינויים יישלחו לאישור מנהל`
+            : 'השינויים שלך יישלחו לאישור מנהל לפני שיופיעו במתכון.'
+        }
+        headerTone="surface2"
+        footerTone="surface1"
+        footer={footerNode}
+        size="full"
+        expandable
+        initialHeightRatio={0.92}
+        scrollable={false}
+        bodyPadding={false}
+        swipeToDismiss={!submitting && !hasUnsavedChanges}
+        onClose={handleClose}
+      >
         <View style={styles.body}>
           {loading ? (
             <View style={styles.centerState}>
@@ -219,45 +229,9 @@ export function SuggestEditModal({
             />
           ) : null}
         </View>
-
-        {/* Pinned Bottom Action Bar (mirrors Web SuggestEditModal) */}
-        {recipe && !loading && !loadError ? (
-          <View style={styles.actionBar}>
-            <TextInput
-              testID="suggest-edit-note"
-              editable={!submitting}
-              value={note}
-              onChangeText={setNote}
-              placeholder="הערה למנהל (אופציונלי)"
-              placeholderTextColor={colors.ink4}
-              style={styles.noteInput}
-            />
-            <View style={styles.actionButtonsRow}>
-              <Button
-                testID="suggest-edit-clear-btn"
-                label="איפוס"
-                variant="secondary"
-                size="sm"
-                disabled={submitting}
-                onPress={() => formRef.current?.requestClear()}
-                style={styles.resetBtn}
-              />
-              <Button
-                testID="suggest-edit-submit-btn"
-                label="שלח לאישור"
-                variant="primary"
-                size="sm"
-                loading={submitting}
-                onPress={() => formRef.current?.submit()}
-                style={styles.submitBtn}
-              />
-            </View>
-          </View>
-        ) : null}
-      </KeyboardAvoidingView>
+      </ModalSheet>
 
       <ConfirmDialog
-        inline
         visible={discardConfirmOpen}
         title="שינויים לא נשמרו"
         message="יש לך שינויים שלא נשמרו שיאבדו. האם לסגור בלי לשמור?"
@@ -267,50 +241,11 @@ export function SuggestEditModal({
         onConfirm={handleForceClose}
         onCancel={() => setDiscardConfirmOpen(false)}
       />
-    </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.surface0,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surface1,
-    gap: spacing.sm,
-  },
-  headerTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  headerTitle: {
-    fontSize: typeScale.step2,
-    ...fontStyles.heading,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  headerSubtitle: {
-    fontSize: typeScale.stepMinus1,
-    ...fontStyles.body,
-    color: colors.ink3,
-    textAlign: 'left',
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   body: {
     flex: 1,
   },
@@ -319,6 +254,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.md,
+    paddingHorizontal: spacing.lg,
   },
   loadingText: {
     fontSize: typeScale.step0,
@@ -326,13 +262,7 @@ const styles = StyleSheet.create({
     color: colors.ink3,
   },
   actionBar: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface1,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
     gap: spacing.sm,
-    ...shadows.level2,
   },
   noteInput: {
     backgroundColor: colors.surface0,
