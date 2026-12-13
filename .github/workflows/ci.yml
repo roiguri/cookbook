@@ -24,13 +24,20 @@ jobs:
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
+            functions/package-lock.json
             apps/mobile/package-lock.json
 
       - name: Install root dependencies
         run: npm ci
 
+      - name: Install functions dependencies
+        run: npm --prefix functions ci
+
       - name: Install mobile dependencies
         run: npm --prefix apps/mobile ci
+
+      - name: Install Pillow for validator calibration tests
+        run: python3 -m pip install --quiet pillow
 
       - name: Check shared design tokens
         run: npm run check:tokens
