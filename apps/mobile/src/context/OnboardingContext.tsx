@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { usePathname } from 'expo-router';
 import { colors } from '@/theme';
+import { useSession } from '@/context/SessionContext';
 
 export const ONBOARDING_COMPLETED_KEY = 'cookbook:onboarding_completed_v1';
 export const LAST_SEEN_APP_VERSION_KEY = 'cookbook:last_seen_app_version';
@@ -19,6 +20,7 @@ function isE2eRuntime(): boolean {
 }
 
 export interface OnboardingContextValue {
+  ready: boolean;
   visible: boolean;
   isReplay: boolean;
   completeOnboarding: () => Promise<void>;
@@ -26,6 +28,7 @@ export interface OnboardingContextValue {
 }
 
 const OnboardingContext = createContext<OnboardingContextValue>({
+  ready: false,
   visible: false,
   isReplay: false,
   completeOnboarding: async () => {},
@@ -34,25 +37,21 @@ const OnboardingContext = createContext<OnboardingContextValue>({
 
 export function OnboardingProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { loading: sessionLoading } = useSession();
 
   const [checkedStorage, setCheckedStorage] = useState(false);
   const [hasCompleted, setHasCompleted] = useState(true);
   const [visible, setVisible] = useState(false);
   const [isReplay, setIsReplay] = useState(false);
 
-  // Read completion state immediately on boot
+  // Read completion state immediately on boot (never open modal until session auth is also verified)
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const stored = await AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY);
         if (!active) return;
-        const completed = stored === '1';
-        setHasCompleted(completed);
-        if (!completed && !isE2eRuntime() && (pathname === '/' || pathname === '/home')) {
-          setIsReplay(false);
-          setVisible(true);
-        }
+        setHasCompleted(stored === '1');
       } catch {
         if (active) setHasCompleted(true);
       } finally {
@@ -62,18 +61,19 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Deep-link friendly fallback: if launched on a deep link, show intro next time user lands on Home
+  const ready = checkedStorage && !sessionLoading;
+
+  // Open onboarding once BOTH storage and auth state are resolved (deep-link friendly)
   useEffect(() => {
-    if (!checkedStorage || hasCompleted || visible) return;
+    if (!ready || hasCompleted || visible) return;
     if (isE2eRuntime()) return;
     if (pathname === '/home' || pathname === '/') {
       setIsReplay(false);
       setVisible(true);
     }
-  }, [checkedStorage, hasCompleted, visible, pathname]);
+  }, [ready, hasCompleted, visible, pathname]);
 
   const completeOnboarding = useCallback(async () => {
     setVisible(false);
@@ -96,16 +96,18 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
 
   const value = useMemo<OnboardingContextValue>(
     () => ({
+      ready,
       visible,
       isReplay,
       completeOnboarding,
       replayOnboarding,
     }),
-    [visible, isReplay, completeOnboarding, replayOnboarding],
+    [ready, visible, isReplay, completeOnboarding, replayOnboarding],
   );
 
-  const showBootVeil =
-    !checkedStorage && !isE2eRuntime() && (pathname === '/' || pathname === '/home');
+  // Keep a warm parchment veil until both auth and onboarding checks resolve so neither
+  // guest Home nor guest Onboarding can flash before the native splash fades out.
+  const showBootVeil = !ready && !isE2eRuntime();
 
   return (
     <OnboardingContext.Provider value={value}>

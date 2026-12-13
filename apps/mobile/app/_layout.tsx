@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { I18nManager, View, StyleSheet } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -11,14 +12,21 @@ import { ToastProvider } from '@/components/ui';
 import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
 import { ImportJobsProvider } from '@/context/ImportJobsContext';
 import { NavBadgesProvider } from '@/context/NavBadgesContext';
-import { OnboardingProvider } from '@/context/OnboardingContext';
-import { SessionProvider } from '@/context/SessionContext';
+import { OnboardingProvider, useOnboarding } from '@/context/OnboardingContext';
+import { SessionProvider, useSession } from '@/context/SessionContext';
 import { OnboardingModal } from '@/components/onboarding/OnboardingModal';
 import { EasterEggProvider } from '@/context/EasterEggContext';
 import { useDeepLinks } from '@/hooks/useDeepLinks';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { registerSuggestEditModalRenderer } from '@/components/recipe-detail';
 import { SuggestEditModal } from '@/components/recipe-form';
+
+// Hold the native splash screen until auth session + onboarding check settle
+// so neither Home nor Onboarding flashes an unauthenticated state on cold start.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 220, fade: true });
+
+const SPLASH_FAILSAFE_MS = 3000;
 
 registerSuggestEditModalRenderer(({ visible, recipeId, onClose, onSubmitted }) => (
   <SuggestEditModal
@@ -29,10 +37,33 @@ registerSuggestEditModalRenderer(({ visible, recipeId, onClose, onSubmitted }) =
   />
 ));
 
-function AppLifecycleBridge() {
+function AppLifecycleBridge({ fontsReady }: { fontsReady: boolean }) {
   useDeepLinks();
+  const { loading: sessionLoading } = useSession();
+  const { ready: onboardingReady } = useOnboarding();
   const { foregroundNotification, pressForegroundNotification, dismissForegroundNotification } =
     usePushNotifications();
+
+  const splashHiddenRef = useRef(false);
+
+  const hideSplashOnce = () => {
+    if (splashHiddenRef.current) return;
+    splashHiddenRef.current = true;
+    SplashScreen.hideAsync().catch(() => {});
+  };
+
+  // Failsafe: never trap the user on the splash screen if offline / network stalls
+  useEffect(() => {
+    const timer = setTimeout(hideSplashOnce, SPLASH_FAILSAFE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!fontsReady || sessionLoading || !onboardingReady) return;
+    // Wait one animation frame so the hydrated UI (Home or Onboarding Slide 1) is painted first
+    const raf = requestAnimationFrame(hideSplashOnce);
+    return () => cancelAnimationFrame(raf);
+  }, [fontsReady, sessionLoading, onboardingReady]);
 
   return (
     <PushForegroundBanner
@@ -52,10 +83,11 @@ if (!I18nManager.isRTL) {
 initTelemetry();
 
 export default function RootLayout() {
-  // Load bundled editorial display font non-blockingly (48KB local TTF, ~20ms, zero splash gate)
-  useFonts({
+  // Load bundled editorial display font (48KB local TTF, ~20ms)
+  const [fontsLoaded, fontError] = useFonts({
     Karantina_700Bold: require('../assets/fonts/Karantina-Bold.ttf'),
   });
+  const fontsReady = fontsLoaded || Boolean(fontError);
 
   useEffect(() => {
     I18nManager.allowRTL(true);
@@ -98,7 +130,7 @@ export default function RootLayout() {
                       </Stack>
                     </EasterEggProvider>
                     <OnboardingModal />
-                    <AppLifecycleBridge />
+                    <AppLifecycleBridge fontsReady={fontsReady} />
                   </OnboardingProvider>
                 </NavBadgesProvider>
               </ImportJobsProvider>
