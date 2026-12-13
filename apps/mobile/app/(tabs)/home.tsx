@@ -376,28 +376,22 @@ export default function HomeScreen() {
     [showNextAddTile, nextRecipes.length],
   );
 
-  const [homeLaidOut, setHomeLaidOut] = useState(false);
-
-  // Release the native splash screen directly into the painted Home screen once
-  // layout and initial recipe strips settle (with a 1.4s cap for slow/offline networks).
+  // Release the splash screen directly into the painted Home screen once initial
+  // recipe strips settle (no onLayout gate, since Android's native splash OnPreDrawListener
+  // defers draw/layout until SplashScreen.hideAsync() runs). Cap at 1.2s for slow/offline networks.
   useEffect(() => {
-    const timer = setTimeout(markHomeReady, 1400);
+    const timer = setTimeout(markHomeReady, 1200);
     return () => clearTimeout(timer);
   }, [markHomeReady]);
 
   useEffect(() => {
-    if (!homeLaidOut || loadingFeatured) return;
+    if (loadingFeatured) return;
     if (isAuthenticated && isApproved && loadingNext) return;
     markHomeReady();
-  }, [homeLaidOut, loadingFeatured, isAuthenticated, isApproved, loadingNext, markHomeReady]);
+  }, [loadingFeatured, isAuthenticated, isApproved, loadingNext, markHomeReady]);
 
   return (
-    <View
-      style={styles.root}
-      onLayout={() => {
-        if (!homeLaidOut) setHomeLaidOut(true);
-      }}
-    >
+    <View style={styles.root}>
       <ScrollView
         testID="home-screen"
         style={styles.screen}

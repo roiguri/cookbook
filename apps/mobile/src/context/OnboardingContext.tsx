@@ -1,9 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { usePathname } from 'expo-router';
-import { colors } from '@/theme';
 import { useSession } from '@/context/SessionContext';
 
 export const ONBOARDING_COMPLETED_KEY = 'cookbook:onboarding_completed_v1';
@@ -105,25 +103,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     [ready, visible, isReplay, completeOnboarding, replayOnboarding],
   );
 
-  // Keep a warm parchment veil until both auth and onboarding checks resolve so neither
-  // guest Home nor guest Onboarding can flash before the native splash fades out.
-  const showBootVeil = !ready && !isE2eRuntime();
-
-  return (
-    <OnboardingContext.Provider value={value}>
-      {children}
-      {showBootVeil ? <View style={styles.bootVeil} /> : null}
-    </OnboardingContext.Provider>
-  );
+  return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;
 }
-
-const styles = StyleSheet.create({
-  bootVeil: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.surface0,
-    zIndex: 999,
-  },
-});
 
 export function useOnboarding(): OnboardingContextValue {
   return useContext(OnboardingContext);

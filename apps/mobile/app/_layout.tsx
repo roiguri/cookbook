@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { I18nManager, View, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, I18nManager, Image, View, StyleSheet } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
+import { APP_VARIANT } from '@/services/dtu-health-service';
 import { initTelemetry } from '@/services/logger';
 import { ToastProvider } from '@/components/ui';
 import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
@@ -29,6 +30,12 @@ SplashScreen.setOptions({ duration: 220, fade: true });
 
 const SPLASH_FAILSAFE_MS = 3000;
 
+const SPLASH_LOGO_BY_VARIANT = {
+  staging: require('../assets/icons/staging/wooden-spoon-512.png'),
+  production: require('../assets/icons/prod/wooden-spoon-512.png'),
+  e2e: require('../assets/icons/dev/wooden-spoon-512.png'),
+} as const;
+
 registerSuggestEditModalRenderer(({ visible, recipeId, onClose, onSubmitted }) => (
   <SuggestEditModal
     visible={visible}
@@ -48,45 +55,67 @@ function AppLifecycleBridge({ fontsReady }: { fontsReady: boolean }) {
     usePushNotifications();
 
   const splashHiddenRef = useRef(false);
+  const [overlayDone, setOverlayDone] = useState(APP_VARIANT === 'e2e');
+  const overlayOpacity = useRef(new Animated.Value(1)).current;
 
-  const hideSplashOnce = () => {
+  const revealAppOnce = () => {
     if (splashHiddenRef.current) return;
     splashHiddenRef.current = true;
     SplashScreen.hideAsync().catch(() => {});
+    if (APP_VARIANT === 'e2e') {
+      setOverlayDone(true);
+      return;
+    }
+    Animated.timing(overlayOpacity, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setOverlayDone(true);
+    });
   };
 
   // Failsafe: never trap the user on the splash screen if offline / network stalls
   useEffect(() => {
-    const timer = setTimeout(hideSplashOnce, SPLASH_FAILSAFE_MS);
+    const timer = setTimeout(revealAppOnce, SPLASH_FAILSAFE_MS);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Wait until index.tsx finishes redirecting away from '/' and either:
-  // - Home has mounted & painted its initial content, or
+  // - Home has loaded its initial recipe strips, or
   // - Onboarding Slide 1 is open, or
   // - A deep-link destination route (non-Home) has mounted.
   const routeReady = pathname !== '/' && (pathname !== '/home' || homeReady || onboardingVisible);
 
   useEffect(() => {
     if (!fontsReady || sessionLoading || !onboardingReady || !routeReady) return;
-    // Wait two animation frames so React Native commits the hydrated UI to Android's surface
-    // before the native splash screen fades out (zero blank screen in between).
-    let innerRaf: number | null = null;
-    const outerRaf = requestAnimationFrame(() => {
-      innerRaf = requestAnimationFrame(hideSplashOnce);
-    });
-    return () => {
-      cancelAnimationFrame(outerRaf);
-      if (innerRaf !== null) cancelAnimationFrame(innerRaf);
-    };
+    // Wait one animation frame so the hydrated UI is committed before fading out the splash
+    const raf = requestAnimationFrame(revealAppOnce);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontsReady, sessionLoading, onboardingReady, routeReady]);
 
   return (
-    <PushForegroundBanner
-      notification={foregroundNotification}
-      onPress={pressForegroundNotification}
-      onDismiss={dismissForegroundNotification}
-    />
+    <>
+      {!overlayDone ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.splashOverlay, { opacity: overlayOpacity }]}
+        >
+          <Image
+            source={SPLASH_LOGO_BY_VARIANT[APP_VARIANT] || SPLASH_LOGO_BY_VARIANT.production}
+            style={styles.splashLogo}
+            resizeMode="contain"
+          />
+        </Animated.View>
+      ) : null}
+      <PushForegroundBanner
+        notification={foregroundNotification}
+        onPress={pressForegroundNotification}
+        onDismiss={dismissForegroundNotification}
+      />
+    </>
   );
 }
 
@@ -164,5 +193,16 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.surface0,
+  },
+  splashOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.surface0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1000,
+  },
+  splashLogo: {
+    width: 160,
+    height: 160,
   },
 });
