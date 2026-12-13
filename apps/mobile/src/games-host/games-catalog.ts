@@ -1,3 +1,5 @@
+import type { ImageSourcePropType } from 'react-native';
+
 export type GameKey =
   'memory' | 'burger' | 'pizza' | 'knife' | 'chef-says' | 'pancake' | 'garden' | 'cake';
 
@@ -11,6 +13,7 @@ export interface GameCatalogEntry {
   key: GameKey;
   name: string;
   icon: string;
+  tileImage?: ImageSourcePropType;
   description: string;
   defaultConfig: Record<string, unknown>;
   successMessage: string;
@@ -55,13 +58,15 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'burger',
     name: 'מגדל ההמבורגר',
     icon: '🍔',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/burger.png') as ImageSourcePropType,
     description: 'תפסו את המרכיבים והרכיבו המבורגר',
-    defaultConfig: { targetHeight: 5 },
-    successMessage: 'כל הכבוד! ההמבוגר מוכן',
+    defaultConfig: { targetHeight: 7 },
+    successMessage: 'כל הכבוד! ההמבורגר מוכן',
     loadingText: 'מכין את המטבח... תפוס את המרכיבים!',
     preferredOrientation: 'portrait',
     excludeFromRandom: false,
-    supportsNativePause: false,
+    supportsNativePause: true,
   },
   {
     key: 'pizza',

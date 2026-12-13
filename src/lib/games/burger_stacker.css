@@ -1,115 +1,110 @@
-/* Burger Stacker Styles */
+/* Burger Stacker Game Styles */
 .burger-game-container {
-  width: 100%;
-  height: 400px;
   position: relative;
-  background-color: #f0f8ff;
-  border-radius: 8px;
-  overflow: hidden;
-  touch-action: none;
-  user-select: none;
-}
-
-.game-over-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
   width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  color: white;
-  text-align: center;
+  height: 440px;
+  background: linear-gradient(180deg, #faf6ec 0%, #f4ead2 72%, #e8d9b8 100%);
+  border: 1px solid var(--hairline, rgba(31, 29, 24, 0.12));
+  border-radius: var(--r-lg, 14px);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  font-family: var(--font-ui-he, var(--font-ui, sans-serif));
 }
 
-.game-over-content {
-  background: white;
-  color: #333;
-  padding: 20px;
-  border-radius: 12px;
-  max-width: 80%;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+.burger-game-container:active {
+  cursor: grabbing;
 }
 
-.game-over-title {
-  font-size: 1.5rem;
-  margin-bottom: 10px;
-  color: #d32f2f;
+.burger-start-img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 4px;
+  filter: drop-shadow(0 4px 8px rgba(31, 29, 24, 0.16));
 }
 
-.game-over-msg {
-  font-size: 1rem;
-  margin-bottom: 20px;
-}
-
-.retry-btn {
-  background: #ff5722;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 20px;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: transform 0.2s;
-}
-
-.retry-btn:hover {
-  transform: scale(1.05);
-  background: #f4511e;
-}
-
-.retry-btn:active {
-  transform: scale(var(--press-scale, 0.97));
-  background: #f4511e;
-}
-
-.recipe-sidebar {
+/* Status Pill (Height + Hearts) */
+.burger-status-bar {
   position: absolute;
   top: 10px;
+  left: 10px;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--hairline, rgba(31, 29, 24, 0.12));
+  border-radius: var(--r-pill, 999px);
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink, #1f1d18);
+  box-shadow: var(--shadow-1, 0 2px 6px rgba(31, 29, 24, 0.08));
+}
+
+.burger-hearts {
+  color: var(--secondary, #bc4749);
+  letter-spacing: 2px;
+  font-size: 0.95rem;
+}
+
+/* Recipe Sidebar */
+.recipe-sidebar {
+  position: absolute;
   right: 10px;
-  z-index: 20;
-  background: rgba(255, 255, 255, 0.85);
-  padding: 8px;
-  border-radius: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--hairline, rgba(31, 29, 24, 0.12));
+  padding: 8px 6px;
+  border-radius: 14px;
   display: flex;
   flex-direction: column-reverse;
-  gap: 5px;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  gap: 6px;
+  box-shadow: var(--shadow-1, 0 2px 8px rgba(31, 29, 24, 0.1));
+  z-index: 15;
+  max-height: 82%;
 }
 
 .recipe-item {
-  width: 30px;
-  height: 30px;
+  width: 38px;
+  height: 22px;
+  border-radius: 6px;
+  position: relative;
+  opacity: 0.45;
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
-  opacity: 0.3;
-  transition:
-    opacity 0.3s,
-    transform 0.3s;
-  position: relative;
+}
+
+.recipe-item.is-next {
+  opacity: 1;
+  transform: scale(1.16);
+  filter: drop-shadow(0 2px 4px rgba(106, 153, 78, 0.45));
 }
 
 .recipe-item.caught {
-  opacity: 1;
-  transform: scale(1.1);
+  opacity: 0.95;
+  transform: scale(1);
 }
 
 .recipe-item.caught::after {
   content: '✓';
   position: absolute;
-  top: -5px;
-  right: -5px;
-  background: #4caf50;
-  color: white;
+  top: -4px;
+  right: -4px;
+  background: var(--primary, #6a994e);
+  color: #fff;
   border-radius: 50%;
   width: 14px;
   height: 14px;
-  font-size: 10px;
+  font-size: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -117,152 +112,186 @@
 }
 
 .icon-patty {
-  background-image: url('./assets/patty_small.png');
+  background-image: url('./assets/burger/patty.png');
 }
-
 .icon-cheese {
-  background-image: url('./assets/cheese_small.png');
+  background-image: url('./assets/burger/cheese.png');
 }
-
 .icon-lettuce {
-  background-image: url('./assets/lettuce_small.png');
+  background-image: url('./assets/burger/lettuce.png');
 }
-
 .icon-tomato {
-  background-image: url('./assets/tomato_small.png');
+  background-image: url('./assets/burger/tomato.png');
 }
-
+.icon-onion {
+  background-image: url('./assets/burger/onion.png');
+}
+.icon-pickles {
+  background-image: url('./assets/burger/pickles.png');
+}
+.icon-fried-egg {
+  background-image: url('./assets/burger/fried_egg.png');
+}
 .icon-bun-top {
-  background-image: url('./assets/bun_top_small.png');
+  background-image: url('./assets/burger/bun_top.png');
 }
 
 .catcher {
   position: absolute;
-  bottom: 20px;
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
-  min-width: 80px;
+  min-width: 90px;
   height: auto;
-  min-height: 20px;
+  min-height: 24px;
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
   z-index: 10;
+  transition: transform 240ms var(--ease-out, ease-out);
+  filter: drop-shadow(0 4px 6px rgba(31, 29, 24, 0.18));
+}
+
+.catcher.burger-wobble {
+  animation: burger-strike-wobble 320ms ease;
+}
+
+@keyframes burger-strike-wobble {
+  0%,
+  100% {
+    margin-left: 0;
+  }
+  25% {
+    margin-left: -8px;
+  }
+  75% {
+    margin-left: 8px;
+  }
 }
 
 .falling-item {
   position: absolute;
   top: -60px;
-  width: 80px;
+  width: 96px;
   height: auto;
   transform: translateX(-50%);
   z-index: 5;
   display: flex;
   justify-content: center;
   align-items: center;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(31, 29, 24, 0.18));
 }
 
 .ingredient-art {
-  width: 90px;
-  height: 45px;
+  width: 106px;
+  height: 36px;
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center bottom;
 }
 
-/* Specific Assets (Updated for trimmed assets & tighter stacking) */
-
+/* Specific Ingredient Proportions (matched to tightly trimmed Nano Banana gouache art) */
 .bun-bottom {
-  width: 110px;
-  height: 25px;
-  background-image: url('./assets/bun_bottom_small.png');
+  width: 112px;
+  height: 26px;
+  background-image: url('./assets/burger/bun_bottom.png');
   margin-bottom: 0;
-  z-index: 1;
 }
 
 .patty {
-  width: 105px;
-  height: 28px;
-  background-image: url('./assets/patty_small.png');
-  margin-bottom: -12px;
-  z-index: 2;
+  width: 110px;
+  height: 31px;
+  background-image: url('./assets/burger/patty.png');
+  margin-bottom: -10px;
 }
 
 .cheese {
-  width: 115px;
-  height: 23px;
-  background-image: url('./assets/cheese_small.png');
+  width: 116px;
+  height: 26px;
+  background-image: url('./assets/burger/cheese.png');
   margin-bottom: -14px;
-  z-index: 3;
-}
-
-.tomato {
-  width: 100px;
-  height: 24px;
-  background-image: url('./assets/tomato_small.png');
-  margin-bottom: -12px;
-  z-index: 4;
 }
 
 .lettuce {
-  width: 115px;
+  width: 116px;
   height: 28px;
-  background-image: url('./assets/lettuce_small.png');
-  margin-bottom: -12px;
-  z-index: 5;
+  background-image: url('./assets/burger/lettuce.png');
+  margin-bottom: -13px;
+}
+
+.tomato {
+  width: 104px;
+  height: 22px;
+  background-image: url('./assets/burger/tomato.png');
+  margin-bottom: -10px;
+}
+
+.onion {
+  width: 108px;
+  height: 25px;
+  background-image: url('./assets/burger/onion.png');
+  margin-bottom: -11px;
+}
+
+.pickles {
+  width: 104px;
+  height: 19px;
+  background-image: url('./assets/burger/pickles.png');
+  margin-bottom: -9px;
+}
+
+.fried-egg {
+  width: 112px;
+  height: 34px;
+  background-image: url('./assets/burger/fried_egg.png');
+  margin-bottom: -14px;
 }
 
 .bun-top {
-  width: 110px;
-  height: 50px;
-  background-image: url('./assets/bun_top_small.png');
-  z-index: 6;
+  width: 112px;
+  height: 44px;
+  background-image: url('./assets/burger/bun_top.png');
   margin-bottom: -12px;
 }
 
-/* Bad Item (Shoe/Boot) */
+/* Hazards (Boot & Fishbone) */
 .bad-item {
-  width: 70px;
-  height: 55px;
-  background-image: url('./assets/boot_small.png');
+  width: 68px;
+  height: 58px;
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
+  filter: drop-shadow(0 0 5px rgba(188, 71, 73, 0.45));
+}
+
+.hazard-boot {
+  background-image: url('./assets/burger/boot.png');
+}
+
+.hazard-fishbone {
+  width: 78px;
+  height: 40px;
+  background-image: url('./assets/burger/fishbone.png');
 }
 
 .catcher .ingredient-art {
   position: relative;
-  /* Z-index handled by specific classes or natural DOM order */
 }
 
 /* Mobile Tweaks */
 @media (max-width: 600px) {
   .burger-game-container {
-    height: 350px;
+    height: 380px;
   }
 
-  .catcher {
-    width: 15%;
-    min-width: 60px;
+  .recipe-item {
+    width: 32px;
+    height: 18px;
   }
 
   .ingredient-art {
-    transform: scale(0.85);
-    margin-bottom: -10px !important;
-  }
-
-  .cheese {
-    margin-bottom: -18px !important;
-  }
-
-  .falling-item {
-    transform: translateX(-50%) scale(0.85);
-  }
-
-  .recipe-sidebar {
-    transform: scale(0.8);
-    transform-origin: top right;
-    right: 5px;
-    top: 5px;
+    transform: scale(0.88);
+    transform-origin: bottom center;
   }
 }

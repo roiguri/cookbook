@@ -44,16 +44,17 @@ const REGISTRY = [
     key: 'burger',
     name: 'מגדל ההמבורגר',
     icon: '🍔',
+    tileImage: new URL('./assets/tiles/burger.png', import.meta.url).href,
     description: 'תפסו את המרכיבים והרכיבו המבורגר',
     GameClass: BurgerStackerGame,
-    defaultConfig: { targetHeight: 5 },
+    defaultConfig: { targetHeight: 7 },
     difficulties: {
-      easy: { targetHeight: 5, speed: 2.4, spawnRate: 1400 },
-      medium: { targetHeight: 5 },
-      hard: { targetHeight: 5, speed: 4.0, spawnRate: 850 },
-      endless: { endless: true, targetHeight: 999, speed: 3.2, spawnRate: 1000 },
+      easy: { difficulty: 'easy' },
+      medium: { difficulty: 'medium' },
+      hard: { difficulty: 'hard' },
+      endless: { difficulty: 'endless', endless: true },
     },
-    successMessage: 'כל הכבוד! ההמבוגר מוכן',
+    successMessage: 'כל הכבוד! ההמבורגר מוכן',
     loadingText: 'מכין את המטבח... תפוס את המרכיבים!',
     // Falling items want vertical real estate — recommend portrait on phones.
     preferredOrientation: 'portrait',
@@ -187,10 +188,11 @@ export function getNextStandardDifficulty(entry, currentDifficulty) {
 
 export class GameWrapper {
   static list() {
-    return REGISTRY.map(({ key, name, icon, description, difficulties }) => ({
+    return REGISTRY.map(({ key, name, icon, tileImage, description, difficulties }) => ({
       key,
       name,
       icon,
+      tileImage: tileImage || null,
       description,
       difficulties: difficulties ? Object.keys(difficulties) : ['medium'],
       supportsEndless: Boolean(difficulties?.endless),

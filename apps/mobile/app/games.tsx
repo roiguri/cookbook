@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -103,9 +103,18 @@ export default function GamesScreen() {
                 ) : null}
 
                 <View style={styles.tileIconWrap}>
-                  <Text style={styles.tileIcon} allowFontScaling={false}>
-                    {game.icon}
-                  </Text>
+                  {game.tileImage ? (
+                    <Image
+                      source={game.tileImage}
+                      style={styles.tileImage}
+                      resizeMode="contain"
+                      accessibilityIgnoresInvertColors
+                    />
+                  ) : (
+                    <Text style={styles.tileIcon} allowFontScaling={false}>
+                      {game.icon}
+                    </Text>
+                  )}
                 </View>
 
                 <Text style={styles.tileName} numberOfLines={1}>
@@ -202,12 +211,17 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   tileIconWrap: {
-    width: 58,
-    height: 58,
+    width: 64,
+    height: 64,
     borderRadius: radii.pill,
     backgroundColor: colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  tileImage: {
+    width: 52,
+    height: 52,
   },
   tileIcon: {
     fontSize: 32,
