@@ -169,6 +169,22 @@ const IC_PLUS_XML = `<?xml version="1.0" encoding="utf-8"?>
 </vector>
 `;
 
+const IC_HOME_XML = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="@android:color/transparent"
+    android:strokeColor="@color/widget_primary"
+    android:strokeWidth="1.9"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round"
+    android:pathData="M3,10.5 L12,3 L21,10.5 M5,9.5 L5,20 C5,20.6 5.4,21 6,21 L18,21 C18.6,21 19,20.6 19,20 L19,9.5 M9.5,21 L9.5,14.5 C9.5,13.9 9.9,13.5 10.5,13.5 L13.5,13.5 C14.1,13.5 14.5,13.9 14.5,14.5 L14.5,21" />
+</vector>
+`;
+
 const IC_HEART_XML = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
   android:width="24dp"
@@ -385,16 +401,32 @@ const LAYOUT_SEARCH_SHORTCUTS_COMPACT_XML = `<?xml version="1.0" encoding="utf-8
       android:orientation="horizontal">
 
       <FrameLayout
+        android:id="@+id/btn_widget_home"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/widget_bg_tile"
+        android:contentDescription="דף הבית">
+
+        <ImageView
+          android:layout_width="16dp"
+          android:layout_height="16dp"
+          android:layout_gravity="center"
+          android:src="@drawable/ic_widget_home"
+          android:contentDescription="דף הבית" />
+      </FrameLayout>
+
+      <FrameLayout
         android:id="@+id/btn_widget_new"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginEnd="8dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="6dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="מתכון חדש">
 
         <ImageView
-          android:layout_width="18dp"
-          android:layout_height="18dp"
+          android:layout_width="17dp"
+          android:layout_height="17dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_plus"
           android:contentDescription="מתכון חדש" />
@@ -402,15 +434,15 @@ const LAYOUT_SEARCH_SHORTCUTS_COMPACT_XML = `<?xml version="1.0" encoding="utf-8
 
       <FrameLayout
         android:id="@+id/btn_widget_library"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginEnd="8dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="6dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="הספרייה שלי">
 
         <ImageView
-          android:layout_width="17dp"
-          android:layout_height="17dp"
+          android:layout_width="16dp"
+          android:layout_height="16dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_heart"
           android:contentDescription="הספרייה שלי" />
@@ -434,15 +466,15 @@ const LAYOUT_SEARCH_SHORTCUTS_COMPACT_XML = `<?xml version="1.0" encoding="utf-8
 
       <FrameLayout
         android:id="@+id/btn_widget_meal"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginEnd="8dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="6dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="הארוחה שלי">
 
         <ImageView
-          android:layout_width="17dp"
-          android:layout_height="17dp"
+          android:layout_width="16dp"
+          android:layout_height="16dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_meal"
           android:contentDescription="הארוחה שלי" />
@@ -450,14 +482,14 @@ const LAYOUT_SEARCH_SHORTCUTS_COMPACT_XML = `<?xml version="1.0" encoding="utf-8
 
       <FrameLayout
         android:id="@+id/btn_widget_random"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="הפתיעו אותי">
 
         <ImageView
-          android:layout_width="17dp"
-          android:layout_height="17dp"
+          android:layout_width="16dp"
+          android:layout_height="16dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_dice"
           android:contentDescription="הפתיעו אותי" />
@@ -524,16 +556,32 @@ const LAYOUT_SEARCH_SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
       android:orientation="horizontal">
 
       <FrameLayout
+        android:id="@+id/btn_widget_home"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/widget_bg_tile"
+        android:contentDescription="דף הבית">
+
+        <ImageView
+          android:layout_width="19dp"
+          android:layout_height="19dp"
+          android:layout_gravity="center"
+          android:src="@drawable/ic_widget_home"
+          android:contentDescription="דף הבית" />
+      </FrameLayout>
+
+      <FrameLayout
         android:id="@+id/btn_widget_new"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="12dp"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="10dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="מתכון חדש">
 
         <ImageView
-          android:layout_width="21dp"
-          android:layout_height="21dp"
+          android:layout_width="20dp"
+          android:layout_height="20dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_plus"
           android:contentDescription="מתכון חדש" />
@@ -541,15 +589,15 @@ const LAYOUT_SEARCH_SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
 
       <FrameLayout
         android:id="@+id/btn_widget_library"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="12dp"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="10dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="הספרייה שלי">
 
         <ImageView
-          android:layout_width="20dp"
-          android:layout_height="20dp"
+          android:layout_width="19dp"
+          android:layout_height="19dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_heart"
           android:contentDescription="הספרייה שלי" />
@@ -573,15 +621,15 @@ const LAYOUT_SEARCH_SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
 
       <FrameLayout
         android:id="@+id/btn_widget_meal"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="12dp"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="10dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="הארוחה שלי">
 
         <ImageView
-          android:layout_width="20dp"
-          android:layout_height="20dp"
+          android:layout_width="19dp"
+          android:layout_height="19dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_meal"
           android:contentDescription="הארוחה שלי" />
@@ -589,14 +637,14 @@ const LAYOUT_SEARCH_SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
 
       <FrameLayout
         android:id="@+id/btn_widget_random"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
         android:background="@drawable/widget_bg_tile"
         android:contentDescription="הפתיעו אותי">
 
         <ImageView
-          android:layout_width="20dp"
-          android:layout_height="20dp"
+          android:layout_width="19dp"
+          android:layout_height="19dp"
           android:layout_gravity="center"
           android:src="@drawable/ic_widget_dice"
           android:contentDescription="הפתיעו אותי" />
@@ -1390,6 +1438,10 @@ class ShortcutsWidgetProvider : AppWidgetProvider() {
         WidgetPrefs.deepLinkPendingIntent(context, "/categories?focusSearch=1", 42001)
       )
       views.setOnClickPendingIntent(
+        R.id.btn_widget_home,
+        WidgetPrefs.deepLinkPendingIntent(context, "/home", 42002)
+      )
+      views.setOnClickPendingIntent(
         R.id.btn_widget_new,
         WidgetPrefs.deepLinkPendingIntent(context, "/propose-recipe", 42003)
       )
@@ -1901,6 +1953,7 @@ function withAndroidWidgets(config) {
         IC_REFRESH_WHITE_XML,
       );
 
+      writeFileEnsureDir(path.join(resDir, 'drawable/ic_widget_home.xml'), IC_HOME_XML);
       writeFileEnsureDir(path.join(resDir, 'drawable/ic_widget_plus.xml'), IC_PLUS_XML);
       writeFileEnsureDir(path.join(resDir, 'drawable/ic_widget_heart.xml'), IC_HEART_XML);
       writeFileEnsureDir(path.join(resDir, 'drawable/ic_widget_meal.xml'), IC_MEAL_XML);

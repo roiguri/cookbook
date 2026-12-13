@@ -42,6 +42,9 @@ export function WidgetPreviewCard({ selected }: WidgetPreviewCardProps) {
 
           <View style={styles.tilesRow}>
             <View style={styles.tile}>
+              <Ionicons name="home-outline" size={19} color={colors.primaryDark} />
+            </View>
+            <View style={styles.tile}>
               <Ionicons name="add" size={21} color={colors.primaryDark} />
             </View>
             <View style={styles.tile}>
@@ -159,11 +162,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 10,
   },
   tile: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: 14,
     backgroundColor: colors.surface2,
     alignItems: 'center',
