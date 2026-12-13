@@ -72,13 +72,15 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'pizza',
     name: 'הפיצריה',
     icon: '🍕',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/pizza.png') as ImageSourcePropType,
     description: 'הרכיבו פיצות לפי ההזמנה',
     defaultConfig: { ordersToWin: 10 },
     successMessage: 'כל הכבוד! משלוחים הושלמו',
     loadingText: 'מחממים את התנור... תפסו הזמנות בינתיים!',
     preferredOrientation: 'landscape',
     excludeFromRandom: true,
-    supportsNativePause: false,
+    supportsNativePause: true,
   },
   {
     key: 'knife',

@@ -63,14 +63,15 @@ const REGISTRY = [
     key: 'pizza',
     name: 'הפיצריה',
     icon: '🍕',
+    tileImage: new URL('./assets/tiles/pizza.png', import.meta.url).href,
     description: 'הרכיבו פיצות לפי ההזמנה',
     GameClass: PizzatronGame,
     defaultConfig: { ordersToWin: 10 },
     difficulties: {
-      easy: { ordersToWin: 6, maxStrikes: 4 },
-      medium: { ordersToWin: 10 },
-      hard: { ordersToWin: 14, maxStrikes: 2 },
-      endless: { endless: true, ordersToWin: 999, maxStrikes: 3 },
+      easy: { difficulty: 'easy', ordersToWin: 6, maxStrikes: 4 },
+      medium: { difficulty: 'medium', ordersToWin: 10, maxStrikes: 3 },
+      hard: { difficulty: 'hard', ordersToWin: 14, maxStrikes: 2 },
+      endless: { difficulty: 'endless', endless: true, ordersToWin: 9999, maxStrikes: 3 },
     },
     successMessage: 'כל הכבוד! משלוחים הושלמו',
     loadingText: 'מחממים את התנור... תפסו הזמנות בינתיים!',
@@ -476,8 +477,10 @@ export class GameWrapper {
             <h3 id="overlay-title"></h3>
             <div class="overlay-stars" hidden></div>
             <p id="overlay-msg"></p>
-            <div class="final-time" style="display:none;">00:00</div>
-            <div class="overlay-best-note" hidden></div>
+            <div class="overlay-metrics">
+              <div class="final-time" style="display:none;">00:00</div>
+              <div class="overlay-best-note" hidden></div>
+            </div>
             <div class="overlay-difficulties" hidden></div>
             <div class="overlay-actions">
               <button type="button" class="overlay-btn">שחק שוב</button>
