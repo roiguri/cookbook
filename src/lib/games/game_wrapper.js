@@ -108,19 +108,20 @@ const REGISTRY = [
     key: 'chef-says',
     name: 'השף אומר',
     icon: '👨‍🍳',
+    tileImage: new URL('./assets/tiles/chef_says.png', import.meta.url).href,
     description: 'זכרו את סדר המרכיבים',
     GameClass: ChefSaysGame,
     defaultConfig: { roundsToWin: 10 },
     difficulties: {
-      easy: { roundsToWin: 6 },
-      medium: { roundsToWin: 10 },
-      hard: { roundsToWin: 14 },
-      endless: { endless: true, roundsToWin: 999 },
+      easy: { difficulty: 'easy', roundsToWin: 6 },
+      medium: { difficulty: 'medium', roundsToWin: 10 },
+      hard: { difficulty: 'hard', roundsToWin: 12 },
+      endless: { difficulty: 'endless', endless: true, roundsToWin: 9999 },
     },
     successMessage: 'כל הכבוד! זיכרון של שף',
     loadingText: 'השף מתכונן... חכה רגע!',
     excludeFromRandom: true,
-    // No preferredOrientation: the square board fits portrait and landscape.
+    // No preferredOrientation: the square/compact board fits portrait and landscape.
   },
   {
     key: 'pancake',

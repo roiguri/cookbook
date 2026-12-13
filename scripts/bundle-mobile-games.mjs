@@ -88,6 +88,7 @@ function buildAssetRegistry() {
     'assets/knife/',
     'assets/memory/',
     'assets/chef-says/',
+    'assets/chef_says/',
     'assets/garden/',
     'assets/pancake/',
     'assets/cake/',

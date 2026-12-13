@@ -1,16 +1,19 @@
-/* Chef Says — Simon-style ingredient memory game. Companion to chef_says.js.
-   No preferred orientation: the board is a square that sizes itself to the
-   shorter side, and on landscape phones the HUD moves beside it. */
+/* Chef Says — Musical Simon-style ingredient memory game. Companion to chef_says.js.
+   No preferred orientation: 4-pad (2x2) and 6-pad (2x3 portrait / 3x2 landscape)
+   boards adapt cleanly to both portrait and short landscape phones. */
 
 .chef-game {
   position: relative;
+  container-type: size;
   width: 100%;
-  min-height: 420px;
+  height: min(560px, calc(100dvh - 130px));
+  min-height: 460px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 14px;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
   box-sizing: border-box;
   background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-0) 100%);
   border-radius: var(--r-lg);
@@ -19,21 +22,69 @@
   font-family: var(--font-ui-he, var(--font-ui));
 }
 
+.chef-start-img {
+  width: 74px;
+  height: 74px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 4px 8px rgba(45, 32, 20, 0.16));
+}
+
 /* ---- HUD ---- */
 
 .chef-hud {
   width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chef-hud-main {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+}
+
+.chef-hud-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chef-lives {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.chef-lives[hidden] {
+  display: none;
+}
+
+.chef-heart--full {
+  color: #c94c3e;
+}
+
+.chef-heart--empty {
+  color: color-mix(in srgb, var(--ink-3) 40%, transparent);
 }
 
 .chef-round {
   font-family: var(--font-mono, var(--font-ui));
   font-size: var(--step-2);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
+  background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--ink-3) 22%, transparent);
+  border-radius: 999px;
+  padding: 2px 10px;
 }
 
 .chef-round-sep {
@@ -43,9 +94,32 @@
 
 .chef-status {
   font-size: var(--step-1);
-  font-weight: 600;
-  color: var(--ink-2);
+  font-weight: 700;
+  color: var(--ink);
   min-height: 1.4em;
+}
+
+.chef-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 10px;
+}
+
+.chef-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-3) 30%, transparent);
+  transition:
+    background-color 140ms ease,
+    transform 140ms ease;
+}
+
+.chef-dot--done {
+  background: var(--primary);
+  transform: scale(1.2);
 }
 
 /* ---- Board ---- */
@@ -55,15 +129,21 @@
   grid-template-columns: repeat(2, 1fr);
   grid-template-rows: repeat(2, 1fr);
   gap: 12px;
-  /* Square that fits both axes: never wider than the game, never taller
-     than the viewport leaves room for. */
-  width: min(100%, 420px, calc(100vh - 300px));
-  min-width: 220px;
+  width: min(100%, 360px, calc(100cqh - 96px));
+  min-width: 200px;
   aspect-ratio: 1 / 1;
+}
+
+.chef-board--6 {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  width: min(100%, 340px, calc((100cqh - 96px) * 0.68));
+  aspect-ratio: 2 / 3;
 }
 
 .chef-board[data-phase='showing'] .chef-pad,
 .chef-board[data-phase='between'] .chef-pad,
+.chef-board[data-phase='retry'] .chef-pad,
 .chef-board[data-phase='over'] .chef-pad {
   cursor: default;
 }
@@ -76,7 +156,8 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  border: 2px solid color-mix(in srgb, var(--pad-tint) 45%, transparent);
+  padding: 8px;
+  border: 2.5px solid color-mix(in srgb, var(--pad-tint) 48%, transparent);
   border-radius: var(--r-xl);
   background: color-mix(in srgb, var(--pad-tint) 14%, var(--surface-1));
   box-shadow: var(--shadow-1);
@@ -88,16 +169,17 @@
   transition:
     transform var(--dur-1) var(--ease-out),
     background-color var(--dur-1) var(--ease-out),
-    box-shadow var(--dur-1) var(--ease-out);
+    box-shadow var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
 }
 
-/* Large tiles: card-sized press (see design-system.md, Pressed states). */
 .chef-pad:active {
-  transform: scale(var(--press-scale-card, 0.985));
+  transform: scale(var(--press-scale-card, 0.97));
 }
 
 .chef-board[data-phase='showing'] .chef-pad:active,
 .chef-board[data-phase='between'] .chef-pad:active,
+.chef-board[data-phase='retry'] .chef-pad:active,
 .chef-board[data-phase='over'] .chef-pad:active {
   transform: none;
 }
@@ -108,52 +190,91 @@
 }
 
 .chef-pad--tomato {
-  --pad-tint: var(--secondary);
+  --pad-tint: #c94c3e;
 }
 .chef-pad--cheese {
-  /* Same produce yellow/orange as the knife-skills juice splashes. */
-  --pad-tint: #e6c34a;
+  --pad-tint: #e2b437;
 }
 .chef-pad--carrot {
-  --pad-tint: #e69138;
+  --pad-tint: #e4842f;
 }
 .chef-pad--broccoli {
-  --pad-tint: var(--primary);
+  --pad-tint: #588c4b;
+}
+.chef-pad--eggplant {
+  --pad-tint: #7b4ca0;
+}
+.chef-pad--mushroom {
+  --pad-tint: #a67550;
 }
 
-.chef-pad-emoji {
-  font-size: clamp(2.2rem, 9vmin, 3.6rem);
-  line-height: 1;
-  transition: transform var(--dur-1) var(--ease-out);
+.chef-pad-img {
+  width: clamp(48px, 56%, 96px);
+  height: clamp(48px, 56%, 96px);
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(40, 28, 16, 0.18));
+  transition:
+    transform var(--dur-1) var(--ease-out),
+    filter var(--dur-1) var(--ease-out);
+}
+
+.chef-board--6 .chef-pad-img {
+  width: clamp(42px, 52%, 78px);
+  height: clamp(42px, 52%, 78px);
 }
 
 .chef-pad-label {
   font-size: var(--step-0);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink-2);
+  line-height: 1.1;
 }
 
 .chef-pad--lit {
-  background: color-mix(in srgb, var(--pad-tint) 55%, var(--surface-1));
+  background: color-mix(in srgb, var(--pad-tint) 52%, #ffffff);
   border-color: var(--pad-tint);
   transform: scale(1.05);
   box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--pad-tint) 30%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--pad-tint) 32%, transparent),
     var(--shadow-2);
 }
 
-.chef-pad--lit .chef-pad-emoji {
-  transform: scale(1.15);
+.chef-pad--lit .chef-pad-img {
+  transform: scale(1.16);
+  filter: drop-shadow(0 5px 10px rgba(40, 28, 16, 0.28));
 }
 
 .chef-pad--wrong {
   animation: chef-pad-shake 420ms var(--ease);
   border-color: var(--secondary-dark);
+  background: color-mix(in srgb, #c94c3e 28%, var(--surface-1));
 }
 
 .chef-pad--hint {
   animation: chef-pad-pulse 700ms var(--ease) infinite;
   border-color: var(--pad-tint);
+}
+
+/* ---- Pause Curtain ---- */
+
+.chef-pause-curtain {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(250, 246, 236, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--ink);
+  z-index: 15;
+}
+
+.chef-game.is-paused .chef-pause-curtain {
+  display: flex;
 }
 
 @keyframes chef-pad-shake {
@@ -187,35 +308,44 @@
 @media (max-height: 500px) and (orientation: landscape) {
   .chef-game {
     min-height: 0;
+    height: 100%;
     flex-direction: row;
     justify-content: center;
-    gap: 20px;
+    gap: 18px;
     padding: 10px 16px;
   }
 
-  /* Fixed-size HUD: the status text changes every phase, and an auto-width
-     column would push the board sideways each time. */
   .chef-hud {
-    flex: 0 0 150px;
-    width: 150px;
-    flex-direction: column;
+    flex: 0 0 156px;
+    width: 156px;
     align-items: center;
     text-align: center;
   }
 
+  .chef-hud-main {
+    flex-direction: column;
+    align-items: center;
+  }
+
   .chef-status {
-    /* Two lines reserved exactly, so one- and two-line texts take the same box. */
-    line-height: 1.4;
-    height: 2.8em;
+    line-height: 1.35;
+    height: 2.7em;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
   .chef-board {
-    width: calc(100vh - 130px);
+    width: min(52vw, calc(100vh - 120px));
     min-width: 0;
     gap: 8px;
+  }
+
+  .chef-board--6 {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    width: min(64vw, calc((100vh - 120px) * 1.45));
+    aspect-ratio: 3 / 2;
   }
 
   .chef-pad-label {
@@ -225,7 +355,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .chef-pad,
-  .chef-pad-emoji {
+  .chef-pad-img {
     transition: none;
   }
 

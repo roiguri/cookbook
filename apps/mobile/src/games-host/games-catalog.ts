@@ -102,13 +102,15 @@ export const GAMES_CATALOG: readonly GameCatalogEntry[] = [
     key: 'chef-says',
     name: 'השף אומר',
     icon: '👨‍🍳',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    tileImage: require('../../assets/games/tiles/chef_says.png') as ImageSourcePropType,
     description: 'זכרו את סדר המרכיבים',
     defaultConfig: { roundsToWin: 10 },
     successMessage: 'כל הכבוד! זיכרון של שף',
     loadingText: 'השף מתכונן... חכה רגע!',
     preferredOrientation: null,
     excludeFromRandom: true,
-    supportsNativePause: false,
+    supportsNativePause: true,
   },
   {
     key: 'pancake',

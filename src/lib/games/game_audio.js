@@ -116,6 +116,21 @@ export function playGameSound(effectName, store = gameProgressStore) {
   }
 }
 
+export function playMusicalNote(freqHz, durationSec = 0.22, store = gameProgressStore) {
+  try {
+    if (store && typeof store.isMuted === 'function' && store.isMuted()) return false;
+    if (typeof freqHz !== 'number' || !Number.isFinite(freqHz) || freqHz <= 0) return false;
+    const ctx = getAudioContext();
+    if (!ctx) return false;
+    // Warm marimba-like tone: fundamental triangle + gentle octave sine shimmer
+    playTone(ctx, { freq: freqHz, duration: durationSec, type: 'triangle', gain: 0.13 });
+    playTone(ctx, { freq: freqHz * 2, duration: durationSec * 0.65, type: 'sine', gain: 0.04 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function resetGameAudioForTests() {
   audioCtx = null;
 }

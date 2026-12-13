@@ -1,17 +1,23 @@
 import { jest } from '@jest/globals';
 import { ChefSaysGame } from 'src/lib/games/chef_says.js';
 
-// Drive the game with fake timers and a scripted Math.random so the sequence
-// is known: each round appends the next value from `picks`.
-function setup({ picks = [0, 1, 2, 3, 0, 1, 2], roundsToWin = 3 } = {}) {
+function setup({ picks = [0, 1, 2, 3, 0, 1, 2], padDenominator = 4, ...extraConfig } = {}) {
   document.body.innerHTML = '<div id="host"></div>';
   const host = document.getElementById('host');
   let i = 0;
-  jest.spyOn(Math, 'random').mockImplementation(() => (picks[i++ % picks.length] + 0.5) / 4);
+  jest
+    .spyOn(Math, 'random')
+    .mockImplementation(() => (picks[i++ % picks.length] + 0.5) / padDenominator);
   const onComplete = jest.fn();
   const onGameOver = jest.fn();
   const onInteraction = jest.fn();
-  const game = new ChefSaysGame(host, { roundsToWin, onComplete, onGameOver, onInteraction });
+  const game = new ChefSaysGame(host, {
+    roundsToWin: 3,
+    onComplete,
+    onGameOver,
+    onInteraction,
+    ...extraConfig,
+  });
   return { host, game, onComplete, onGameOver, onInteraction };
 }
 
@@ -31,10 +37,11 @@ describe('ChefSaysGame', () => {
     jest.restoreAllMocks();
   });
 
-  test('shows the start card first; nothing plays until התחל', () => {
+  test('shows the start card with illustrated tile first; nothing plays until התחל', () => {
     const { host, game, onInteraction } = setup();
     game.start();
     expect(host.querySelector('.game-start-overlay')).not.toBeNull();
+    expect(host.querySelector('.chef-start-img')).not.toBeNull();
     expect(board(host).dataset.phase).toBe('idle');
     expect(onInteraction).not.toHaveBeenCalled();
 
@@ -59,18 +66,23 @@ describe('ChefSaysGame', () => {
     const { host, game, onGameOver } = setup();
     game.start();
     host.querySelector('.game-start-btn').click();
-    tap(host, 3); // wrong pad, but input is not open yet
+    tap(host, 3);
     expect(onGameOver).not.toHaveBeenCalled();
   });
 
-  test('lights the sequence pads during playback', () => {
+  test('lights sequence pads during playback and updates progress dots on taps', () => {
     const { host, game } = setup();
     game.start();
     host.querySelector('.game-start-btn').click();
-    jest.advanceTimersByTime(650); // past firstDelayMs
+    jest.advanceTimersByTime(650);
     expect(pad(host, 0).classList.contains('chef-pad--lit')).toBe(true);
     finishPlayback();
     expect(board(host).dataset.phase).toBe('input');
+    expect(host.querySelectorAll('.chef-dot').length).toBe(1);
+    expect(host.querySelectorAll('.chef-dot--done').length).toBe(0);
+
+    tap(host, 0);
+    expect(host.querySelectorAll('.chef-dot--done').length).toBe(1);
   });
 
   test('repeating every round wins after roundsToWin', () => {
@@ -89,19 +101,105 @@ describe('ChefSaysGame', () => {
     expect(onGameOver).not.toHaveBeenCalled();
   });
 
-  test('a wrong tap ends the run and names the expected ingredient', () => {
-    const { host, game, onGameOver, onComplete } = setup();
+  test('a wrong tap on medium ends the run and names the expected ingredient', () => {
+    const { host, game, onGameOver, onComplete } = setup({ difficulty: 'medium' });
     game.start();
     host.querySelector('.game-start-btn').click();
     finishPlayback();
     tap(host, 2); // expected 0 (tomato)
     expect(pad(host, 0).classList.contains('chef-pad--hint')).toBe(true);
-    // Further taps after the mistake do nothing.
     tap(host, 0);
     jest.advanceTimersByTime(1000);
     expect(onGameOver).toHaveBeenCalledTimes(1);
     expect(onGameOver.mock.calls[0][0]).toContain('עגבנייה');
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  test('easy difficulty grants one second-chance heart and replays the sequence on first mistake', () => {
+    const { host, game, onGameOver } = setup({ difficulty: 'easy', roundsToWin: 3 });
+    game.start();
+    host.querySelector('.game-start-btn').click();
+    expect(host.querySelectorAll('.chef-heart--full').length).toBe(2);
+
+    finishPlayback();
+    tap(host, 2); // first mistake -> should NOT end run
+    expect(host.querySelectorAll('.chef-heart--full').length).toBe(1);
+    expect(onGameOver).not.toHaveBeenCalled();
+
+    // After retry delay + replay playback, player can answer again
+    finishPlayback();
+    expect(board(host).dataset.phase).toBe('input');
+
+    // Second mistake ends the run
+    tap(host, 2);
+    jest.advanceTimersByTime(1000);
+    expect(onGameOver).toHaveBeenCalledTimes(1);
+  });
+
+  test('hard difficulty renders 6 illustrated ingredient pads', () => {
+    const { host, game } = setup({ difficulty: 'hard', padDenominator: 6, picks: [4, 5] });
+    game.start();
+    expect(host.querySelectorAll('.chef-pad').length).toBe(6);
+    expect(board(host).classList.contains('chef-board--6')).toBe(true);
+    expect(host.querySelectorAll('.chef-pad-img').length).toBe(6);
+  });
+
+  test('endless mode expands from 4 pads to 6 pads at round 6 and reports completed score', () => {
+    const { host, game, onGameOver } = setup({
+      difficulty: 'endless',
+      endless: true,
+      picks: [0, 1, 2, 3, 0, 0],
+      padDenominator: 4,
+    });
+    game.start();
+    host.querySelector('.game-start-btn').click();
+    expect(host.querySelectorAll('.chef-pad').length).toBe(4);
+    expect(host.querySelector('#chef-round-target').textContent).toBe('∞');
+
+    // Clear rounds 1 through 5 on 4-pad board
+    const seq = [0, 1, 2, 3, 0];
+    for (let round = 1; round <= 5; round++) {
+      finishPlayback();
+      seq.slice(0, round).forEach((p) => tap(host, p));
+      jest.advanceTimersByTime(1000);
+    }
+
+    // Round 6 should expand to 6 pads!
+    expect(host.querySelectorAll('.chef-pad').length).toBe(6);
+    expect(board(host).classList.contains('chef-board--6')).toBe(true);
+
+    // Advance past expand banner + sequence playback, then fail
+    finishPlayback();
+    tap(host, 5); // wrong (expected 0)
+    jest.advanceTimersByTime(1000);
+    expect(onGameOver).toHaveBeenCalledTimes(1);
+    expect(onGameOver.mock.calls[0][1]).toEqual({ score: 5 });
+  });
+
+  test('pause blocks input and replays sequence cleanly when resumed mid-playback', () => {
+    const { host, game, onGameOver } = setup();
+    game.start();
+    host.querySelector('.game-start-btn').click();
+
+    // Pause mid-playback
+    game.pause();
+    expect(host.querySelector('.chef-game').classList.contains('is-paused')).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+
+    // Resume replays sequence
+    game.resume();
+    expect(host.querySelector('.chef-game').classList.contains('is-paused')).toBe(false);
+    finishPlayback();
+    expect(board(host).dataset.phase).toBe('input');
+
+    // Pause during input blocks taps
+    game.pause();
+    tap(host, 3);
+    expect(onGameOver).not.toHaveBeenCalled();
+
+    game.resume();
+    tap(host, 0);
+    expect(board(host).dataset.phase).toBe('between');
   });
 
   test('destroy mid-playback clears pending timers', () => {
