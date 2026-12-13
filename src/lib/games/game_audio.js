@@ -52,6 +52,11 @@ const EFFECTS = {
   tap(ctx) {
     playTone(ctx, { freq: 520, endFreq: 640, duration: 0.06, type: 'triangle', gain: 0.08 });
   },
+  start(ctx) {
+    // Bright, cheerful 2-note ascending kitchen bell when beginning a round
+    playTone(ctx, { freq: 659.25, duration: 0.11, type: 'triangle', gain: 0.11, delay: 0 });
+    playTone(ctx, { freq: 880.0, duration: 0.18, type: 'sine', gain: 0.12, delay: 0.075 });
+  },
   pop(ctx) {
     playTone(ctx, { freq: 380, endFreq: 760, duration: 0.09, type: 'sine', gain: 0.11 });
   },

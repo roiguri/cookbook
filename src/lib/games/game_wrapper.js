@@ -514,7 +514,10 @@ export class GameWrapper {
 
     const pauseBtn = this.container.querySelector('.game-hud-pause');
     if (pauseBtn) {
-      pauseBtn.onclick = () => this.toggleUserPause();
+      pauseBtn.onclick = () => {
+        playGameSound('tap');
+        this.toggleUserPause();
+      };
     }
 
     const muteBtn = this.container.querySelector('.game-hud-mute');

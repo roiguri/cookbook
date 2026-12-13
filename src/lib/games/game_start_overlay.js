@@ -1,4 +1,5 @@
 import styles from './game_start_overlay.css?inline';
+import { playGameSound } from './game_audio.js';
 
 // Shared "how to play" card shown before a round starts. Same look as the
 // Knife Skills / Pizzatron start screens, factored out so every game opens
@@ -111,6 +112,7 @@ export function showStartOverlay(
       pill.addEventListener('click', () => {
         if (activeDiff === opt.key) return;
         activeDiff = opt.key;
+        playGameSound('tap');
         diffWrap.querySelectorAll('.game-diff-pill').forEach((el) => {
           const active = el.dataset.difficulty === activeDiff;
           el.classList.toggle('is-active', active);
@@ -132,6 +134,7 @@ export function showStartOverlay(
 
   const remove = () => overlay.remove();
   btn.addEventListener('click', () => {
+    playGameSound('start');
     remove();
     onStart(activeDiff);
   });

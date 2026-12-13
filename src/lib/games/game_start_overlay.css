@@ -15,25 +15,70 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   container-type: size;
+  animation: gso-backdrop-in 200ms ease-out both;
 }
 
 .game-start-card {
   margin: auto;
   background: var(--surface-1);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-3);
+  border: 1px solid rgba(56, 102, 65, 0.16);
+  box-shadow:
+    inset 0 0 0 5px var(--surface-1),
+    inset 0 0 0 6px rgba(106, 153, 78, 0.22),
+    var(--shadow-3);
   padding: 24px 22px 20px;
   max-width: 370px;
   width: 100%;
   text-align: center;
   font-family: var(--font-ui-he, var(--font-ui));
   box-sizing: border-box;
+  animation: gso-card-in 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .game-start-emoji img {
   max-width: 78px;
   max-height: 78px;
   object-fit: contain;
+  animation: gso-emblem-float 2.8s ease-in-out infinite;
+}
+
+@keyframes gso-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes gso-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gso-emblem-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-start-overlay,
+  .game-start-card,
+  .game-start-emoji img {
+    animation: none;
+  }
 }
 
 .game-start-emoji {
