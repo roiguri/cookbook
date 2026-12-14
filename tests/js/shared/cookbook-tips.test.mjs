@@ -97,7 +97,8 @@ describe('@cookbook/core cookbook-tips registry (#450)', () => {
   test('all Hebrew copy in COOKBOOK_TIPS has zero em dashes', () => {
     for (const tip of COOKBOOK_TIPS) {
       expect(tip.title).not.toContain('—');
-      expect(tip.summary).not.toContain('—');
+      expect(tip.teaser).not.toContain('—');
+      expect(tip.headline).not.toContain('—');
       for (const step of tip.steps) {
         expect(step).not.toContain('—');
       }

@@ -323,15 +323,28 @@ declare module '@cookbook/core/recipe-utils/storage-paths' {
 declare module '@cookbook/core/cookbook-tips' {
   export type TipPlatform = 'web' | 'mobile' | 'android' | 'ios';
   export type TipTone = 'primary' | 'secondary' | 'caution' | 'neutral';
+  export type TipPreviewType =
+    | 'cook-mode'
+    | 'widgets'
+    | 'share-import'
+    | 'my-meal'
+    | 'private-recipes'
+    | 'suggest-edit'
+    | 'notifications'
+    | 'onboarding';
   export type TipAction =
-    { type: 'route'; route: string; label: string } | { type: 'pin-widget'; label: string };
+    | { type: 'route'; route: string; label: string }
+    | { type: 'pin-widget'; label: string }
+    | { type: 'replay-onboarding'; label: string };
   export interface CookbookTip {
     id: string;
     version: string | null;
     icon: string;
     tone: TipTone;
+    preview: TipPreviewType;
     title: string;
-    summary: string;
+    teaser: string;
+    headline: string;
     steps: string[];
     platforms: TipPlatform[];
     action?: TipAction;

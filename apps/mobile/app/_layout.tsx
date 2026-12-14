@@ -125,6 +125,7 @@ export default function RootLayout() {
                           <Stack.Screen name="widget-config" />
                           <Stack.Screen name="random-recipe" />
                           <Stack.Screen name="tips" />
+                          <Stack.Screen name="tip-guide" />
                           <Stack.Screen
                             name="games"
                             options={{

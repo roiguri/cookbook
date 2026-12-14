@@ -60,41 +60,42 @@ appId: com.roiguri.cookbook.e2e
       id: 'tips-screen'
     timeout: 10000
 - tapOn:
-    id: 'tips-row-cook-mode'
+    id: 'tips-whats-new-hero'
+- extendedWaitUntil:
+    visible:
+      id: 'whats-new-modal'
+    timeout: 10000
+- tapOn:
+    id: 'whats-new-row-cook-mode'
 - extendedWaitUntil:
     visible:
       id: 'tip-guide-cook-mode'
     timeout: 10000
 - tapOn:
-    id: 'tip-guide-action-btn'
+    id: 'tip-guide-next-btn'
 - extendedWaitUntil:
     visible:
-      id: 'app-root'
+      id: 'tip-guide-android-widgets'
     timeout: 10000
 - tapOn:
-    id: 'tab-more'
-- extendedWaitUntil:
-    visible:
-      id: 'more-screen'
-    timeout: 10000
-- scrollUntilVisible:
-    element:
-      id: 'more-tips-row'
-    direction: DOWN
-    timeout: 10000
-- tapOn:
-    id: 'more-tips-row'
+    id: 'tip-guide-back-btn'
 - extendedWaitUntil:
     visible:
       id: 'tips-screen'
     timeout: 10000
 - scrollUntilVisible:
     element:
-      id: 'tips-onboarding-replay-btn'
+      id: 'tips-tile-onboarding'
     direction: DOWN
     timeout: 10000
 - tapOn:
-    id: 'tips-onboarding-replay-btn'
+    id: 'tips-tile-onboarding'
+- extendedWaitUntil:
+    visible:
+      id: 'tip-guide-onboarding'
+    timeout: 10000
+- tapOn:
+    id: 'tip-guide-action-btn'
 - extendedWaitUntil:
     visible:
       id: 'onboarding-modal'
@@ -103,6 +104,12 @@ appId: com.roiguri.cookbook.e2e
     id: 'onboarding-start-btn'
 - tapOn:
     id: 'onboarding-skip-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'tip-guide-onboarding'
+    timeout: 10000
+- tapOn:
+    id: 'tip-guide-back-btn'
 - extendedWaitUntil:
     visible:
       id: 'tips-screen'

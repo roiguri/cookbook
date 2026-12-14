@@ -5,21 +5,24 @@
  * after an app update) and evergreen feature guides (always browsable in
  * the "טיפים ומדריכים" hub). Consumed by Mobile today and ready for Web (#477).
  *
- * To announce features in a future release (e.g. 0.9.1), simply prepend new
- * entries with `version: '0.9.1'` to `COOKBOOK_TIPS` without touching UI code.
+ * Version numbers are strictly internal (used only to detect unseen updates)
+ * and are never displayed in user-facing UI copy.
  */
 
 /**
  * @typedef {'web' | 'mobile' | 'android' | 'ios'} TipPlatform
  * @typedef {'primary' | 'secondary' | 'caution' | 'neutral'} TipTone
- * @typedef {{ type: 'route', route: string, label: string } | { type: 'pin-widget', label: string }} TipAction
+ * @typedef {'cook-mode' | 'widgets' | 'share-import' | 'my-meal' | 'private-recipes' | 'suggest-edit' | 'notifications' | 'onboarding'} TipPreviewType
+ * @typedef {{ type: 'route', route: string, label: string } | { type: 'pin-widget', label: string } | { type: 'replay-onboarding', label: string }} TipAction
  * @typedef {{
  *   id: string,
  *   version: string | null,
  *   icon: string,
  *   tone: TipTone,
+ *   preview: TipPreviewType,
  *   title: string,
- *   summary: string,
+ *   teaser: string,
+ *   headline: string,
  *   steps: string[],
  *   platforms: TipPlatform[],
  *   action?: TipAction,
@@ -28,95 +31,108 @@
 
 /** @type {ReadonlyArray<CookbookTip>} */
 export const COOKBOOK_TIPS = Object.freeze([
-  // --- New in v0.9.0 ---
+  // --- New in 0.9.0 ---
   {
     id: 'cook-mode',
     version: '0.9.0',
     icon: 'flame-outline',
     tone: 'caution',
-    title: 'מצב בישול נוח במטבח',
-    summary: 'מסך נקי שמשאיר את התצוגה דלוקה בזמן ההכנה ומאפשר לסמן שלבים.',
+    preview: 'cook-mode',
+    title: 'מצב בישול',
+    teaser: 'מסך דלוק, שלבים ברורים ומצרכים נגישים בלחיצה',
+    headline: 'מבשלים בנוחות עם המצרכים תמיד בהישג יד',
     steps: [
-      'פתחו כל מתכון ולחצו על כפתור "מצב בישול" בחלק העליון של המתכון.',
-      'המסך יישאר דלוק אוטומטית כדי שלא תצטרכו לגעת בטלפון עם ידיים מלוכלכות.',
-      'סמנו מצרכים ושלבי הכנה תוך כדי עבודה, וצאו ממצב הבישול בלחיצה אחת בסיום.',
+      'פותחים כל מתכון ולוחצים על "מצב בישול"',
+      'המסך נשאר דלוק ומציג את שלבי ההכנה בצורה נקייה',
+      'פותחים את רשימת המצרכים בכל רגע מבלי לצאת מהקונטקסט',
+      'מסמנים מצרכים ושלבים שהושלמו תוך כדי בישול',
     ],
     platforms: ['mobile'],
-    action: { type: 'route', route: '/categories', label: 'לבחירת מתכון לבישול' },
+    action: { type: 'route', route: '/categories', label: 'לבחירת מתכון' },
   },
   {
     id: 'android-widgets',
     version: '0.9.0',
     icon: 'grid-outline',
     tone: 'primary',
+    preview: 'widgets',
     title: 'וידג׳טים למסך הבית',
-    summary: 'גישה מהירה למתכונים, לארוחה שלי ולחיפוש ישירות ממסך הבית של הטלפון.',
+    teaser: 'קיצורי דרך, הצעת מתכון יומית וחיפוש מהיר ממסך הבית',
+    headline: 'גישה מהירה למתכונים ולהצעות יומיות ישירות ממסך הבית',
     steps: [
-      'בחרו בין וידג׳ט קיצורי דרך (כולל כפתור בית, חיפוש וייבוא מהיר) לבין וידג׳ט "הארוחה שלי".',
-      'אפשר להוסיף וידג׳ט בלחיצה אחת מכאן או בלחיצה ארוכה על מסך הבית של אנדרואיד.',
-      'וידג׳ט "הארוחה שלי" מציג את המתכונים הפעילים ומתעדכן אוטומטית.',
+      'בוחרים למעלה את הווידג׳ט שרוצים: קיצורי דרך, מה נבשל היום או חיפוש מהיר',
+      'לוחצים "הוספה למסך הבית" או מוסיפים בלחיצה ארוכה על מסך הבית',
+      'אפשר גם להצמיד מתכון אהוב ישירות ממסך המתכון עצמו',
     ],
     platforms: ['android'],
-    action: { type: 'pin-widget', label: 'הוספת וידג׳ט למסך הבית' },
+    action: { type: 'pin-widget', label: 'הוספה למסך הבית' },
   },
   {
     id: 'share-background-import',
     version: '0.9.0',
     icon: 'sparkles-outline',
     tone: 'primary',
-    title: 'שיתוף וייבוא חכם ברקע',
-    summary: 'שתפו מתכון מאינסטגרם, יוטיוב, אתר או תמונה והמשיכו להשתמש באפליקציה בזמן הייבוא.',
+    preview: 'share-import',
+    title: 'ייבוא חכם ברקע',
+    teaser: 'שתפו תמונה, קישור או יוטיוב והמשיכו להשתמש בטלפון',
+    headline: 'משתפים מתכון מכל מקום וממשיכים כרגיל',
     steps: [
-      'בכל אפליקציה אחרת לחצו על "שתף" ובחרו ב-Cookbook, או היכנסו לייבוא מתכון באפליקציה.',
-      'המתכון עובר עיבוד חכם ברקע ואפשר להמשיך לגלוש או לסגור את האפליקציה בינתיים.',
-      'תקבלו התראה ברגע שהמתכון מוכן לשמירה ועריכה ב"הספרייה שלי".',
+      'לוחצים "שתף" מתמונה, מקישור לאתר או מסרטון יוטיוב ובוחרים את האפליקציה',
+      'הייבוא רץ ברקע בזמן שממשיכים להשתמש באפליקציה או בטלפון כרגיל',
+      'מקבלים התראה כשהמתכון מוכן לעריכה ושמירה ב"הספרייה שלי"',
     ],
     platforms: ['mobile'],
-    action: { type: 'route', route: '/propose-recipe', label: 'לייבוא מתכון חדש' },
+    action: { type: 'route', route: '/propose-recipe', label: 'לייבוא מתכון' },
   },
 
-  // --- Evergreen features (always browsable in Tips hub) ---
+  // --- Evergreen features ---
   {
     id: 'my-meal',
     version: null,
     icon: 'restaurant-outline',
     tone: 'primary',
-    title: 'הארוחה שלי ורשימת קניות משולבת',
-    summary: 'אחדו כמה מתכונים לארוחה אחת וקבלו רשימת מצרכים מסודרת אחת.',
+    preview: 'my-meal',
+    title: 'הארוחה שלי',
+    teaser: 'מתכננים ארוחה שלמה ורשימת קניות אחת',
+    headline: 'מתכננים ארוחה שלמה עם רשימת קניות מאוחדת',
     steps: [
-      'בתוך כל מתכון לחצו על "הוספה לארוחה שלי" כדי לצרף אותו לתפריט הפעיל.',
-      'היכנסו למסך "הארוחה שלי" כדי לעבור בקלות בין המתכונים שבחרתם.',
-      'פתחו את רשימת המצרכים המשולבת, סמנו מה שכבר יש בבית או שתפו אותה בווטסאפ.',
+      'לוחצים "הוספה לארוחה שלי" בכל מתכון שרוצים להכין',
+      'עוברים בקלות בין כל מתכוני הארוחה ממסך אחד',
+      'מרכזים את כל המצרכים ברשימה אחת משולבת ואפילו משתפים אותה לקניות',
     ],
     platforms: ['web', 'mobile'],
-    action: { type: 'route', route: '/my-meal', label: 'פתיחת הארוחה שלי' },
+    action: { type: 'route', route: '/my-meal', label: 'להארוחה שלי' },
   },
   {
     id: 'private-recipes-sharing',
     version: null,
     icon: 'lock-closed-outline',
     tone: 'neutral',
-    title: 'מתכונים פרטיים ושיתוף עם המשפחה',
-    summary: 'שמרו מתכונים אישיים ב"הספרייה שלי" ושתפו אותם רק עם מי שתבחרו.',
+    preview: 'private-recipes',
+    title: 'הספרייה שלי',
+    teaser: 'מתכונים פרטיים ושיתוף עם מי שבוחרים',
+    headline: 'שומרים מתכונים אישיים ומשתפים עם מי שבוחרים',
     steps: [
-      'הוסיפו מתכון חדש ובחרו לשמור אותו כמתכון פרטי ב"הספרייה שלי".',
-      'מתוך תפריט הפעולות של מתכון פרטי תוכלו לשתף אותו עם בני משפחה ספציפיים.',
-      'כשהמתכון מוכן לכולם, שלחו אותו לאישור כדי שיפורסם בספר המשפחתי.',
+      'שומרים מתכון חדש כפרטי ב"הספרייה שלי"',
+      'משתפים מתכון פרטי עם בני משפחה ספציפיים מתפריט הפעולות',
+      'אם המתכון מוצלח, אפשר לשתף עם כל המשפחה!',
     ],
     platforms: ['web', 'mobile'],
-    action: { type: 'route', route: '/my-recipes', label: 'מעבר להספרייה שלי' },
+    action: { type: 'route', route: '/my-recipes', label: 'להספרייה שלי' },
   },
   {
     id: 'suggest-edit',
     version: null,
     icon: 'create-outline',
     tone: 'secondary',
-    title: 'הצעת עריכה למתכון משפחתי',
-    summary: 'שדרגתם כמות או מצאתם טיפ חשוב? שלחו הצעת עריכה בקלות.',
+    preview: 'suggest-edit',
+    title: 'הצעת עריכה',
+    teaser: 'מציעים שיפורים למתכונים משפחתיים',
+    headline: 'מצאתם שדרוג למתכון? מציעים עריכה בקלות',
     steps: [
-      'פתחו כל מתכון מפורסם ולחצו על תפריט שלוש הנקודות בפינה העליונה.',
-      'בחרו "הצע עריכה", כתבו את השינוי המוצע ושלחו לאישור מנהלי הספר.',
-      'ברגע שההצעה תאושר, המתכון יתעדכן לכולם ותקבלו התראה.',
+      'פותחים מתכון משפחתי ולוחצים על תפריט שלוש הנקודות',
+      'בוחרים "הצע עריכה" וכותבים את השינוי המוצע',
+      'מקבלים התראה ברגע שההצעה מאושרת והמתכון מתעדכן',
     ],
     platforms: ['web', 'mobile'],
     action: { type: 'route', route: '/categories', label: 'לעיון במתכונים' },
@@ -126,15 +142,33 @@ export const COOKBOOK_TIPS = Object.freeze([
     version: null,
     icon: 'notifications-outline',
     tone: 'caution',
-    title: 'התראות מותאמות אישית',
-    summary: 'בחרו בדיוק על מה לקבל התראה: מתכונים חדשים, תגובות, ייבוא או שיתופים.',
+    preview: 'notifications',
+    title: 'התראות חכמות',
+    teaser: 'בוחרים בדיוק על מה לקבל עדכון',
+    headline: 'בוחרים בדיוק על מה לקבל עדכון',
     steps: [
-      'היכנסו ללשונית "עוד" וגללו אל אזור ההתראות.',
-      'פתחו את הגדרות הקטגוריות והדליקו או כבו כל סוג התראה בנפרד.',
-      'הבחירות נשמרות בחשבון שלכם ומסתנכרנות אוטומטית.',
+      'נכנסים ללשונית "עוד" ואל אזור ההתראות',
+      'מדליקים או מכבים כל קטגוריה בנפרד (מתכונים, תגובות, ייבוא)',
+      'ההעדפות נשמרות בחשבון ומסתנכרנות אוטומטית',
     ],
     platforms: ['web', 'mobile'],
-    action: { type: 'route', route: '/more', label: 'להגדרות ההתראות' },
+    action: { type: 'route', route: '/more', label: 'להגדרות התראות' },
+  },
+  {
+    id: 'onboarding',
+    version: null,
+    icon: 'compass-outline',
+    tone: 'neutral',
+    preview: 'onboarding',
+    title: 'סיור היכרות',
+    teaser: 'צפייה מחדש במסכי הפתיחה של האפליקציה',
+    headline: 'סיור קצר להיכרות עם ספר המתכונים',
+    steps: [
+      'צפו מחדש במסכי הפתיחה וההיכרות של האפליקציה',
+      'הגדירו בקלות הרשאות התראות או הוסיפו וידג׳טים למסך הבית',
+    ],
+    platforms: ['mobile'],
+    action: { type: 'replay-onboarding', label: 'הפעלת סיור היכרות' },
   },
 ]);
 
@@ -200,9 +234,6 @@ export function getTipsForPlatform(platform, catalog = COOKBOOK_TIPS) {
  * Returns all unseen "What's New" tips for an app upgrade (`lastSeenVersion` -> `currentVersion`),
  * sorted newest version first.
  *
- * Returns an empty array on fresh installs (`!lastSeenVersion`) or when no new versioned tips
- * exist between `(lastSeenVersion, currentVersion]`.
- *
  * @param {{
  *   lastSeenVersion: string | null | undefined,
  *   currentVersion: string | null | undefined,
@@ -229,7 +260,6 @@ export function getUnseenWhatsNewTips({
       compareSemver(tip.version, currentVersion) <= 0,
   );
 
-  // Stable sort by newest version first
   return matched
     .map((tip, index) => ({ tip, index }))
     .sort((a, b) => {
