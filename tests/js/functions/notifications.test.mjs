@@ -197,6 +197,35 @@ describe('functions/notifications — multi-platform FCM dispatch', () => {
       expect(androidTransient.ref.delete).not.toHaveBeenCalled();
     });
 
+    it('prunes messaging/mismatched-credential tokens and logs the FCM error code', async () => {
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const wrongProject = makeDeviceDoc('w-wrong', { token: 'other-proj-tok', platform: 'web' });
+        const db = makeMockDb({}, { u1: [wrongProject] });
+        const messaging = {
+          sendEachForMulticast: jest.fn().mockResolvedValueOnce({
+            successCount: 0,
+            failureCount: 1,
+            responses: [{ success: false, error: { code: 'messaging/mismatched-credential' } }],
+          }),
+        };
+
+        const result = await sendNotificationToUsers(
+          ['u1'],
+          { title: 'T', body: 'B', url: '/home' },
+          { db, messaging },
+        );
+
+        expect(result).toEqual({ sent: 0, failed: 1, pruned: 1 });
+        expect(wrongProject.ref.delete).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringContaining('code=messaging/mismatched-credential prune=true'),
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
     it('returns zeros when no users or no valid devices exist', async () => {
       const messaging = { sendEachForMulticast: jest.fn() };
       const db = makeMockDb({}, { u1: [] });
