@@ -93,6 +93,22 @@ export const recipeCardStyles = `
     background: color-mix(in oklab, var(--surface-2, #f6eed6) 70%, var(--neutral, #f2e8cf));
 }
 
+.no-image-placeholder.has-illustration {
+    background: var(--surface-2, #f6eed6);
+}
+
+.placeholder-illustration {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.no-image-placeholder.has-illustration .no-image-icon {
+    display: none;
+}
+
 .no-image-icon {
     width: 40px;
     height: 40px;
@@ -116,7 +132,8 @@ export const recipeCardStyles = `
 
 :host([compact]) .no-image-placeholder::before,
 :host([compact]) .no-image-placeholder::after,
-:host([compact]) .no-image-icon {
+:host([compact]) .no-image-icon,
+:host([compact]) .placeholder-illustration {
     display: none;
 }
 
