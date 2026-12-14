@@ -6,7 +6,7 @@ import { getLocalizedCategoryName } from '../../js/utils/recipes/recipe-data-uti
 import { RecipeListController } from '../../lib/collections/recipe-list/recipe-list-controller.js';
 import '../../styles/pages/categories-spa.css';
 
-// TODO: implement recipe-per-page change on screen resize
+// TODO(#471): implement recipe-per-page change on screen resize
 export default {
   async render() {
     try {

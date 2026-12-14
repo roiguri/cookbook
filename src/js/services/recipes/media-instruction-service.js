@@ -62,7 +62,7 @@ export class MediaInstructionService {
         throw new Error('Unable to determine media type');
       }
 
-      // TODO: Implement progress tracking with Firebase Storage 'state_changed' listener
+      // TODO(#472): Implement progress tracking with Firebase Storage 'state_changed' listener
       // For now, onProgress is accepted but not used (can be implemented later).
       if (typeof onProgress === 'function') onProgress(0);
 

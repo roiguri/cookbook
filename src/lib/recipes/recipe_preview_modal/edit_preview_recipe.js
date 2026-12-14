@@ -46,6 +46,7 @@
  */
 
 import { icons } from '../../../js/icons.js';
+import { showToast } from '../../notifications/toast-notification/toast-notification.js';
 import '../recipe_component/recipe_component.js';
 import '../recipe_form_component/edit_recipe_component.js';
 import '../../utilities/modal/modal.js';
@@ -332,8 +333,8 @@ class EditPreviewRecipe extends HTMLElement {
   }
 
   handleError(error) {
-    // TODO: add error handling
-    return;
+    console.error('EditPreviewRecipe error:', error);
+    showToast('אירעה שגיאה בטעינת המתכון לעריכה', 'error');
   }
 
   setupSuccessEventListener() {
