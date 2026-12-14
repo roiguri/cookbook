@@ -14,13 +14,18 @@ Closes #
 
 ## Verification & Proof
 
-<!-- Attach concrete proof that the change works so review can skip manual device/browser testing when proof is sufficient:
-- UI changes: Playwright screenshots (Desktop/Mobile) or Android Emulator screencap
-- Backend/Logic changes: unit/emulator test output or command logs -->
+<!-- Keep proof concise and scannable so review can verify at a glance without reading raw logs:
+- Cover the relevant cases (happy path + key edge/error cases + affected platforms).
+- UI changes: targeted screenshots (Playwright Desktop/Mobile or Android Emulator screencap) + 1-line console/logcat status.
+- Backend/Logic changes: 1-line per case + pass summary (never paste verbose raw logs; use <details> only if needed). -->
 
 - [ ] Automated checks passed (`npm test`, `npm run lint`, `npm run build`, and `apps/mobile` `typecheck` if touched)
-- [ ] Live verification proof included below (screenshots, emulator/logcat check, or test/command output)
+- [ ] Concise proof covering all relevant cases included below
 
 ### Proof
 
-<!-- Paste screenshots, test counts, or verification output here -->
+| Case | Platform | Result / Evidence |
+| ---- | -------- | ----------------- |
+|      |          |                   |
+
+<!-- Attach targeted screenshots below for UI changes -->

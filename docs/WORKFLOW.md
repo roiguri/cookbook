@@ -36,7 +36,10 @@ A PR is ready for review only when all of the following are true:
 1. Implementation is complete and scoped to the linked issue.
 2. Regression unit tests cover the change (for bug fixes and logic changes).
 3. Live platform validation passes (headless Chromium for Web; **Android Emulator first** for Mobile, before touching a physical Pixel).
-4. **PR Verification Proof** is attached directly in the PR description (screenshots for UI changes, or exact test/command/log output for backend/logic changes) so human review can skip manual device/browser testing whenever the proof is sufficient.
+4. **Concise PR Verification Proof** is attached directly in the PR description so human review can skip manual device/browser testing whenever the proof is sufficient:
+   - **Scannable, not raw logs:** Present a short checklist or compact table (`Case | Result | Evidence`) covering the relevant cases (happy path, edge/error cases, and affected platforms). Never dump verbose raw test or build logs into the PR body (if a longer snippet is ever needed, collapse it in `<details>`).
+   - **UI changes:** Include targeted before/after or key-state screenshots (Playwright Desktop/Mobile for Web; Android Emulator `screencap` for Mobile) plus a 1-line console/`logcat` error count (`0 errors`).
+   - **Backend / Logic changes:** List the verified cases and 1-line test/emulator pass summary (e.g. `12/12 passed in recipe-service.test.js`).
 5. GitHub Actions PR CI is green.
 6. Execution stops at major phase boundaries for human confirmation.
 
