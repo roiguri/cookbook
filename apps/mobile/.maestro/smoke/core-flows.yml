@@ -1,0 +1,97 @@
+appId: com.roiguri.cookbook.e2e
+---
+# Signed-in smoke covering Profile notifications, Onboarding replay/dismissal,
+# and SuggestEditModal shared bottom sheet against Cookbook DTU.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: 'app-root'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: 'auth-open-btn'
+    timeout: 15000
+
+# 1. Sign in as seeded DTU family member
+- tapOn:
+    id: 'auth-open-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'auth-email-input'
+    timeout: 10000
+- tapOn:
+    id: 'auth-email-input'
+- inputText: 'family@cookbook.test'
+- tapOn:
+    id: 'auth-password-input'
+- inputText: 'TestPass123!'
+- hideKeyboard
+- tapOn:
+    id: 'auth-submit-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'home-screen'
+    timeout: 15000
+
+# 2. Profile notifications row & Onboarding replay/dismissal
+- tapOn:
+    id: 'tab-more'
+- extendedWaitUntil:
+    visible:
+      id: 'more-screen'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: 'more-push-notifications-row'
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: 'more-push-notifications-row'
+- scrollUntilVisible:
+    element:
+      id: 'more-onboarding-replay-row'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'more-onboarding-replay-row'
+- extendedWaitUntil:
+    visible:
+      id: 'onboarding-modal'
+    timeout: 10000
+- assertVisible:
+    id: 'onboarding-start-btn'
+- tapOn:
+    id: 'onboarding-skip-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'more-screen'
+    timeout: 10000
+
+# 3. Open a published recipe and verify SuggestEditModal bottom sheet
+- tapOn:
+    id: 'tab-categories'
+- extendedWaitUntil:
+    visible: 'חומוס ביתי חלק'
+    timeout: 15000
+- tapOn: 'חומוס ביתי חלק'
+- extendedWaitUntil:
+    visible:
+      id: 'recipe-detail-screen'
+    timeout: 15000
+- tapOn:
+    id: 'recipe-actions-menu-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'recipe-suggest-edit-btn'
+    timeout: 10000
+- tapOn:
+    id: 'recipe-suggest-edit-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'suggest-edit-modal'
+    timeout: 10000
+- assertVisible:
+    id: 'suggest-edit-note'
+- assertVisible:
+    id: 'suggest-edit-submit-btn'

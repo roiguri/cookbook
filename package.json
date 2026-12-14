@@ -11,6 +11,7 @@
     "lib": "lib"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath scripts/hooks || true",
     "dev": "vite --config vite.config.js",
     "dev:emulators": "firebase emulators:exec --only auth,firestore,storage,functions --project demo-cookbook \"vite --config vite.config.js --mode emulators --host\"",
     "build": "vite build",

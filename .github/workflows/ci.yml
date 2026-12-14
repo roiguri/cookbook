@@ -9,6 +9,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect Changed Surfaces
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: filter
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          if echo "$CHANGED" | grep -qE '^(firestore\.rules|storage\.rules|functions/|packages/cookbook-core/)'; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$CHANGED" | grep -qE '^(src/|public/|index\.html|vite\.config\.js|packages/|tests/visuals/e2e/smoke\.spec\.js|tests/common/mocks/)'; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=false" >> "$GITHUB_OUTPUT"
+          fi
+
   verify:
     name: Lint, Test, Typecheck & Web Build
     runs-on: ubuntu-latest
@@ -16,6 +50,29 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check PR metadata contract
+        if: github.event.pull_request.head.ref != 'development' && github.event.pull_request.head.ref != 'staging'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          node -e '
+            const body = process.env.PR_BODY || "";
+            const errors = [];
+            if (!/##\s+Platforms Touched/i.test(body)) {
+              errors.push("Missing `## Platforms Touched` section.");
+            } else if (!/-\s*\[[xX]\]/.test(body.split(/##\s+Platforms Touched/i)[1].split(/^##\s+/m)[0])) {
+              errors.push("Check at least one box under `## Platforms Touched`.");
+            }
+            if (!/##\s+Verification\s*&\s*Proof/i.test(body)) {
+              errors.push("Missing `## Verification & Proof` section.");
+            }
+            if (errors.length > 0) {
+              console.error("PR metadata contract failed:\n- " + errors.join("\n- "));
+              process.exit(1);
+            }
+            console.log("PR metadata contract passed.");
+          '
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -42,10 +99,13 @@ jobs:
       - name: Check shared design tokens
         run: npm run check:tokens
 
+      - name: Check shared functions sync
+        run: node scripts/sync-shared.mjs --check
+
       - name: Lint (Web & Shared JS)
         run: npm run lint
 
-      - name: Unit tests & Mobile architecture guard
+      - name: Unit tests & architecture guards
         run: npm test
 
       - name: Mobile TypeScript typecheck
@@ -53,3 +113,66 @@ jobs:
 
       - name: Verify Web Vite build
         run: npm run build
+
+  firebase-emulators:
+    name: Firebase Rules & Functions Emulator Tests
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+
+      - name: Setup Java 21 (Firebase Emulators)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install root & functions dependencies
+        run: |
+          npm ci
+          npm --prefix functions ci
+          npm install -g firebase-tools
+
+      - name: Run Firestore & Storage rules tests
+        run: npm run test:rules
+
+      - name: Run Cloud Functions emulator tests
+        run: npm run test:functions
+
+  web-smoke:
+    name: Web Playwright Smoke
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Web functional smoke suite
+        run: npx playwright test tests/visuals/e2e/smoke.spec.js --reporter=list

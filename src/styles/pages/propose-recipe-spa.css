@@ -52,7 +52,7 @@
   gap: 12px;
   margin: 16px 0 16px;
   padding: 12px 16px;
-  background: #edf5ea;
+  background: color-mix(in oklab, var(--primary, #6a994e) 12%, var(--surface-1, #fff));
   border: 1px solid rgba(106, 153, 78, 0.35);
   border-radius: var(--r-md, 12px);
   font-family: var(--font-ui-he, system-ui, sans-serif);

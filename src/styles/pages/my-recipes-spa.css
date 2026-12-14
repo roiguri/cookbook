@@ -336,7 +336,7 @@
 
 .spa-content .my-recipes-page .mr-import-card--failed {
   border-color: rgba(188, 71, 73, 0.4);
-  background: #fdf2f2;
+  background: color-mix(in oklab, var(--secondary, #bc4749) 8%, var(--surface-1, #fff));
 }
 
 .spa-content .my-recipes-page .mr-import-card__top {
@@ -361,11 +361,11 @@
 }
 
 .spa-content .my-recipes-page .mr-import-card--ready .mr-import-card__icon {
-  background: #e8f3e3;
+  background: color-mix(in oklab, var(--primary, #6a994e) 14%, var(--surface-1, #fff));
 }
 
 .spa-content .my-recipes-page .mr-import-card--failed .mr-import-card__icon {
-  background: #fffdf7;
+  background: var(--surface-1, #fffdf7);
   color: var(--secondary, #bc4749);
 }
 
@@ -411,7 +411,7 @@
 }
 
 .spa-content .my-recipes-page .mr-import-card--failed .mr-import-card__subtitle {
-  color: #9b2226;
+  color: var(--secondary-dark, #9a3a3c);
 }
 
 .spa-content .my-recipes-page .mr-import-card__close {

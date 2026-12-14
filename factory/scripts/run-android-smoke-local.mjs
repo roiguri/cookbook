@@ -23,7 +23,7 @@ const DEFAULT_APK = path.join(
   ROOT,
   'apps/mobile/android/app/build/outputs/apk/release/app-release.apk',
 );
-const DEFAULT_FLOW = path.join(ROOT, 'apps/mobile/.maestro/smoke/boot-dtu.yml');
+const DEFAULT_FLOW = path.join(ROOT, 'apps/mobile/.maestro/smoke');
 
 const apkPath =
   process.argv.find((a) => a.startsWith('--apk='))?.slice('--apk='.length) || DEFAULT_APK;

@@ -1,0 +1,94 @@
+#!/bin/sh
+#
+# Pre-commit hook for My Cook Book project
+# Runs formatting, linting, unit tests, build, and (if dev server is running) Playwright visual tests
+#
+
+echo "🔍 Running pre-commit checks..."
+
+# Check if we're in the right directory
+if [ ! -f "package.json" ]; then
+    echo "❌ Error: package.json not found. Are you in the project root?"
+    exit 1
+fi
+
+# 1. Format check — only files staged for THIS commit, content from the index
+#    (so unstaged changes in unrelated files don't block the commit)
+echo "📝 Checking code formatting (staged files only)..."
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(js|mjs|ts|tsx|jsx|json|jsonc|css|md|html)$' || true)
+if [ -n "$STAGED" ]; then
+    UNFORMATTED=""
+    while IFS= read -r f; do
+        # Run prettier against the staged content (from the git index), not the
+        # on-disk file, so unstaged hunks in the same file don't trip the check.
+        if ! git show ":$f" | npx prettier --check --stdin-filepath "$f" > /dev/null 2>&1; then
+            UNFORMATTED="$UNFORMATTED  $f
+"
+        fi
+    done <<EOF_STAGED
+$STAGED
+EOF_STAGED
+    if [ -n "$UNFORMATTED" ]; then
+        echo "❌ Staged content needs formatting:"
+        printf "%s" "$UNFORMATTED"
+        echo "   Fix and re-stage: npx prettier --write <file>; git add <file>"
+        exit 1
+    fi
+fi
+
+# 2. Lint check
+echo "🧹 Running ESLint..."
+LINT_OUTPUT=$(npm run lint --silent 2>&1)
+LINT_EXIT_CODE=$?
+if [ $LINT_EXIT_CODE -ne 0 ]; then
+    echo "$LINT_OUTPUT" | grep -E "(error|warning)" | head -10
+    echo "❌ ESLint found issues. Please fix them or run 'npm run lint:fix'."
+    exit 1
+fi
+
+# 2b. Mobile TypeScript check (only when apps/mobile/ or packages/ files are staged)
+if git diff --cached --name-only --diff-filter=ACMR | grep -qE '^(apps/mobile|packages)/'; then
+    echo "📱 Running Mobile TypeScript typecheck..."
+    TS_OUTPUT=$(npm --prefix apps/mobile run typecheck --silent 2>&1)
+    TS_EXIT_CODE=$?
+    if [ $TS_EXIT_CODE -ne 0 ]; then
+        echo "$TS_OUTPUT" | head -20
+        echo "❌ Mobile TypeScript check failed. Run 'npm --prefix apps/mobile run typecheck' for details."
+        exit 1
+    fi
+fi
+
+# 3. Run unit tests
+echo "🧪 Running tests..."
+TEST_OUTPUT=$(npm test --silent 2>&1)
+TEST_EXIT_CODE=$?
+if [ $TEST_EXIT_CODE -ne 0 ]; then
+    echo "$TEST_OUTPUT" | grep -E "(FAIL|PASS|Tests:|Test Suites:)" | tail -5
+    echo "❌ Tests failed. Please fix failing tests before committing."
+    exit 1
+fi
+
+# 4. Run Playwright visual tests (only if THIS Cookbook dev server is running on port 5173)
+if curl -sf --max-time 2 http://localhost:5173/ 2>/dev/null | grep -qiE "Our Kitchen Chronicles|Cookbook|my-cook-book"; then
+    echo "🎭 Running Playwright visual tests..."
+    PLAYWRIGHT_OUTPUT=$(npx playwright test --reporter=line 2>&1)
+    PLAYWRIGHT_EXIT_CODE=$?
+    if [ $PLAYWRIGHT_EXIT_CODE -ne 0 ]; then
+        echo "$PLAYWRIGHT_OUTPUT" | tail -30
+        echo "❌ Playwright visual tests failed. Run 'npx playwright test' for details."
+        exit 1
+    fi
+else
+    echo "⏭️  Skipping Playwright tests (Cookbook dev server not running on port 5173)"
+fi
+
+# 5. Build verification
+echo "🏗️  Verifying build..."
+npm run build --silent > /dev/null 2>&1
+if [ $? -ne 0 ]; then
+    echo "❌ Build failed. Please fix build errors before committing."
+    exit 1
+fi
+
+echo "✅ All pre-commit checks passed!"
+exit 0

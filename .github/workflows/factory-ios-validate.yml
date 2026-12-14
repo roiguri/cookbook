@@ -2,7 +2,7 @@ name: Factory iOS Simulator Validation (Gated, 0 EAS Builds)
 
 # Triggered ONLY via manual workflow_dispatch (on `native-mobile`, sharing actions/cache!)
 # or explicit opt-in tag push (`factory-ios-smoke-*`, `factory-ios-holdout-*`)
-# after local WSL2 Android convergence passes — never on normal pushes/PRs —
+# after local WSL2 Android convergence passes (never on normal pushes/PRs)
 # to conserve private-repo macOS runner minutes while keeping `main` untouched.
 on:
   workflow_dispatch:
@@ -164,7 +164,7 @@ jobs:
           EXPO_PUBLIC_USE_DTU: 'true'
           EXPO_NO_TELEMETRY: '1'
         run: |
-          echo "Native fingerprint unchanged — reusing compiled .app and refreshing JS bundle only."
+          echo "Native fingerprint unchanged; reusing compiled .app and refreshing JS bundle only."
           cd apps/mobile
           npx expo export:embed \
             --platform ios \
@@ -303,7 +303,7 @@ jobs:
               --exec="node factory/validator/run-validation.mjs --holdout-dir=.factory-holdout --platform=ios --device=\"${SIM_UDID}\" --out-dir=factory-ios-artifacts --deterministic-only --save-trajectories ${FILTER_ARGS}"
           else
             node factory/dtu/start-dtu.mjs --seed=baseline \
-              --exec="maestro --device \"${SIM_UDID}\" test --debug-output factory-ios-artifacts --flatten-debug-output apps/mobile/.maestro/smoke/boot-dtu.yml"
+              --exec="maestro --device \"${SIM_UDID}\" test --debug-output factory-ios-artifacts --flatten-debug-output apps/mobile/.maestro/smoke"
           fi
 
       - name: Purge isolated holdout checkout immediately after execution

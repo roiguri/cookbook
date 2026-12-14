@@ -1,0 +1,54 @@
+name: Bug Report
+description: Report a bug on Web, Android, iOS, or Firebase Backend
+title: 'fix(<scope>): '
+labels: ['type:bug']
+body:
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Affected Platforms
+      description: Select every platform affected by this bug.
+      options:
+        - label: Web (SPA / PWA)
+        - label: Android (apps/mobile)
+        - label: iOS (apps/mobile)
+        - label: Backend (Firebase Rules / Cloud Functions)
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - 'P0: Crash, data loss, or broken auth/core flow'
+        - 'P1: Broken secondary flow or major UX issue'
+        - 'P2: Polish, visual glitch, or console noise'
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap / click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      placeholder: |
+        - Expected: ...
+        - Actual: ...
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification Plan (Definition of Done)
+      description: How will we prove this is fixed (unit test, headless Chromium, Android Emulator screenshot/logcat, Firebase emulator)?
+      placeholder: |
+        - [ ] Regression unit test added
+        - [ ] Verified in headless Chromium / Android Emulator with proof attached to PR
+    validations:
+      required: true

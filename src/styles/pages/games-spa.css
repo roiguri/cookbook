@@ -106,7 +106,7 @@
   align-items: center;
   gap: 8px;
   padding: 24px 18px 20px;
-  background: linear-gradient(180deg, #fffdf8 0%, var(--surface-1, #fff) 100%);
+  background: linear-gradient(180deg, var(--surface-0, #faf6ec) 0%, var(--surface-1, #fff) 100%);
   border: 1.5px solid rgba(56, 102, 65, 0.2);
   border-radius: var(--r-lg, 18px);
   box-shadow:
@@ -178,7 +178,11 @@
   width: 74px;
   height: 74px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fcf8ee 0%, var(--surface-2, #f4ebd4) 100%);
+  background: radial-gradient(
+    circle at 35% 30%,
+    var(--surface-0, #faf6ec) 0%,
+    var(--surface-2, #f4ebd4) 100%
+  );
   border: 2px solid rgba(106, 153, 78, 0.28);
   box-shadow: 0 3px 8px rgba(31, 29, 24, 0.08);
   display: inline-flex;
