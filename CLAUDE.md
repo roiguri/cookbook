@@ -2,6 +2,21 @@
 
 This file provides guidance to coding agents and contributors working in this repository.
 
+## Agent Execution Rules
+
+Full workflow specification: [`docs/WORKFLOW.md`](docs/WORKFLOW.md). Every coding agent MUST follow these rules on every task:
+
+- **Definition of Ready (DoR):** Before coding, confirm target platform(s), explicit parity decision (Web + Mobile vs. platform-only), priority, and concrete acceptance criteria.
+- **Shared-First & Parity:** Domain logic, validation, notification prefs, and tokens live in `packages/cookbook-core` or `packages/cookbook-tokens`. Web is an active surface; ship shared/core features on both Web and Mobile unless explicitly scoped as platform-only.
+- **Backend Expand-Then-Contract:** Firestore rules, schema changes, and Cloud Functions must be additive and deployed **before** shipping mobile builds.
+- **Emulator-First Mobile Validation:** Validate Mobile UI PRs on the Android Emulator first (`npm run mobile:smoke:android` + `screencap` + `adb logcat` crash check) before touching a physical device or asking for human review.
+- **Concise PR Verification Proof:** Fill `## Platforms Touched` and `## Verification & Proof` using a scannable `Case | Platform | Result / Evidence` table covering happy path, key edge/error cases, and affected platforms. Attach targeted screenshots for UI changes; never dump verbose raw logs into the PR body.
+- **Constraint-Raising Policy:** When adding a new static check, scan the repo first, fix clear low-risk violations immediately, and review any remaining legacy violations case-by-case with the owner before deciding fix vs. allowlist (never silently allowlist).
+- **Guardrails:** Never bypass `scripts/hooks/pre-commit` with `--no-verify`. No raw hex colors outside theme tokens, no raw app-level `z-index > 10`, no direct `firebase/*` imports outside `services/`, and **no em dashes** in Hebrew copy, docs, or templates.
+- **Phase Boundaries:** Stop at the end of each major implementation phase for testing and human confirmation before proceeding.
+
+---
+
 ## Commands
 
 ```bash
@@ -30,9 +45,9 @@ npm run mobile:release:production -- --dry-run
 npm run mobile:release:production -- --skip-build --notes="..."
 ```
 
-**Tracked pre-commit hook** (`scripts/hooks/pre-commit`, auto-wired via `npm install` `prepare` -> `core.hooksPath`) runs Prettier (staged files), ESLint, conditional Mobile `tsc --noEmit` (when `apps/mobile/` is staged), Jest, optional Playwright (when Cookbook is running on port 5173), and `vite build`. Never bypass it with `--no-verify`.
+**Tracked pre-commit hook** (`scripts/hooks/pre-commit`, auto-wired via `npm install` `prepare` -> `core.hooksPath`) runs Prettier (staged files), ESLint, conditional Mobile `tsc --noEmit` (when `apps/mobile/` or `packages/` is staged), Jest, optional Playwright (when Cookbook is running on port 5173), and `vite build`. Never bypass it with `--no-verify`.
 
-**GitHub Actions PR CI** (`.github/workflows/ci.yml`) runs on every PR to `development`, `staging`, and `main`: `check:tokens`, `lint`, `npm test`, mobile `tsc --noEmit`, and `vite build`.
+**GitHub Actions PR CI** (`.github/workflows/ci.yml`) runs on every PR to `development`, `staging`, and `main`: PR metadata contract, `check:tokens`, `sync-shared --check`, `lint`, `npm test` (including Web & Mobile architecture guards), mobile `tsc --noEmit`, `vite build`, plus conditional Firebase Emulator tests (`test:rules` + `test:functions`) and conditional 5-route Web Playwright smoke (`tests/visuals/e2e/smoke.spec.js`).
 
 ---
 
