@@ -1,0 +1,41 @@
+name: Issue Triage
+
+# Automatically applies standardized `platform:*` and `priority:*` labels
+# from our structured Issue Forms (bug.yml, feature.yml) on issue creation.
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 'Issue number to triage from form fields'
+        required: true
+        type: number
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage-from-form:
+    name: Apply Issue Form Labels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Apply labels from issue form
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/ci/triage-issue.mjs \
+            --repo "${{ github.repository }}" \
+            --issue "${{ github.event.issue.number || inputs.issue_number }}"

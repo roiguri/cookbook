@@ -8,6 +8,7 @@ function walk(dir, exts) {
   if (!fs.existsSync(fullDir)) return [];
   const results = [];
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue;
     const relPath = path.join(dir, entry.name).replace(/\\/g, '/');
     if (entry.isDirectory()) {
       results.push(...walk(relPath, exts));
@@ -124,6 +125,67 @@ describe('Web architecture & design conventions (#430)', () => {
       const lines = fs.readFileSync(fullPath, 'utf8').split('\n');
       lines.forEach((line, idx) => {
         if (line.includes('—')) {
+          violations.push(`${relPath}:${idx + 1}: ${line.trim()}`);
+        }
+      });
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  test('no leaked /home/<user> paths or *.ts.net hostnames in tracked non-archive files', () => {
+    const scanDirs = [
+      'src',
+      'apps/mobile/src',
+      'apps/mobile/app',
+      'functions',
+      'packages',
+      'scripts',
+      'docs',
+      '.github',
+      '.agents',
+    ];
+    const exts = ['.js', '.mjs', '.ts', '.tsx', '.css', '.md', '.yml', '.yaml', '.json'];
+    const files = ['CLAUDE.md', 'README.md', ...scanDirs.flatMap((d) => walk(d, exts))];
+    const leakRe = /\/home\/[a-zA-Z0-9._-]+\/|[a-zA-Z0-9._-]+\.ts\.net\b/;
+    const violations = [];
+
+    for (const relPath of files) {
+      if (relPath.startsWith('docs/archive/')) continue;
+      const fullPath = path.join(ROOT, relPath);
+      if (!fs.existsSync(fullPath)) continue;
+      const lines = fs.readFileSync(fullPath, 'utf8').split('\n');
+      lines.forEach((line, idx) => {
+        if (leakRe.test(line)) {
+          violations.push(`${relPath}:${idx + 1}: ${line.trim()}`);
+        }
+      });
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  test('every TODO comment in code references a GitHub issue as TODO(#N)', () => {
+    const codeDirs = [
+      'src',
+      'apps/mobile/src',
+      'apps/mobile/app',
+      'functions',
+      'packages',
+      'scripts',
+      'factory',
+    ];
+    const exts = ['.js', '.mjs', '.ts', '.tsx', '.css', '.sh'];
+    const files = codeDirs.flatMap((d) => walk(d, exts));
+    const commentTodoRe = /(?:\/\/|\/\*|\*|#)\s*TODO\b(?!\(#\d+\))/;
+    const violations = [];
+
+    for (const relPath of files) {
+      const fullPath = path.join(ROOT, relPath);
+      if (!fs.existsSync(fullPath)) continue;
+      const lines = fs.readFileSync(fullPath, 'utf8').split('\n');
+      lines.forEach((line, idx) => {
+        if (commentTodoRe.test(line)) {
           violations.push(`${relPath}:${idx + 1}: ${line.trim()}`);
         }
       });

@@ -36,6 +36,22 @@ EOF_STAGED
     fi
 fi
 
+# 1b. Docs-only fast path: if every staged file is docs/templates/agent-rules,
+#     run only the fast conventions guard (~2s) and skip code lint/tests/build.
+ALL_STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+NON_DOCS=$(echo "$ALL_STAGED" | grep -vE '(\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/pull_request_template\.md$|^\.agents/rules/)' || true)
+if [ -n "$ALL_STAGED" ] && [ -z "$NON_DOCS" ]; then
+    echo "📄 Docs-only commit detected; running fast conventions guard..."
+    CONV_OUTPUT=$(NODE_OPTIONS=--experimental-vm-modules npx jest tests/js/shared/web-conventions.test.mjs --silent 2>&1)
+    if [ $? -ne 0 ]; then
+        echo "$CONV_OUTPUT" | tail -25
+        echo "❌ Conventions guard failed."
+        exit 1
+    fi
+    echo "✅ Docs-only pre-commit checks passed!"
+    exit 0
+fi
+
 # 2. Lint check
 echo "🧹 Running ESLint..."
 LINT_OUTPUT=$(npm run lint --silent 2>&1)

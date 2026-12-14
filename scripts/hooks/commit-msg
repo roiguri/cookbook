@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import { validateCommitMessage } from '../ci/validate-commit-msg.mjs';
+
+const msgPath = process.argv[2];
+if (!msgPath || !fs.existsSync(msgPath)) {
+  console.error('commit-msg: missing commit message file path.');
+  process.exit(1);
+}
+
+const raw = fs.readFileSync(msgPath, 'utf8');
+const result = validateCommitMessage(raw);
+if (!result.ok) {
+  console.error('commit-msg: commit message check FAILED:');
+  for (const err of result.errors) {
+    console.error(`  - ${err}`);
+  }
+  process.exit(1);
+}
