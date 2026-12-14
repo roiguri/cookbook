@@ -203,6 +203,8 @@ export const recipeCardStyles = `
 /* Title */
 .recipe-title {
     margin: 0;
+    padding-inline: 3px;
+    margin-inline: -3px;
     font-family: var(--font-display, serif);
     font-style: italic;
     font-weight: 400;

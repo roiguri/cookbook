@@ -282,8 +282,14 @@ class UserProfile extends HTMLElement {
         }
 
         @media (max-width: 560px) {
-          .profile-body { padding-left: 22px; padding-right: 22px; }
-          .profile-foot { padding: 14px 22px; }
+          .profile-body { padding: 20px 18px 24px; }
+          .profile-foot {
+            padding: 14px 18px;
+            border-radius: 0;
+            flex-wrap: wrap;
+          }
+          .field input, .field textarea { font-size: 16px; }
+          .btn, .pref button { min-height: 44px; }
           .grid2 { grid-template-columns: 1fr; }
           .pref { grid-template-columns: 1fr; gap: 10px; }
           .pref button { justify-self: start; }
