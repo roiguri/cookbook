@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      code: ${{ steps.filter.outputs.code }}
       backend: ${{ steps.filter.outputs.backend }}
       web: ${{ steps.filter.outputs.web }}
     steps:
@@ -31,6 +32,13 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED"
 
+          NON_DOCS=$(echo "$CHANGED" | grep -vE '(\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/pull_request_template\.md$|^\.agents/rules/)' || true)
+          if [ -n "$NON_DOCS" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
           if echo "$CHANGED" | grep -qE '^(firestore\.rules|storage\.rules|functions/|packages/cookbook-core/)'; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
           else
@@ -45,6 +53,7 @@ jobs:
 
   verify:
     name: Lint, Test, Typecheck & Web Build
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -87,31 +96,44 @@ jobs:
       - name: Install root dependencies
         run: npm ci
 
+      - name: Docs-only fast conventions guard
+        if: needs.changes.outputs.code != 'true'
+        run: NODE_OPTIONS=--experimental-vm-modules npx jest tests/js/shared/web-conventions.test.mjs
+
       - name: Install functions dependencies
+        if: needs.changes.outputs.code == 'true'
         run: npm --prefix functions ci
 
       - name: Install mobile dependencies
+        if: needs.changes.outputs.code == 'true'
         run: npm --prefix apps/mobile ci
 
       - name: Install Pillow for validator calibration tests
+        if: needs.changes.outputs.code == 'true'
         run: python3 -m pip install --quiet pillow
 
       - name: Check shared design tokens
+        if: needs.changes.outputs.code == 'true'
         run: npm run check:tokens
 
       - name: Check shared functions sync
+        if: needs.changes.outputs.code == 'true'
         run: node scripts/sync-shared.mjs --check
 
       - name: Lint (Web & Shared JS)
+        if: needs.changes.outputs.code == 'true'
         run: npm run lint
 
       - name: Unit tests & architecture guards
+        if: needs.changes.outputs.code == 'true'
         run: npm test
 
       - name: Mobile TypeScript typecheck
+        if: needs.changes.outputs.code == 'true'
         run: npm --prefix apps/mobile run typecheck
 
       - name: Verify Web Vite build
+        if: needs.changes.outputs.code == 'true'
         run: npm run build
 
   firebase-emulators:

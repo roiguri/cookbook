@@ -68,7 +68,7 @@ export function validateMediaFile(file) {
  *
  * NOTE: This validation function is currently NOT used in production code.
  * It exists for potential future use and documents the expected data structure.
- * TODO: Consider using this validation before saving to Firestore to catch data issues early.
+ * TODO(#473): Consider using this validation before saving to Firestore to catch data issues early.
  *
  * @param {Array<MediaInstruction>} mediaInstructions - Array of media instructions to validate
  * @returns {{ valid: boolean, errors: string[] }}

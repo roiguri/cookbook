@@ -1141,7 +1141,6 @@ class RecipeComponent extends HTMLElement {
           this.showCarousel(imageContainer, accessibleImages);
         }
       }
-      // TODO: add fallback to previous load system
     } catch (error) {
       if (this._imageRequestId !== requestId) return;
       console.error('Error setting recipe images:', error);
@@ -1206,7 +1205,6 @@ class RecipeComponent extends HTMLElement {
     }
   }
 
-  // TODO: add bullets
   populateIngredientsList(recipe) {
     const ingredientsList = this.shadowRoot.getElementById('Recipe_component__ingredients-list');
     ingredientsList.innerHTML = '';
