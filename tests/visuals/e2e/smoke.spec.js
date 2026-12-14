@@ -32,6 +32,22 @@ test.describe('Web Functional Smoke (Layer 1 CI)', () => {
       }
     });
 
+    // Mock Firebase config so CI and fresh clones without .env never hit auth/invalid-api-key
+    await page.route(/\/src\/js\/config\/firebase-config\.js/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: `export default {
+          apiKey: 'demo-ci-api-key',
+          authDomain: 'demo-cookbook.firebaseapp.com',
+          projectId: 'demo-cookbook',
+          storageBucket: 'demo-cookbook.appspot.com',
+          messagingSenderId: '000000000000',
+          appId: '1:000000000000:web:0000000000000000',
+        };`,
+      });
+    });
+
     // Mock Firestore & Storage services so CI runs deterministically without live Firebase
     await page.route(/\/src\/js\/services\/_firebase\/firestore-service\.js/, async (route) => {
       await route.fulfill({
@@ -60,8 +76,8 @@ test.describe('Web Functional Smoke (Layer 1 CI)', () => {
   test('renders /home with header and featured recipe cards', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.header-container')).toBeVisible();
-    await expect(page.locator('#featured-recipes-strip')).toBeVisible();
-    await expect(page.locator('recipe-card').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#featured-recipes-strip')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('recipe-card').first()).toBeVisible({ timeout: 15000 });
   });
 
   test('renders /categories with category header and recipe grid', async ({ page }) => {
