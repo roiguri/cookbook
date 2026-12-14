@@ -138,21 +138,25 @@ export class RecipeImageService {
       throw new Error('RecipeImageService.deleteFiles: image.full is required');
     }
     const { full } = image;
+    await StorageService.deleteFile(full);
     const optimized400 = full.replace(/\.[^.]+$/, '_400x400.webp');
     const optimized1080 = full.replace(/\.[^.]+$/, '_1080x1080.webp');
-    const originalBackup = full.replace(/(\.[^.]+)$/, '_original$1');
-    // The Storage Resize extension also generates WebP variants for the
-    // `_original` backup file itself, so those need explicit cleanup too.
-    const originalOpt400 = originalBackup.replace(/\.[^.]+$/, '_400x400.webp');
-    const originalOpt1080 = originalBackup.replace(/\.[^.]+$/, '_1080x1080.webp');
-    await StorageService.deleteFile(full);
-    await Promise.all([
-      StorageService.deleteFile(optimized400).catch(() => {}), // silent: best-effort WebP variant cleanup
-      StorageService.deleteFile(optimized1080).catch(() => {}), // silent: best-effort WebP variant cleanup
-      StorageService.deleteFile(originalBackup).catch(() => {}), // silent: best-effort backup cleanup; may not exist
-      StorageService.deleteFile(originalOpt400).catch(() => {}), // silent: best-effort backup variant cleanup
-      StorageService.deleteFile(originalOpt1080).catch(() => {}), // silent: best-effort backup variant cleanup
-    ]);
+    const optionalDeletes = [
+      StorageService.deleteFile(optimized400, { optional: true }).catch(() => {}),
+      StorageService.deleteFile(optimized1080, { optional: true }).catch(() => {}),
+    ];
+    // Only delete `_original` backup files when the image was actually AI-enhanced (#437)
+    if (image.aiEnhanced) {
+      const originalBackup = full.replace(/(\.[^.]+)$/, '_original$1');
+      const originalOpt400 = originalBackup.replace(/\.[^.]+$/, '_400x400.webp');
+      const originalOpt1080 = originalBackup.replace(/\.[^.]+$/, '_1080x1080.webp');
+      optionalDeletes.push(
+        StorageService.deleteFile(originalBackup, { optional: true }).catch(() => {}),
+        StorageService.deleteFile(originalOpt400, { optional: true }).catch(() => {}),
+        StorageService.deleteFile(originalOpt1080, { optional: true }).catch(() => {}),
+      );
+    }
+    await Promise.all(optionalDeletes);
   }
 
   /**
@@ -174,11 +178,11 @@ export class RecipeImageService {
 
     const optimizedPath = image.full.replace(/\.[^.]+$/, `_${size}.webp`);
     try {
-      return await StorageService.getFileUrl(optimizedPath);
+      return await StorageService.getFileUrl(optimizedPath, { optional: true });
     } catch {
       // silent: WebP variant not yet generated; falling back to full-size original
       try {
-        return await StorageService.getFileUrl(image.full);
+        return await StorageService.getFileUrl(image.full, { optional: true });
       } catch {
         // silent: full-size original also unavailable; caller renders placeholder
         return null;

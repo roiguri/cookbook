@@ -340,6 +340,11 @@ class EditPreviewRecipe extends HTMLElement {
     this.addEventListener('edit-success-modal-closed', () => {
       this.closeModal();
     });
+    if (this.modal) {
+      this.modal.addEventListener('modal-closed', () => {
+        this.dispatchEvent(new CustomEvent('modal-closed', { bubbles: true, composed: true }));
+      });
+    }
   }
 
   handleResize() {

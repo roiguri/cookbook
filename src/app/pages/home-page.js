@@ -78,14 +78,16 @@ export default {
   async loadFeaturedRecipes() {
     const strip = this.container.querySelector('#featured-recipes-strip');
     if (!strip) return;
+    strip.showLoading?.(STRIP_SIZE);
     try {
       const recipes = await RecipeService.listPublished({
         orderBy: ['creationTime', 'desc'],
         limit: STRIP_SIZE,
       });
-      if (recipes.length) strip.setRecipes(recipes.map((doc) => doc.id));
+      strip.setRecipes(recipes.map((doc) => doc.id));
     } catch (error) {
       console.error('Error fetching featured recipes:', error);
+      strip.setRecipes([]);
     }
   },
 
@@ -104,6 +106,11 @@ export default {
     if (!uid || !authService.isApproved()) {
       section.hidden = true;
       return;
+    }
+    if (section.hidden) {
+      if (addTile) addTile.hidden = true;
+      strip.showLoading?.(STRIP_SIZE);
+      section.hidden = false;
     }
     try {
       const toTry = await RecipeService.listMine(uid, { stage: STAGE.TO_TRY });

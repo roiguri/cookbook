@@ -208,24 +208,48 @@ describe('RecipeImageService', () => {
       await expect(RecipeImageService.deleteFiles({})).rejects.toThrow('image.full is required');
     });
 
-    it('deletes the full file, its WebP variants, and the _original backup with its variants', async () => {
+    it('deletes the full file and its WebP variants without touching _original backups for non-enhanced photos', async () => {
       await RecipeImageService.deleteFiles({ full: 'img/recipes/full/cat/rid/image.jpg' });
 
+      expect(storageMocks.deleteFile).toHaveBeenCalledTimes(3);
       expect(storageMocks.deleteFile).toHaveBeenCalledWith('img/recipes/full/cat/rid/image.jpg');
       expect(storageMocks.deleteFile).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/image_400x400.webp',
+        { optional: true },
       );
       expect(storageMocks.deleteFile).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/image_1080x1080.webp',
+        { optional: true },
+      );
+    });
+
+    it('also deletes the _original backup and its WebP variants when image.aiEnhanced is true', async () => {
+      await RecipeImageService.deleteFiles({
+        full: 'img/recipes/full/cat/rid/image.jpg',
+        aiEnhanced: true,
+      });
+
+      expect(storageMocks.deleteFile).toHaveBeenCalledTimes(6);
+      expect(storageMocks.deleteFile).toHaveBeenCalledWith('img/recipes/full/cat/rid/image.jpg');
+      expect(storageMocks.deleteFile).toHaveBeenCalledWith(
+        'img/recipes/full/cat/rid/image_400x400.webp',
+        { optional: true },
+      );
+      expect(storageMocks.deleteFile).toHaveBeenCalledWith(
+        'img/recipes/full/cat/rid/image_1080x1080.webp',
+        { optional: true },
       );
       expect(storageMocks.deleteFile).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/image_original.jpg',
+        { optional: true },
       );
       expect(storageMocks.deleteFile).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/image_original_400x400.webp',
+        { optional: true },
       );
       expect(storageMocks.deleteFile).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/image_original_1080x1080.webp',
+        { optional: true },
       );
     });
 
@@ -259,6 +283,7 @@ describe('RecipeImageService', () => {
       const result = await RecipeImageService.getOptimizedUrl(image, '400x400');
       expect(storageMocks.getFileUrl).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/image_400x400.webp',
+        { optional: true },
       );
       expect(result).toBe('webp-url');
     });
@@ -295,6 +320,7 @@ describe('RecipeImageService', () => {
       await RecipeImageService.getOptimizedUrl(image, '1080x1080');
       expect(storageMocks.getFileUrl).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/image_1080x1080.webp',
+        { optional: true },
       );
     });
 
@@ -315,6 +341,7 @@ describe('RecipeImageService', () => {
       await expect(RecipeImageService.getPrimaryUrl(recipe)).resolves.toBe('webp-url');
       expect(storageMocks.getFileUrl).toHaveBeenCalledWith(
         'img/recipes/full/cat/rid/img_400x400.webp',
+        { optional: true },
       );
     });
 

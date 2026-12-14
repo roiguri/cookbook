@@ -58,6 +58,49 @@
 // Open modals currently holding the page scroll lock (shared across instances).
 let scrollLockCount = 0;
 
+// Stack of currently open <custom-modal> instances for browser/Android Back button handling (#431).
+const openModalStack = [];
+let modalEntrySeq = 0;
+let ignoringModalPopState = false;
+let modalPopListenerInstalled = false;
+
+function pushModalHistoryEntry(modalId) {
+  try {
+    history.pushState({ ...(history.state || {}), __cookbookModalId: modalId }, '');
+  } catch (_) {
+    // Ignore history API errors in restricted contexts
+  }
+}
+
+function installModalPopStateListener() {
+  if (modalPopListenerInstalled || typeof window === 'undefined') return;
+  modalPopListenerInstalled = true;
+  window.addEventListener('popstate', async () => {
+    if (ignoringModalPopState) {
+      ignoringModalPopState = false;
+      return;
+    }
+    const top = openModalStack[openModalStack.length - 1];
+    if (!top || !top.isOpen) return;
+    if (history.state?.__cookbookModalId === top._modalHistoryId) return;
+    if (top._closingFromBack) {
+      // Back pressed again while a close guard (e.g. unsaved changes dialog) is open: keep armed.
+      pushModalHistoryEntry(top._modalHistoryId);
+      return;
+    }
+    top._closingFromBack = true;
+    try {
+      await top.close({ byUser: true });
+    } finally {
+      top._closingFromBack = false;
+    }
+    // If the close guard rejected closing, re-arm the history entry so Back still intercepts.
+    if (top.isOpen) {
+      pushModalHistoryEntry(top._modalHistoryId);
+    }
+  });
+}
+
 export class Modal extends HTMLElement {
   /**
    * ##Set-up
@@ -78,6 +121,8 @@ export class Modal extends HTMLElement {
   disconnectedCallback() {
     // Removed while open (e.g. the page navigated away): don't leave the
     // page locked. Reconnecting re-renders the modal closed.
+    const idx = openModalStack.indexOf(this);
+    if (idx !== -1) openModalStack.splice(idx, 1);
     if (this.isOpen) {
       this.isOpen = false;
       window.removeEventListener('keydown', this.handleKeyDown);
@@ -259,12 +304,16 @@ export class Modal extends HTMLElement {
 
   open() {
     if (!this.isOpen) {
+      installModalPopStateListener();
       const modalElement = this.shadowRoot.querySelector('.modal');
       modalElement.style.display = 'flex';
       // Force a reflow before adding the 'open' class
       modalElement.offsetWidth;
       modalElement.classList.add('open');
       this.isOpen = true;
+      this._modalHistoryId = ++modalEntrySeq;
+      openModalStack.push(this);
+      pushModalHistoryEntry(this._modalHistoryId);
       this.setFocusableElements();
       this.firstFocusableElement?.focus();
       window.addEventListener('keydown', this.handleKeyDown);
@@ -289,6 +338,13 @@ export class Modal extends HTMLElement {
     const modalElement = this.shadowRoot.querySelector('.modal');
     modalElement.classList.remove('open');
     this.isOpen = false;
+    const stackIdx = openModalStack.indexOf(this);
+    if (stackIdx !== -1) openModalStack.splice(stackIdx, 1);
+    if (!this._closingFromBack && history.state?.__cookbookModalId === this._modalHistoryId) {
+      ignoringModalPopState = true;
+      history.back();
+    }
+    this._modalHistoryId = null;
     window.removeEventListener('keydown', this.handleKeyDown);
     // Wait for the transition to finish before hiding the modal
     setTimeout(() => {
