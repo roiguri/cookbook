@@ -6,3 +6,11 @@ coverage/
 .idea/
 .vscode/
 .taskmaster/
+
+# Film kit: generated and private files (see promo/.gitignore)
+promo/out/
+promo/.data/
+promo/.cache/
+promo/.assets/
+promo/.render-public/
+promo/kit/video/src/clips.generated.ts

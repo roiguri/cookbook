@@ -3,7 +3,8 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['coverage/', 'dist/'],
+    // promo/ is the film kit: its own workspace and dependencies (see promo/README.md).
+    ignores: ['coverage/', 'dist/', 'promo/'],
   },
   {
     files: ['**/*.{js,mjs,cjs}'],

@@ -118,6 +118,16 @@ To add a new icon: find the SVG at `github.com/FortAwesome/Font-Awesome/tree/5.1
 
 ---
 
+## Promo films (`promo/`)
+
+Short Hebrew promo films are made by the film kit in `promo/` — scripted recordings of the app on a fake
+Firebase backend, edited in Remotion. It has its own `package.json` and is excluded from ESLint; run it with
+`npm run film -- <command>`. See [`promo/README.md`](promo/README.md). The fake backend replaces the three
+`src/js/services/_firebase/*` services and some Firebase SDK imports (`promo/kit/backend/mocks/`), so a change
+to those APIs needs the matching mock updated.
+
+---
+
 ## Git Workflow
 
 Branch structure:

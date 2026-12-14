@@ -1,0 +1,9 @@
+# Generated or private — never committed (see promo/README.md)
+node_modules/
+.data/
+.assets/
+.cache/
+.render-public/
+out/
+.env
+kit/video/src/clips.generated.ts
