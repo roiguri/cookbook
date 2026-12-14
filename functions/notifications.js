@@ -70,6 +70,7 @@ const PERMANENT_TOKEN_ERRORS = new Set([
   'messaging/registration-token-not-registered',
   'messaging/invalid-registration-token',
   'messaging/invalid-argument',
+  'messaging/mismatched-credential',
 ]);
 
 // FCM data payload must contain only string values.
@@ -298,9 +299,14 @@ async function sendNotificationToUsers(uids, payload, deps) {
     const responses = Array.isArray(response.responses) ? response.responses : [];
     responses.forEach((res, i) => {
       if (res && res.success) return;
-      const code = res && res.error && res.error.code;
-      if (PERMANENT_TOKEN_ERRORS.has(code) && batch.devices[i] && batch.devices[i].ref) {
-        deadRefs.push(batch.devices[i]);
+      const code = (res && res.error && res.error.code) || 'unknown';
+      const device = batch.devices[i];
+      const willPrune = Boolean(PERMANENT_TOKEN_ERRORS.has(code) && device && device.ref);
+      console.warn(
+        `[notifications] send failed for ${device?.uid || 'unknown'}/${device?.deviceId || 'unknown'}: code=${code} prune=${willPrune}`,
+      );
+      if (willPrune) {
+        deadRefs.push(device);
       }
     });
   }

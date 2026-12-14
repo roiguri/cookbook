@@ -57,9 +57,10 @@ export class StorageService {
   /**
    * Gets the download URL for a file in Firebase Storage.
    * @param {string} path - The storage path
+   * @param {{ optional?: boolean }} [options] - When `optional: true`, expected `storage/object-not-found` misses are not logged as errors or reported to Sentry.
    * @returns {Promise<string>} The download URL
    */
-  static async getFileUrl(path) {
+  static async getFileUrl(path, { optional = false } = {}) {
     if (urlCache.has(path)) {
       return urlCache.get(path);
     }
@@ -71,8 +72,10 @@ export class StorageService {
       urlCache.set(path, url);
       return url;
     } catch (error) {
-      console.error('Error getting file URL:', error);
-      captureError(error, { service: 'storage', op: 'getFileUrl', path });
+      if (!(optional && error?.code === 'storage/object-not-found')) {
+        console.error('Error getting file URL:', error);
+        captureError(error, { service: 'storage', op: 'getFileUrl', path });
+      }
       throw new Error('Failed to get file URL');
     }
   }
@@ -80,15 +83,20 @@ export class StorageService {
   /**
    * Deletes a file from Firebase Storage.
    * @param {string} path - The storage path
+   * @param {{ optional?: boolean }} [options] - When `optional: true`, `storage/object-not-found` resolves silently without logging or Sentry reporting.
    * @returns {Promise<void>}
    */
-  static async deleteFile(path) {
+  static async deleteFile(path, { optional = false } = {}) {
     try {
       const storage = getStorageInstance();
       const storageRef = ref(storage, path);
       await deleteObject(storageRef);
       urlCache.delete(path);
     } catch (error) {
+      if (optional && error?.code === 'storage/object-not-found') {
+        urlCache.delete(path);
+        return;
+      }
       console.error('Error deleting file:', error);
       captureError(error, { service: 'storage', op: 'deleteFile', path });
       throw new Error('Failed to delete file');

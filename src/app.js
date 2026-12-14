@@ -61,6 +61,21 @@ async function initializeSPA() {
           header.classList.remove('app-loading');
         }
       });
+
+      // Preload auth modal components during idle time so sign-in/profile opens instantly (#151)
+      const preloadAuthModal = () => {
+        Promise.all([
+          import('./lib/auth/components/login-form.js'),
+          import('./lib/auth/components/signup-form.js'),
+          import('./lib/auth/components/forgot-password.js'),
+          import('./lib/auth/components/user-profile.js'),
+        ]).catch(() => {});
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(preloadAuthModal, { timeout: 2000 });
+      } else {
+        setTimeout(preloadAuthModal, 200);
+      }
     });
 
     // Await components critical for the UI shell to avoid race conditions

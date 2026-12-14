@@ -17,32 +17,38 @@ importScripts(
 );
 
 const params = new URLSearchParams(location.search);
-firebase.initializeApp({
-  apiKey: params.get('apiKey'),
-  authDomain: params.get('authDomain'),
-  projectId: params.get('projectId'),
-  storageBucket: params.get('storageBucket'),
-  messagingSenderId: params.get('messagingSenderId'),
-  appId: params.get('appId'),
-});
-
+const apiKey = params.get('apiKey');
+const projectId = params.get('projectId');
+const appId = params.get('appId');
 const badgePath = params.get('badgePath') || '/img/icon/prod/wooden-spoon-32.png';
 
-const messaging = firebase.messaging();
+// Guard against direct visits or registrations without Firebase config query params (#180)
+if (apiKey && projectId && appId) {
+  firebase.initializeApp({
+    apiKey,
+    authDomain: params.get('authDomain'),
+    projectId,
+    storageBucket: params.get('storageBucket'),
+    messagingSenderId: params.get('messagingSenderId'),
+    appId,
+  });
 
-messaging.onBackgroundMessage((payload) => {
-  const data = payload.data || {};
-  const notification = payload.notification || {};
-  const title = notification.title || data.title || 'Our Kitchen Chronicles';
-  const options = {
-    body: notification.body || data.body || '',
-    icon: '/img/notification-recipe.png',
-    badge: badgePath,
-    data,
-    tag: data.tag || data.type || 'default',
-  };
-  return self.registration.showNotification(title, options);
-});
+  const messaging = firebase.messaging();
+
+  messaging.onBackgroundMessage((payload) => {
+    const data = payload.data || {};
+    const notification = payload.notification || {};
+    const title = notification.title || data.title || 'Our Kitchen Chronicles';
+    const options = {
+      body: notification.body || data.body || '',
+      icon: '/img/notification-recipe.png',
+      badge: badgePath,
+      data,
+      tag: data.tag || data.type || 'default',
+    };
+    return self.registration.showNotification(title, options);
+  });
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

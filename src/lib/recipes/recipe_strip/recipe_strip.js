@@ -7,6 +7,7 @@ class RecipeStrip extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this._pendingRecipes = null;
+    this._pendingLoadingCount = 0;
   }
 
   connectedCallback() {
@@ -35,7 +36,36 @@ class RecipeStrip extends HTMLElement {
     if (this._pendingRecipes) {
       this._renderRecipes(this._pendingRecipes);
       this._pendingRecipes = null;
+      this._pendingLoadingCount = 0;
+    } else if (this._pendingLoadingCount > 0) {
+      this._renderSkeletons(this._pendingLoadingCount);
+      this._pendingLoadingCount = 0;
     }
+  }
+
+  /**
+   * Show skeleton <recipe-card> placeholders while the strip's recipes load (#150).
+   * @param {number} [count=4]
+   */
+  showLoading(count = 4) {
+    if (!this.shadowRoot.querySelector('.grid')) {
+      this._pendingLoadingCount = count;
+      return;
+    }
+    this._renderSkeletons(count);
+  }
+
+  _renderSkeletons(count) {
+    const grid = this.shadowRoot.querySelector('.grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    this.toggleAttribute('compact', false);
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const card = document.createElement('recipe-card');
+      fragment.appendChild(card);
+    }
+    grid.appendChild(fragment);
   }
 
   /**
@@ -54,6 +84,7 @@ class RecipeStrip extends HTMLElement {
    *   Passing objects skips the per-card Firestore fetch.
    */
   setRecipes(items) {
+    this._pendingLoadingCount = 0;
     if (!this.shadowRoot.querySelector('.grid')) {
       this._pendingRecipes = items;
       return;

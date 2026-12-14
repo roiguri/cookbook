@@ -96,14 +96,21 @@ class SignupForm extends HTMLElement {
         }
         .btn-primary { background: var(--primary, #6a994e); color: #fff; }
         .btn:active:not(:disabled) { transform: scale(var(--press-scale, 0.97)); }
-        .btn-primary:hover, .btn-primary:active { background: var(--primary-dark, #386641); }
-        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary:hover:not(:disabled), .btn-primary:active:not(:disabled) { background: var(--primary-dark, #386641); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
         .btn-social {
           background: var(--surface-1, #fff); color: var(--ink, #1f1d18);
           border: 1px solid var(--hairline-strong, rgba(31,29,24,0.2));
           padding: 12px 16px; font-weight: 500; font-size: 13.5px;
         }
-        .btn-social:hover, .btn-social:active { background: var(--surface-2, #f2e8cf); }
+        .btn-social:hover:not(:disabled), .btn-social:active:not(:disabled) { background: var(--surface-2, #f2e8cf); }
+        .btn-spinner {
+          width: 14px; height: 14px; border-radius: 50%;
+          border: 2px solid currentColor; border-top-color: transparent;
+          display: inline-block; animation: auth-spin 0.7s linear infinite;
+          flex-shrink: 0;
+        }
+        @keyframes auth-spin { to { transform: rotate(360deg); } }
         .btn-social .logo {
           width: 18px; height: 18px;
           display: inline-flex; align-items: center; justify-content: center;
@@ -255,6 +262,31 @@ class SignupForm extends HTMLElement {
     }
   }
 
+  _setBusy(busy, activeBtn, busyLabel) {
+    const submitBtn = this.shadowRoot.querySelector('button[type="submit"]');
+    const googleBtn = this.shadowRoot.getElementById('google-signup');
+    const inputs = this.shadowRoot.querySelectorAll('input');
+    if (busy) {
+      if (activeBtn && !activeBtn.dataset.origHtml) {
+        activeBtn.dataset.origHtml = activeBtn.innerHTML;
+      }
+      if (activeBtn) {
+        activeBtn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${busyLabel}</span>`;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      if (googleBtn) googleBtn.disabled = true;
+      inputs.forEach((el) => (el.disabled = true));
+    } else {
+      if (activeBtn && activeBtn.dataset.origHtml) {
+        activeBtn.innerHTML = activeBtn.dataset.origHtml;
+        delete activeBtn.dataset.origHtml;
+      }
+      if (submitBtn) submitBtn.disabled = false;
+      if (googleBtn) googleBtn.disabled = false;
+      inputs.forEach((el) => (el.disabled = false));
+    }
+  }
+
   async _handleSubmit(e) {
     e.preventDefault();
     const firstName = this.shadowRoot.getElementById('first-name').value.trim();
@@ -272,9 +304,8 @@ class SignupForm extends HTMLElement {
     }
 
     const btn = this.shadowRoot.querySelector('button[type="submit"]');
-    btn.disabled = true;
-    const orig = btn.innerHTML;
-    btn.textContent = 'יוצר חשבון...';
+    this._clearError();
+    this._setBusy(true, btn, 'יוצר חשבון...');
 
     try {
       const authController = this.closest('auth-controller');
@@ -284,14 +315,14 @@ class SignupForm extends HTMLElement {
     } catch (error) {
       this._handleError(error);
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = orig;
+      this._setBusy(false, btn);
     }
   }
 
   async _handleGoogleSignup() {
     const btn = this.shadowRoot.getElementById('google-signup');
-    btn.disabled = true;
+    this._clearError();
+    this._setBusy(true, btn, 'מתחבר עם Google...');
     try {
       const authController = this.closest('auth-controller');
       await authController.handleGoogleSignIn();
@@ -299,7 +330,7 @@ class SignupForm extends HTMLElement {
     } catch (error) {
       this._handleError(error);
     } finally {
-      btn.disabled = false;
+      this._setBusy(false, btn);
     }
   }
 

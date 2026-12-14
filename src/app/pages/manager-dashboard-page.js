@@ -751,6 +751,17 @@ export default {
       </edit-preview-recipe>
     `;
     const editPreviewRecipe = document.querySelector('edit-preview-recipe');
+    // Unmount the modal element once closed so recipe-form-component tears down
+    // its navigation guard and unsaved-changes indicator (#251).
+    editPreviewRecipe.addEventListener(
+      'modal-closed',
+      () => {
+        if (editPreviewContainer.contains(editPreviewRecipe)) {
+          editPreviewContainer.innerHTML = '';
+        }
+      },
+      { once: true },
+    );
     setTimeout(() => {
       editPreviewRecipe.openModal();
     }, 100);

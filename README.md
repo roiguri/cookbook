@@ -1,63 +1,95 @@
-# My Cook Book 🍳
+# My Cook Book
 
-A Hebrew recipe sharing application built to preserve and share family culinary traditions.
+A Hebrew (RTL) family recipe application built to preserve, organize, and share culinary traditions across **Web (PWA)**, **Android**, and **iOS**.
 
 > **Project Context:**
-> This project represents my **first deep dive into full-stack web development**.
-> It was built with a deliberate educational goal: to master the fundamentals of web development (DOM manipulation, state management, routing) by building them from scratch using **Vanilla JavaScript** and **Web Components**, rather than relying on frameworks like React or Angular from the start.
+> This project started as a deep dive into full-stack web fundamentals using **Vanilla JavaScript** and **Web Components** (custom History API router, Shadow DOM components, zero frontend framework), and later expanded into a cross-platform monorepo with a native **Expo / React Native** mobile app sharing core domain logic and design tokens.
 
 ---
 
-## 📖 About The Project
+## Key Features
 
-My Cook Book is a Progressive Web Application (PWA) that allows users to browse, search, and contribute family recipes. It features a robust role-based system where authorized users can propose new recipes, and managers can review and approve them.
+- **Family Recipe Collection:** Browse, filter, and search Hebrew (RTL) recipes with categories, tags, difficulty, cooking times, and custom hand-drawn category illustrations for no-photo recipes.
+- **Personal Library (`הספרייה שלי`) & Sharing:** Keep private recipes, mark dishes "to try", share private recipes with family members, and manage favorites.
+- **Meal Planner (`הארוחה שלי`):** Build multi-recipe meals with an auto-generated, grouped shopping checklist.
+- **AI Recipe Import & Enhancement:** Import recipes from photos, URLs, or YouTube videos (including background imports with push notifications when ready) via Gemini Cloud Functions.
+- **Notifications v2:** Per-category notification preferences across Web and Mobile, Android notification channels, and a Manager Announcement composer with `{{name}}` personalization.
+- **Android Home Screen Widgets:** Quick Search, Search & Shortcuts, My Pinned Recipes, and Daily "What to Cook Today?" widgets.
+- **Role-Based Access:** `user` (browse, favorites, propose edits), `approved` (private library, AI import, direct/submitted publishing), and `manager` (moderation dashboard, announcements, direct edits).
 
-The application is built as a Single Page Application (SPA) using a custom-built History API router and leverages the Firebase ecosystem for a serverless backend experience.
+---
 
-## ✨ Key Features
+## Repository Structure
 
-- **Recipe Collection:** Browse and search a rich collection of family recipes with support for Hebrew text (RTL).
-- **User Authentication:** Secure login and signup (Email/Password & Google OAuth) powered by **Firebase Auth**.
-- **Role-Based Access:**
-  - **Viewers:** Can browse and search recipes.
-  - **Contributors:** Can propose new recipes and upload images.
-  - **Managers:** dedicated dashboard to review, approve, or edit pending recipes.
-- **Responsive Design:** A mobile-first interface that looks great on all devices.
-- **Custom Router:** A lightweight client-side router built from scratch on the History API.
+```text
+.
+├── src/                      # Web SPA (Vanilla JS, Web Components, CSS tokens)
+├── public/                   # Static Web assets, manifest, service worker, placeholders
+├── netlify/                  # Netlify Edge/Serverless functions (link previews, etc.)
+├── apps/mobile/              # Native Android & iOS app (Expo SDK 53, Expo Router, React Native)
+├── packages/
+│   ├── cookbook-core/        # Shared domain logic (recipe model, utils, notification prefs)
+│   └── cookbook-tokens/      # Single source of truth for design tokens (Web CSS + Mobile TS)
+├── functions/                # Firebase Cloud Functions (Gemini AI, notifications, recipe API)
+├── factory/                  # Local zero-EAS Android build/release & validation scripts
+├── tests/                    # Jest unit/rules/functions suites + Playwright visual/E2E tests
+└── docs/                     # Architecture guides, release runbook, and lessons learned
+```
 
-## 🛠 Tech Stack & Architecture
+---
 
-This project was built to demonstrate a strong grasp of core web technologies:
+## Tech Stack
 
-- **Frontend:**
+- **Web:** Vanilla ES6+, Web Components (Shadow DOM), custom History API SPA router, Vite, Netlify.
+- **Mobile:** Expo SDK 53, React Native 0.79, Expo Router, TrueSheet (`ModalSheet`), native Android widgets via Expo config plugins.
+- **Backend:** Firebase Auth (Email/Password & Google Sign-In), Cloud Firestore, Cloud Storage, Cloud Functions (Node 22), FCM Push Notifications.
+- **Quality & CI:** GitHub Actions PR CI (`.github/workflows/ci.yml`), Jest, Firebase Emulator rules/functions suites, Playwright, and gated macOS iOS Simulator validation (`factory-ios-validate.yml`).
 
-  - **Vanilla JavaScript (ES6+):** Core logic and state management.
-  - **Web Components:** Encapsulated UI components using Shadow DOM for style isolation.
-  - **Custom SPA Router:** Handles navigation and dynamic view rendering without page reloads.
-  - **CSS3:** Custom styling with a focus on responsiveness.
-  - **Vite:** Modern build tool for fast development and optimized production assets.
+---
 
-- **Backend (Firebase):**
+## Quick Start
 
-  - **Cloud Firestore:** NoSQL database for real-time data syncing.
-  - **Firebase Authentication:** Secure user identity management.
-  - **Cloud Storage:** Scalable storage for user-uploaded recipe images.
+```bash
+# Web development
+npm install
+npm run dev                  # http://localhost:5173
+npm run dev:emulators        # Web + local Firebase Auth/Firestore/Storage/Functions emulators
 
-- **Testing:**
-  - **Jest:** Unit testing for core utilities and services.
-  - **Playwright:** End-to-end and visual regression tests.
+# Testing & checks
+npm test                     # Jest unit tests + mobile architecture guard
+npm run lint                 # ESLint (Web & shared JS)
+npm run check:tokens         # Verify @cookbook/tokens sync
+npm --prefix apps/mobile run typecheck
+npm run test:rules           # Firestore & Storage rules tests (requires Java 21+)
+npm run test:functions       # Cloud Functions emulator tests (requires Java 21+)
 
-## 📚 Documentation
+# Mobile (Android local build)
+npm --prefix apps/mobile install
+npm run mobile:build:android -- --variant=staging
+```
 
-- [`CLAUDE.md`](./CLAUDE.md) — developer & agent guide: commands, conventions, repo conventions.
-- [`docs/architecture/`](./docs/architecture/) — deeper references for the [SPA core](./docs/architecture/spa-core.md), [component system](./docs/architecture/components.md), [services / Firebase layer](./docs/architecture/services.md), and [design system](./docs/architecture/design-system.md).
-- [`docs/lessons/`](./docs/lessons/) — patterns and pitfalls discovered while building: [performance](./docs/lessons/performance.md), [accessibility](./docs/lessons/accessibility.md), [security](./docs/lessons/security.md).
-- [`docs/firebase-image-optimization.md`](./docs/firebase-image-optimization.md) — image pipeline configuration and bulk-reprocessing notes.
+---
 
-## 🚀 Live Demo
+## Documentation
 
-You can view the live application hosted on Netlify here:
-[**https://our-kitchen-chronicles.netlify.app/**](https://our-kitchen-chronicles.netlify.app/)
+- [`CLAUDE.md`](./CLAUDE.md): Developer and agent guide (commands, conventions, architecture guards, git workflow).
+- [`docs/RELEASING.md`](./docs/RELEASING.md): 3-stage multi-platform dev and release cycle (`development -> staging -> main`) for Web, Firebase, Android, and iOS.
+- [`docs/architecture/`](./docs/architecture/):
+  - [SPA Core](./docs/architecture/spa-core.md)
+  - [Web Components](./docs/architecture/components.md)
+  - [Services & Firebase Layer](./docs/architecture/services.md)
+  - [Mobile App (`apps/mobile`)](./docs/architecture/mobile.md)
+  - [Notifications v2](./docs/architecture/notifications.md)
+  - [Design System](./docs/architecture/design-system.md)
+  - [Recipe API](./docs/architecture/recipe-api.md)
+  - [Avatars](./docs/architecture/avatars.md)
+  - [Observability (Sentry)](./docs/architecture/observability.md)
+
+---
+
+## Live App
+
+- **Production Web:** [https://cookbook.roiguri.com](https://cookbook.roiguri.com)
 
 ---
 

@@ -142,11 +142,11 @@ static async get(recipeId) {
 }
 ```
 
-Concurrent callers await the same network request. See [`docs/lessons/performance.md`](../lessons/performance.md) ("Service Request Deduplication").
+Concurrent callers await the same network request instead of issuing duplicate fetches.
 
 ### Bounded caches
 
-Plain `Map` caches in a long-running SPA leak. Prefer LRU or a fixed size cap. See [`docs/lessons/performance.md`](../lessons/performance.md) ("Package Lock Noise & Memory Leaks").
+Plain `Map` caches in a long-running SPA leak. Prefer LRU or a fixed size cap.
 
 ### Centralised user data with event listeners
 
