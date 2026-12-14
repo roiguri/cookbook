@@ -15,6 +15,7 @@ import { RecipeService } from '../../../js/services/recipes/recipe-service.js';
 import { RecipeImageService } from '../../../js/services/recipes/recipe-image-service.js';
 import { icons } from '../../../js/icons.js';
 import '../../utilities/modal/modal.js';
+import '../../modals/confirmation_modal/confirmation_modal.js';
 import { GameWrapper, GAME_STYLES } from '../../games/game_wrapper.js';
 
 const MAX_INPUT_DIMENSION = 1536;
@@ -366,8 +367,42 @@ class AiImageEnhanceModal extends HTMLElement {
   // Internal: enhancement + save
   // ---------------------------------------------------------------------------
 
+  _confirmCloseWhileEnhancing() {
+    if (!this._isLoading) return true;
+    const dialog = this.shadowRoot?.getElementById('enhance-leave-confirm');
+    if (!dialog || typeof dialog.confirm !== 'function') return true;
+    return new Promise((resolve) => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const answer = (yes) => {
+        controller.abort();
+        if (yes) {
+          this._enhanceSeq = (this._enhanceSeq || 0) + 1;
+          this._isLoading = false;
+          this._setEnhanceLoading(false);
+          this._setAfterPaneLoading(false);
+          this._destroyGame();
+        }
+        resolve(yes);
+      };
+      dialog.addEventListener('confirm', () => answer(true), { signal });
+      dialog.addEventListener('cancel', () => answer(false), { signal });
+      dialog.addEventListener('modal-closed', () => setTimeout(() => answer(false)), { signal });
+      dialog.confirm(
+        'שיפור התמונה עדיין בתהליך. לצאת ולבטל?',
+        'שיפור בתהליך',
+        'צא ובטל',
+        'המשך להמתין',
+      );
+    });
+  }
+
   async _enhance() {
     if (!this._image || this._isLoading) return;
+
+    const seq = (this._enhanceSeq = (this._enhanceSeq || 0) + 1);
+    const modal = this.shadowRoot.getElementById('custom-modal');
+    modal?.setCloseGuard(() => this._confirmCloseWhileEnhancing());
 
     this._isLoading = true;
     this._enhancedResult = null;
@@ -383,6 +418,7 @@ class AiImageEnhanceModal extends HTMLElement {
       const sourceBlob = await response.blob();
 
       const { base64, mimeType } = await this._preparePayload(sourceBlob);
+      if (this._enhanceSeq !== seq) return;
 
       const parameters = this._readParameters();
       const instruction = this._readFreeText();
@@ -392,9 +428,11 @@ class AiImageEnhanceModal extends HTMLElement {
         parameters: Object.keys(parameters).length ? parameters : undefined,
         instruction: instruction || undefined,
       });
+      if (this._enhanceSeq !== seq) return;
 
       const outMime = data.mimeType || 'image/png';
       const enhancedBlob = await this._base64ToBlob(data.base64, outMime);
+      if (this._enhanceSeq !== seq) return;
       const dataUrl = `data:${outMime};base64,${data.base64}`;
 
       this._enhancedResult = { blob: enhancedBlob, dataUrl, mimeType: outMime };
@@ -424,14 +462,18 @@ class AiImageEnhanceModal extends HTMLElement {
       // The user dismisses it via the wrapper's button when they want to leave the game.
       this._gameWrapper?.markAsyncReady();
     } catch (error) {
+      if (this._enhanceSeq !== seq) return;
       console.error('Image enhancement failed:', error);
       // Restore the placeholder so the after pane stops looking like it's loading.
       this._clearAfterImage();
       this._setStatus(this._formatError(error));
       this._setEnhanceLoading(false);
     } finally {
-      this._isLoading = false;
-      this._updateActions();
+      if (this._enhanceSeq === seq) {
+        this._isLoading = false;
+        modal?.clearCloseGuard();
+        this._updateActions();
+      }
     }
   }
 
@@ -949,6 +991,8 @@ class AiImageEnhanceModal extends HTMLElement {
 
         <div id="status" class="status"></div>
       </custom-modal>
+
+      <confirmation-modal id="enhance-leave-confirm"></confirmation-modal>
 
       <div id="saving-overlay" class="saving-overlay" hidden>
         <div class="spinner" role="status" aria-label="שומר"></div>
