@@ -303,7 +303,7 @@ jobs:
               --exec="node factory/validator/run-validation.mjs --holdout-dir=.factory-holdout --platform=ios --device=\"${SIM_UDID}\" --out-dir=factory-ios-artifacts --deterministic-only --save-trajectories ${FILTER_ARGS}"
           else
             node factory/dtu/start-dtu.mjs --seed=baseline \
-              --exec="maestro --device \"${SIM_UDID}\" test --debug-output factory-ios-artifacts --flatten-debug-output apps/mobile/.maestro/smoke/boot-dtu.yml"
+              --exec="maestro --device \"${SIM_UDID}\" test --debug-output factory-ios-artifacts --flatten-debug-output apps/mobile/.maestro/smoke"
           fi
 
       - name: Purge isolated holdout checkout immediately after execution
