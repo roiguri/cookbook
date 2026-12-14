@@ -15,6 +15,12 @@ export const MOCK_RECIPES = [
     prepTime: 10,
     waitTime: 5,
     difficulty: 'Easy',
+    servings: 4,
+    ingredients: [
+      { item: 'Flour', amount: '1', unit: 'cup' },
+      { item: 'Milk', amount: '1', unit: 'cup' },
+    ],
+    instructions: ['Mix dry and wet ingredients.', 'Cook on a warm skillet until golden.'],
     images: [{ id: 'img-1', full: IMG_RED, isPrimary: true, access: 'public' }],
     approved: true,
     visibility: 'published',
