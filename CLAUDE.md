@@ -12,7 +12,8 @@ Full workflow specification: [`docs/WORKFLOW.md`](docs/WORKFLOW.md). Every codin
 - **Emulator-First Mobile Validation:** Validate Mobile UI PRs on the Android Emulator first (`npm run mobile:smoke:android` + `screencap` + `adb logcat` crash check) before touching a physical device or asking for human review.
 - **Concise PR Verification Proof:** Fill `## Platforms Touched` and `## Verification & Proof` using a scannable `Case | Platform | Result / Evidence` table covering happy path, key edge/error cases, and affected platforms. Attach targeted screenshots for UI changes; never dump verbose raw logs into the PR body.
 - **Constraint-Raising Policy:** When adding a new static check, scan the repo first, fix clear low-risk violations immediately, and review any remaining legacy violations case-by-case with the owner before deciding fix vs. allowlist (never silently allowlist).
-- **Guardrails:** Never bypass `scripts/hooks/pre-commit` with `--no-verify`. No raw hex colors outside theme tokens, no raw app-level `z-index > 10`, no direct `firebase/*` imports outside `services/`, and **no em dashes** in Hebrew copy, docs, or templates.
+- **Guardrails:** Never bypass `scripts/hooks/pre-commit` or `scripts/hooks/commit-msg` with `--no-verify`. No raw hex colors outside theme tokens, no raw app-level `z-index > 10`, no direct `firebase/*` imports outside `services/`, **no em dashes** in Hebrew copy/docs/templates, and every `TODO` comment in code must reference an open GitHub issue as `TODO(#N): ...`.
+- **Privacy & Security:** Treat this repository as public. Never commit secrets, API keys, personal emails, local `/home/<user>` paths, or `*.ts.net` tailnet hostnames.
 - **Phase Boundaries:** Stop at the end of each major implementation phase for testing and human confirmation before proceeding.
 
 ---

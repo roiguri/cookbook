@@ -1,0 +1,46 @@
+name: TODO Issues Guard
+
+# Code that exists only until a follow-up lands carries `TODO(#N)` naming the
+# GitHub issue tracking its removal. Closing that issue while a marker remains on
+# `main` automatically reopens it with the exact file:line list.
+#
+# Supported comment styles:
+#   JS / TS / CSS / Shell / YAML : // TODO(#N): ...  or  /* TODO(#N): ... */  or  # TODO(#N): ...
+#   Markdown / HTML              : <!-- TODO(#N): ... -->
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  markers:
+    name: Check remaining TODO markers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Reopen if TODO markers remain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.issue.number }}
+        run: |
+          code="$(git grep -n -E "TODO\(#${N}\)" -- . ':!*.md' ':!.github/workflows/todo-issues.yml' || true)"
+          docs="$(git grep -n -E "<!--\s*TODO\(#${N}\)" -- '*.md' || true)"
+          hits="$(printf '%s\n%s' "$code" "$docs" | sed '/^$/d')"
+          if [ -z "$hits" ]; then
+            echo "No TODO(#${N}) markers remain on main."
+            exit 0
+          fi
+          fence='```'
+          body="Reopened: \`main\` still has \`TODO(#${N})\` markers. Remove them, then close this issue (or close it from the PR that removes them).
+
+          ${fence}
+          ${hits}
+          ${fence}"
+          gh issue reopen "$N" --repo "$GITHUB_REPOSITORY"
+          gh issue comment "$N" --repo "$GITHUB_REPOSITORY" --body "$body"
