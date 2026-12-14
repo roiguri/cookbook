@@ -1,4 +1,3 @@
-import { getFunctions, httpsCallable } from 'firebase/functions';
 import authService from '../../../js/services/auth/auth-service.js';
 import { ImportJobsService } from '../../../js/services/recipes/import-jobs-service.js';
 import { showToast } from '../../notifications/toast-notification/toast-notification.js';
@@ -499,15 +498,12 @@ class RecipeImportModal extends HTMLElement {
 
       if (this.requestId !== myRequestId) return;
 
-      const functions = getFunctions();
-      const extractRecipeFromImage = httpsCallable(functions, 'extractRecipeFromImage');
-
       const abortPromise = new Promise((_, reject) => {
         signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
       });
 
       const result = await Promise.race([
-        extractRecipeFromImage({ images: imagesToSend }),
+        ImportJobsService.extractFromImage(imagesToSend),
         abortPromise,
       ]);
 
@@ -836,14 +832,11 @@ class RecipeImportModal extends HTMLElement {
     const { signal } = this.abortController;
 
     try {
-      const functions = getFunctions();
-      const extractRecipeFromUrlFn = httpsCallable(functions, 'extractRecipeFromUrl');
-
       const abortPromise = new Promise((_, reject) => {
         signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
       });
 
-      const result = await Promise.race([extractRecipeFromUrlFn({ url }), abortPromise]);
+      const result = await Promise.race([ImportJobsService.extractFromUrl(url), abortPromise]);
 
       if (this.requestId !== myRequestId) return;
 
@@ -871,14 +864,11 @@ class RecipeImportModal extends HTMLElement {
     const { signal } = this.abortController;
 
     try {
-      const functions = getFunctions();
-      const extractRecipeFromVideoFn = httpsCallable(functions, 'extractRecipeFromVideo');
-
       const abortPromise = new Promise((_, reject) => {
         signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
       });
 
-      const result = await Promise.race([extractRecipeFromVideoFn({ url }), abortPromise]);
+      const result = await Promise.race([ImportJobsService.extractFromVideo(url), abortPromise]);
 
       if (this.requestId !== myRequestId) return;
 

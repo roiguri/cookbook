@@ -63,7 +63,12 @@ header.app-loading::before {
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(90deg, #eef3e1 25%, #dcebc1 50%, #eef3e1 75%);
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--primary) 12%, var(--surface-0)) 25%,
+    color-mix(in oklab, var(--primary) 22%, var(--surface-0)) 50%,
+    color-mix(in oklab, var(--primary) 12%, var(--surface-0)) 75%
+  );
   background-size: 200% 100%;
   animation: nav-shimmer 1.5s infinite linear;
   z-index: var(--z-elevated);
@@ -438,7 +443,7 @@ header .hamburger::after {
     right: 0;
     height: 100vh;
     width: min(320px, 85vw);
-    background-color: #fbf4e0;
+    background-color: var(--surface-0);
     border-left: 1px solid var(--hairline);
     transform: translate3d(100%, 0, 0);
     transition: transform var(--dur-3) var(--ease-out);

@@ -16,12 +16,74 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PROD_PROJECT = 'my-cook-book-67fde';
 const STAGING_PROJECT = 'cook-book-test-479e8';
 const PROD_GOOGLE_SERVICES = path.join(ROOT, 'apps/mobile/config/production/google-services.json');
+const VERSION_JSON_REL = 'apps/mobile/version.json';
+
+/**
+ * Verifies that `currentVersionCode` is strictly greater than the previous
+ * release tag's `androidVersionCode` (Android rejects in-place APK upgrades
+ * with equal or lower versionCode).
+ */
+export function checkVersionCodeMonotonicity({
+  currentVersionCode,
+  previousVersionCode,
+  previousTag,
+}) {
+  if (!Number.isInteger(currentVersionCode) || currentVersionCode < 1) {
+    return {
+      ok: false,
+      reason: `Invalid current androidVersionCode (${currentVersionCode}) in ${VERSION_JSON_REL}.`,
+    };
+  }
+  if (previousVersionCode == null) {
+    return { ok: true };
+  }
+  if (currentVersionCode <= previousVersionCode) {
+    return {
+      ok: false,
+      reason: `androidVersionCode (${currentVersionCode}) must be > ${previousTag} (${previousVersionCode}). Run \`npm run mobile:bump -- patch|minor|build\` first.`,
+    };
+  }
+  return { ok: true };
+}
+
+function getPreviousReleaseVersionCode(cwd) {
+  const tagsRaw = (
+    spawnSync('git', ['tag', '-l', 'v*', '--sort=-v:refname'], { cwd, encoding: 'utf8' }).stdout ||
+    ''
+  ).trim();
+  if (!tagsRaw) return { previousTag: null, previousVersionCode: null };
+  const headSha = (
+    spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).stdout || ''
+  ).trim();
+  const tags = tagsRaw.split('\n').filter(Boolean);
+  for (const tag of tags) {
+    const tagSha = (
+      spawnSync('git', ['rev-list', '-n', '1', tag], { cwd, encoding: 'utf8' }).stdout || ''
+    ).trim();
+    // Skip a tag already pointing at HEAD (e.g. freshly tagged release commit)
+    if (tagSha && headSha && tagSha === headSha) continue;
+    const showRes = spawnSync('git', ['show', `${tag}:${VERSION_JSON_REL}`], {
+      cwd,
+      encoding: 'utf8',
+    });
+    if (showRes.status !== 0 || !showRes.stdout) continue;
+    try {
+      const parsed = JSON.parse(showRes.stdout);
+      if (Number.isInteger(parsed.androidVersionCode)) {
+        return { previousTag: tag, previousVersionCode: parsed.androidVersionCode };
+      }
+    } catch {
+      // Ignore tags with malformed version.json
+    }
+  }
+  return { previousTag: null, previousVersionCode: null };
+}
 
 function loadFactoryEnv() {
   const envFile = path.join(os.homedir(), '.config/cookbook-factory/env');
@@ -56,6 +118,23 @@ function main() {
   const env = loadFactoryEnv();
   const dryRun = process.argv.includes('--dry-run');
   const skipBuild = process.argv.includes('--skip-build');
+  const allowSameVersionCode = process.argv.includes('--allow-same-version-code');
+
+  // Guard: androidVersionCode must strictly increase over the previous v* release tag
+  if (!allowSameVersionCode) {
+    const versionJsonPath = path.join(ROOT, VERSION_JSON_REL);
+    const currentVersion = JSON.parse(fs.readFileSync(versionJsonPath, 'utf8'));
+    const { previousTag, previousVersionCode } = getPreviousReleaseVersionCode(ROOT);
+    const mono = checkVersionCodeMonotonicity({
+      currentVersionCode: currentVersion.androidVersionCode,
+      previousVersionCode,
+      previousTag,
+    });
+    if (!mono.ok) {
+      console.error(`[release-production] ${mono.reason}`);
+      process.exit(1);
+    }
+  }
   const notes =
     process.argv.find((a) => a.startsWith('--notes='))?.slice('--notes='.length) ||
     'Cookbook Android production release';
@@ -196,4 +275,6 @@ function main() {
   );
 }
 
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

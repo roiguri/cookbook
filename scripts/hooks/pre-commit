@@ -46,8 +46,8 @@ if [ $LINT_EXIT_CODE -ne 0 ]; then
     exit 1
 fi
 
-# 2b. Mobile TypeScript check (only when apps/mobile/ files are staged)
-if git diff --cached --name-only --diff-filter=ACMR | grep -q '^apps/mobile/'; then
+# 2b. Mobile TypeScript check (only when apps/mobile/ or packages/ files are staged)
+if git diff --cached --name-only --diff-filter=ACMR | grep -qE '^(apps/mobile|packages)/'; then
     echo "📱 Running Mobile TypeScript typecheck..."
     TS_OUTPUT=$(npm --prefix apps/mobile run typecheck --silent 2>&1)
     TS_EXIT_CODE=$?

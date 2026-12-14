@@ -16,12 +16,20 @@ const mockStorage = {
   deleteFile: jest.fn(),
 };
 
+const mockFunctions = {
+  call: jest.fn(),
+};
+
 jest.unstable_mockModule('../../../src/js/services/_firebase/firestore-service.js', () => ({
   FirestoreService: mockFirestore,
 }));
 
 jest.unstable_mockModule('../../../src/js/services/_firebase/storage-service.js', () => ({
   StorageService: mockStorage,
+}));
+
+jest.unstable_mockModule('../../../src/js/services/_firebase/functions-service.js', () => ({
+  FunctionsService: mockFunctions,
 }));
 
 let ImportJobsService;

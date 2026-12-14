@@ -231,7 +231,7 @@ class ImageHandler extends FormFieldMixin(HTMLElement) {
           transition: transform 0.2s ease;
           pointer-events: none;
           display: none;
-          z-index: 1000;
+          z-index: var(--z-page-overlay, 200);
           margin: 0 1rem;
         }
 

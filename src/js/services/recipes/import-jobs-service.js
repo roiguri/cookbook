@@ -6,6 +6,7 @@ import {
   normalizeImportUrl,
 } from '@cookbook/core/import-jobs';
 import { FirestoreService } from '../_firebase/firestore-service.js';
+import { FunctionsService } from '../_firebase/functions-service.js';
 import { StorageService } from '../_firebase/storage-service.js';
 
 export { IMPORT_JOB_ERROR_CODE, IMPORT_JOB_MODE, IMPORT_JOB_STATUS };
@@ -203,6 +204,21 @@ export const ImportJobsService = {
     await Promise.allSettled(
       jobs.map((j) => FirestoreService.deleteDocument(jobsCollectionPath(uid), j.id)),
     );
+  },
+
+  /**
+   * Synchronous recipe extraction callable helpers (used by RecipeImportModal).
+   */
+  async extractFromImage(images) {
+    return FunctionsService.call('extractRecipeFromImage', { images });
+  },
+
+  async extractFromUrl(url) {
+    return FunctionsService.call('extractRecipeFromUrl', { url });
+  },
+
+  async extractFromVideo(url) {
+    return FunctionsService.call('extractRecipeFromVideo', { url });
   },
 };
 

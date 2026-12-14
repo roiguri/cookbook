@@ -49,7 +49,7 @@ class RecipeRelatedField extends FormFieldMixin(HTMLElement) {
 
       .related-search__dropdown {
         position: fixed;
-        z-index: 9999;
+        z-index: var(--z-modal, 2000);
         background: var(--surface-0, #fff);
         border: 1px solid var(--hairline, rgba(0,0,0,.12));
         border-radius: var(--r-md, 12px);

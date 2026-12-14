@@ -51,15 +51,9 @@
 /* ---- Warning ---- */
 
 .alert--warn {
-  background: color-mix(in oklab, #eab308 10%, white);
-  border-color: color-mix(in oklab, #eab308 25%, transparent);
-  color: #7a5a07;
-}
-
-.alert--warn {
-  background: color-mix(in oklab, #eab308 10%, white);
-  border-color: color-mix(in oklab, #eab308 25%, transparent);
-  color: #7a5a07;
+  background: color-mix(in oklab, var(--caution, #b7791f) 12%, white);
+  border-color: color-mix(in oklab, var(--caution, #b7791f) 28%, transparent);
+  color: var(--caution, #b7791f);
 }
 
 /* ---- Error ---- */
