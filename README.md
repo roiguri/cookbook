@@ -84,7 +84,6 @@ npm run mobile:build:android -- --variant=staging
   - [Recipe API](./docs/architecture/recipe-api.md)
   - [Avatars](./docs/architecture/avatars.md)
   - [Observability (Sentry)](./docs/architecture/observability.md)
-- [`docs/lessons/`](./docs/lessons/): Patterns and pitfalls for [performance](./docs/lessons/performance.md), [accessibility](./docs/lessons/accessibility.md), and [security](./docs/lessons/security.md).
 
 ---
 

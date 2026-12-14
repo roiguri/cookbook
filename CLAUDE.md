@@ -160,5 +160,4 @@ feat/* --(many PRs)--> development --(1 RC PR)--> staging --(1 release PR)--> ma
 - [`docs/architecture/recipe-api.md`](docs/architecture/recipe-api.md): External Recipe HTTP API and token management.
 - [`docs/architecture/avatars.md`](docs/architecture/avatars.md): Chef avatar builder catalogue and rules.
 - [`docs/architecture/observability.md`](docs/architecture/observability.md): Sentry setup, privacy, and source-map safety.
-- [`docs/lessons/performance.md`](docs/lessons/performance.md), [`docs/lessons/accessibility.md`](docs/lessons/accessibility.md), [`docs/lessons/security.md`](docs/lessons/security.md): Lessons learned.
 - [`docs/firebase-image-optimization.md`](docs/firebase-image-optimization.md): Image pipeline configuration.

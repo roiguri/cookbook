@@ -30,7 +30,7 @@ router.registerRoute('/recipe/:id', async (params) => {
 });
 ```
 
-This is what gives the SPA its code-split chunks per page. Static imports at the top of `app.js` would defeat the split — see `docs/lessons/performance.md` ("Code Splitting for SPA").
+This is what gives the SPA its code-split chunks per page. Static imports at the top of `app.js` would defeat the split.
 
 ## Router — `src/app/core/router.js`
 
