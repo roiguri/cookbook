@@ -964,7 +964,10 @@ class RecipeComponent extends HTMLElement {
 
     try {
       this.populateRecipeDetails(recipe);
-      await this.setRecipeImage(recipe);
+      // Resolve recipe image asynchronously so text renders without waiting on Storage URLs (#419)
+      this.setRecipeImage(recipe).catch((err) => {
+        console.error('Error loading recipe image:', err);
+      });
       this.populateIngredientsList(recipe);
       this.populateInstructions(recipe);
       this.populateCommentList(recipe);
