@@ -73,6 +73,7 @@ npm run mobile:build:android -- --variant=staging
 ## Documentation
 
 - [`CLAUDE.md`](./CLAUDE.md): Developer and agent guide (commands, conventions, architecture guards, git workflow).
+- [`docs/WORKFLOW.md`](./docs/WORKFLOW.md): Software Factory workflow, 4-tier gates, PR verification proof, and multi-platform rules.
 - [`docs/RELEASING.md`](./docs/RELEASING.md): 3-stage multi-platform dev and release cycle (`development -> staging -> main`) for Web, Firebase, Android, and iOS.
 - [`docs/architecture/`](./docs/architecture/):
   - [SPA Core](./docs/architecture/spa-core.md)

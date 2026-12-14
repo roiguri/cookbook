@@ -1,0 +1,57 @@
+name: Feature / Enhancement
+description: Propose a new feature or improvement with explicit platform parity and acceptance criteria
+title: 'feat(<scope>): '
+labels: ['type:feature']
+body:
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Target Platforms
+      options:
+        - label: Web (SPA / PWA)
+        - label: Android (apps/mobile)
+        - label: iOS (apps/mobile)
+        - label: Backend (Firebase Rules / Cloud Functions)
+  - type: dropdown
+    id: parity
+    attributes:
+      label: Platform Parity Decision
+      description: Decide up front whether this ships on both Web and Mobile or is intentionally platform-specific.
+      options:
+        - 'Both Web & Mobile now (same PR or paired issues)'
+        - 'Mobile-only (native capability, no Web parity needed)'
+        - 'Web-only (Web SPA/PWA specific, no Mobile parity needed)'
+        - 'Backend / Shared infra only'
+        - 'Ship on one platform first + track paired follow-up issue'
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - 'P0: Urgent / Release blocker'
+        - 'P1: Next milestone'
+        - 'P2: Backlog / Nice to have'
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & Non-Goals
+      placeholder: |
+        ### Goal
+        ...
+        ### Non-Goals
+        ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria (Definition of Done)
+      placeholder: |
+        - [ ] ...
+        - [ ] Unit tests & live verification proof attached to PR
+    validations:
+      required: true

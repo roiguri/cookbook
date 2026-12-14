@@ -16,6 +16,11 @@ appId: com.roiguri.cookbook.e2e
     id: 'tab-more'
 - assertVisible:
     id: 'auth-open-btn'
+- scrollUntilVisible:
+    element:
+      id: 'dtu-status-indicator'
+    direction: DOWN
+    timeout: 15000
 - extendedWaitUntil:
     visible: '.*DTU: מחובר.*'
     timeout: 15000

@@ -44,9 +44,9 @@ Mobile app version and build numbers live in [`apps/mobile/version.json`](../app
 Use the helper script to bump versions cleanly:
 
 ```bash
-npm run mobile:bump -- build   # 0.9.0 (1) -> 0.9.0 (2) — hotfix / internal rebuild
-npm run mobile:bump -- patch   # 0.9.0 (1) -> 0.9.1 (2) — bug-fix release
-npm run mobile:bump -- minor   # 0.9.0 (1) -> 0.10.0 (2) — new feature release
+npm run mobile:bump -- build   # 0.9.0 (1) -> 0.9.0 (2) (hotfix / internal rebuild)
+npm run mobile:bump -- patch   # 0.9.0 (1) -> 0.9.1 (2) (bug-fix release)
+npm run mobile:bump -- minor   # 0.9.0 (1) -> 0.10.0 (2) (new feature release)
 ```
 
 > **Android update rule:** Every Android release distributed to devices **must** have a strictly higher `androidVersionCode` and be signed with the exact same `production.keystore` (`~/.config/cookbook-factory/production.keystore`).
@@ -60,7 +60,7 @@ Always follow this exact order so older mobile builds never hit missing backend 
 1. **Promote to `main`**:
    - Merge the `staging` → `main` PR (or fast-forward `main` to `staging` and push).
    - Netlify automatically deploys Production Web (`https://cookbook.roiguri.com`) if Web files changed.
-2. **Firebase Production (`my-cook-book-67fde`)** — if rules or functions changed (deploy **before** shipping mobile builds):
+2. **Firebase Production (`my-cook-book-67fde`)** (if rules or functions changed, deploy **before** shipping mobile builds):
    ```bash
    npm run test:rules
    firebase deploy --project production --only firestore:rules,functions:<changed-functions>
@@ -83,7 +83,7 @@ Always follow this exact order so older mobile builds never hit missing backend 
      ```
    - Once verified on Pixel, distribute that exact verified APK to the `family` group on Firebase App Distribution (requires clean `main` working tree):
      ```bash
-     npm run mobile:release:production -- --skip-build --notes="Cookbook vX.Y.Z — ..."
+     npm run mobile:release:production -- --skip-build --notes="Cookbook vX.Y.Z: ..."
      ```
      _(Omit `--skip-build` to build and distribute in one step.)_
 5. **Announce to Family**:
