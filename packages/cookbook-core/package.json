@@ -7,6 +7,7 @@
   "exports": {
     ".": "./index.js",
     "./recipe-model": "./recipe-model.js",
+    "./cookbook-tips": "./cookbook-tips.js",
     "./import-jobs": "./import-jobs.js",
     "./notification-prefs": "./notification-prefs.js",
     "./push-devices": "./push-devices.js",

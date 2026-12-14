@@ -50,11 +50,51 @@ appId: com.roiguri.cookbook.e2e
     id: 'more-push-notifications-row'
 - scrollUntilVisible:
     element:
-      id: 'more-onboarding-replay-row'
+      id: 'more-tips-row'
     direction: DOWN
     timeout: 10000
 - tapOn:
-    id: 'more-onboarding-replay-row'
+    id: 'more-tips-row'
+- extendedWaitUntil:
+    visible:
+      id: 'tips-screen'
+    timeout: 10000
+- tapOn:
+    id: 'tips-row-cook-mode'
+- extendedWaitUntil:
+    visible:
+      id: 'tip-guide-cook-mode'
+    timeout: 10000
+- tapOn:
+    id: 'tip-guide-action-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'app-root'
+    timeout: 10000
+- tapOn:
+    id: 'tab-more'
+- extendedWaitUntil:
+    visible:
+      id: 'more-screen'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: 'more-tips-row'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'more-tips-row'
+- extendedWaitUntil:
+    visible:
+      id: 'tips-screen'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: 'tips-onboarding-replay-btn'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'tips-onboarding-replay-btn'
 - extendedWaitUntil:
     visible:
       id: 'onboarding-modal'
@@ -63,6 +103,12 @@ appId: com.roiguri.cookbook.e2e
     id: 'onboarding-start-btn'
 - tapOn:
     id: 'onboarding-skip-btn'
+- extendedWaitUntil:
+    visible:
+      id: 'tips-screen'
+    timeout: 10000
+- tapOn:
+    id: 'tips-back-btn'
 - extendedWaitUntil:
     visible:
       id: 'more-screen'

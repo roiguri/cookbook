@@ -13,8 +13,10 @@ import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
 import { ImportJobsProvider } from '@/context/ImportJobsContext';
 import { NavBadgesProvider } from '@/context/NavBadgesContext';
 import { OnboardingProvider, useOnboarding } from '@/context/OnboardingContext';
+import { WhatsNewProvider } from '@/context/WhatsNewContext';
 import { SessionProvider, useSession } from '@/context/SessionContext';
 import { OnboardingModal } from '@/components/onboarding/OnboardingModal';
+import { WhatsNewModal } from '@/components/tips/WhatsNewModal';
 import { EasterEggProvider } from '@/context/EasterEggContext';
 import { useDeepLinks } from '@/hooks/useDeepLinks';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -104,33 +106,37 @@ export default function RootLayout() {
               <ImportJobsProvider>
                 <NavBadgesProvider>
                   <OnboardingProvider>
-                    <EasterEggProvider>
-                      <Stack
-                        screenOptions={{
-                          headerShown: false,
-                          contentStyle: { backgroundColor: colors.surface0 },
-                        }}
-                      >
-                        <Stack.Screen name="index" />
-                        <Stack.Screen name="(tabs)" />
-                        <Stack.Screen name="my-meal" />
-                        <Stack.Screen name="grandmas-cooking" />
-                        <Stack.Screen name="dashboard" />
-                        <Stack.Screen name="propose-recipe" />
-                        <Stack.Screen name="auth" />
-                        <Stack.Screen name="recipe/[id]" />
-                        <Stack.Screen name="widget-config" />
-                        <Stack.Screen name="random-recipe" />
-                        <Stack.Screen
-                          name="games"
-                          options={{
-                            animation: 'none',
+                    <WhatsNewProvider>
+                      <EasterEggProvider>
+                        <Stack
+                          screenOptions={{
+                            headerShown: false,
+                            contentStyle: { backgroundColor: colors.surface0 },
                           }}
-                        />
-                      </Stack>
-                    </EasterEggProvider>
-                    <OnboardingModal />
-                    <AppLifecycleBridge fontsReady={fontsReady} />
+                        >
+                          <Stack.Screen name="index" />
+                          <Stack.Screen name="(tabs)" />
+                          <Stack.Screen name="my-meal" />
+                          <Stack.Screen name="grandmas-cooking" />
+                          <Stack.Screen name="dashboard" />
+                          <Stack.Screen name="propose-recipe" />
+                          <Stack.Screen name="auth" />
+                          <Stack.Screen name="recipe/[id]" />
+                          <Stack.Screen name="widget-config" />
+                          <Stack.Screen name="random-recipe" />
+                          <Stack.Screen name="tips" />
+                          <Stack.Screen
+                            name="games"
+                            options={{
+                              animation: 'none',
+                            }}
+                          />
+                        </Stack>
+                      </EasterEggProvider>
+                      <OnboardingModal />
+                      <WhatsNewModal />
+                      <AppLifecycleBridge fontsReady={fontsReady} />
+                    </WhatsNewProvider>
                   </OnboardingProvider>
                 </NavBadgesProvider>
               </ImportJobsProvider>

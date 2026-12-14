@@ -319,3 +319,42 @@ declare module '@cookbook/core/recipe-utils/storage-paths' {
     suggestionMediaFolder,
   } from '@cookbook/core';
 }
+
+declare module '@cookbook/core/cookbook-tips' {
+  export type TipPlatform = 'web' | 'mobile' | 'android' | 'ios';
+  export type TipTone = 'primary' | 'secondary' | 'caution' | 'neutral';
+  export type TipAction =
+    { type: 'route'; route: string; label: string } | { type: 'pin-widget'; label: string };
+  export interface CookbookTip {
+    id: string;
+    version: string | null;
+    icon: string;
+    tone: TipTone;
+    title: string;
+    summary: string;
+    steps: string[];
+    platforms: TipPlatform[];
+    action?: TipAction;
+  }
+  export const COOKBOOK_TIPS: ReadonlyArray<CookbookTip>;
+  export function parseSemver(raw: string | null | undefined): [number, number, number] | null;
+  export function compareSemver(a: string, b: string): -1 | 0 | 1;
+  export function matchesTipPlatform(
+    tip: CookbookTip,
+    platform: 'android' | 'ios' | 'web',
+  ): boolean;
+  export function getTipsForPlatform(
+    platform: 'android' | 'ios' | 'web',
+    catalog?: ReadonlyArray<CookbookTip>,
+  ): CookbookTip[];
+  export function getUnseenWhatsNewTips(params: {
+    lastSeenVersion: string | null | undefined;
+    currentVersion: string | null | undefined;
+    platform: 'android' | 'ios' | 'web';
+    catalog?: ReadonlyArray<CookbookTip>;
+  }): CookbookTip[];
+  export function groupTipsByVersion(tips: ReadonlyArray<CookbookTip>): {
+    releases: Array<{ version: string; tips: CookbookTip[] }>;
+    evergreen: CookbookTip[];
+  };
+}
