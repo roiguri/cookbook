@@ -177,6 +177,8 @@ class RecipePresentationGrid extends HTMLElement {
       return;
     }
 
+    this.hideLoading();
+
     this.recipes = recipes || [];
 
     if (resetPage) {
