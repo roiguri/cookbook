@@ -30,7 +30,7 @@ npm run mobile:release:production -- --dry-run
 npm run mobile:release:production -- --skip-build --notes="..."
 ```
 
-**Local pre-commit hook** (`.git/hooks/pre-commit`) runs Prettier (staged files), ESLint, conditional Mobile `tsc --noEmit` (when `apps/mobile/` is staged), Jest, optional Playwright (when Cookbook is running on port 5173), and `vite build`. Never bypass it with `--no-verify`.
+**Tracked pre-commit hook** (`scripts/hooks/pre-commit`, auto-wired via `npm install` `prepare` -> `core.hooksPath`) runs Prettier (staged files), ESLint, conditional Mobile `tsc --noEmit` (when `apps/mobile/` is staged), Jest, optional Playwright (when Cookbook is running on port 5173), and `vite build`. Never bypass it with `--no-verify`.
 
 **GitHub Actions PR CI** (`.github/workflows/ci.yml`) runs on every PR to `development`, `staging`, and `main`: `check:tokens`, `lint`, `npm test`, mobile `tsc --noEmit`, and `vite build`.
 
@@ -150,6 +150,7 @@ feat/* --(many PRs)--> development --(1 RC PR)--> staging --(1 release PR)--> ma
 
 ## Further Reading
 
+- [`docs/WORKFLOW.md`](docs/WORKFLOW.md): Software Factory operating system (DoR/DoD, 4-tier gate pipeline, emulator-first validation, PR proof, constraint policy).
 - [`docs/RELEASING.md`](docs/RELEASING.md): 3-stage release cycle, versioning, and deployment order.
 - [`docs/architecture/mobile.md`](docs/architecture/mobile.md): Mobile app architecture, splash/auth hydration, `ModalSheet`, and Android widgets.
 - [`docs/architecture/notifications.md`](docs/architecture/notifications.md): Notifications v2 preferences, triggers, Android channels, and token pruning.
