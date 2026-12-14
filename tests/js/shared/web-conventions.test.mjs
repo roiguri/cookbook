@@ -113,6 +113,7 @@ describe('Web architecture & design conventions (#430)', () => {
       'README.md',
       'docs/WORKFLOW.md',
       'docs/RELEASING.md',
+      '.agents/rules/software-factory.md',
       ...walk('.github', ['.md', '.yml', '.yaml']),
     ];
     const violations = [];
