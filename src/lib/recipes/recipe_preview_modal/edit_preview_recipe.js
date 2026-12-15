@@ -222,7 +222,7 @@ class EditPreviewRecipe extends HTMLElement {
               ${
                 isPreview
                   ? `<recipe-component recipe-id="${this.recipeId}"></recipe-component>`
-                  : `<edit-recipe-component recipe-id="${this.recipeId}" hide-form-actions ${this.approveOnSave ? 'approve-on-save' : ''}></edit-recipe-component>`
+                  : `<edit-recipe-component recipe-id="${this.recipeId}" hide-form-actions ${this.approveOnSave ? 'approve-on-save' : ''} ${this.hasAttribute('allow-draft') ? 'allow-draft' : ''}></edit-recipe-component>`
               }
             </div>
             <div class="edit-toolbar">
@@ -276,6 +276,7 @@ class EditPreviewRecipe extends HTMLElement {
           editComp.setAttribute('recipe-id', this.recipeId);
           editComp.setAttribute('hide-form-actions', '');
           if (this.approveOnSave) editComp.setAttribute('approve-on-save', '');
+          if (this.hasAttribute('allow-draft')) editComp.setAttribute('allow-draft', '');
           modalBody.appendChild(editComp);
         }
 

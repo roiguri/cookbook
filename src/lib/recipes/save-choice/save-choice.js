@@ -19,11 +19,17 @@ const STYLES = `
     transition: background var(--dur-1), border-color var(--dur-1), transform var(--dur-1);
   }
   .save-opt:active { background: var(--surface-2); transform: scale(var(--press-scale)); }
+  .save-opt--disabled {
+    opacity: 0.6; border-style: dashed; border-color: var(--caution);
+    background: var(--surface-0); cursor: not-allowed;
+  }
+  .save-opt--disabled:active { transform: none; }
   .save-opt input {
     margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--primary-dark); flex-shrink: 0;
   }
   .save-opt b { display: block; font-size: 14px; font-weight: 600; }
   .save-opt small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+  .save-opt--disabled small { color: var(--ink-2); font-weight: 600; }
   .save-opt--on {
     border-color: var(--primary-dark);
     background: color-mix(in oklab, var(--primary) 6%, white);
@@ -34,21 +40,36 @@ const STYLES = `
     border: 1px solid var(--hairline); font-family: var(--font-ui-he); font-size: 13px;
     line-height: 1.55; color: var(--ink-2);
   }
-  .save-summary--warn { background: var(--neutral); border-color: var(--hairline-strong); }
+  .save-summary--warn { background: var(--neutral); border-color: var(--caution); }
   .save-summary b { font-weight: 600; color: var(--ink); }
+  .save-summary__link {
+    display: inline-block; margin-top: 6px; padding: 0; border: 0; background: none;
+    font-family: var(--font-ui-he); font-size: 13px; font-weight: 600; color: var(--primary-dark);
+    text-decoration: underline; cursor: pointer;
+  }
 `;
 
 const PRIVATE_NOTE = 'רק אתם ומנהלי הספר רואים אותו.';
 const SUBMIT_NOTE = 'וישלח לאישור מנהל. אחרי האישור הוא ייכנס לספר המשפחתי.';
 
 /** The summary under the two questions, for each combination. */
-function summary(stage, submit) {
+function summary(stage, submit, completeness) {
+  const isDraft = Boolean(completeness && !completeness.isComplete);
   const where = stage === STAGE.TO_TRY ? 'יישמר ב־״לנסות״' : 'יישמר ב־״הספרייה שלי״';
+  if (isDraft) {
+    const target = stage === STAGE.TO_TRY ? 'ב״לנסות״' : 'ב״הספרייה שלי״';
+    return {
+      html:
+        `יישמר כ<b>טיוטה</b> ${target}. כדי לשלוח לכל המשפחה ${completeness.summary}.` +
+        `<br><button type="button" class="save-summary__link" data-return-complete>חזרה לטופס להשלמה</button>`,
+      warn: true,
+    };
+  }
   if (!submit) return { html: `${where}. ${PRIVATE_NOTE}`, warn: false };
   if (stage === STAGE.TO_TRY) {
     return {
       html:
-        '<b>עוד לא ניסיתם את המתכון?</b> אפשר לשלוח בכל זאת, אבל כדאי לנסות קודם – כך מה שנכנס לספר זה המתכונים הטובים ביותר. ' +
+        '<b>עוד לא ניסיתם את המתכון?</b> אפשר לשלוח בכל זאת, אבל כדאי לנסות קודם. ' +
         `${where} ${SUBMIT_NOTE}`,
       warn: true,
     };
@@ -56,7 +77,7 @@ function summary(stage, submit) {
   return { html: `${where} ${SUBMIT_NOTE}`, warn: false };
 }
 
-function buildBody({ stage, submit }) {
+function buildBody({ stage, submit, isDraft }) {
   const body = document.createElement('div');
   body.innerHTML = `
     <style>${STYLES}</style>
@@ -73,16 +94,16 @@ function buildBody({ stage, submit }) {
       <legend>מי יראה אותו?</legend>
       <div class="save-q__opts">
         <label class="save-opt"><input type="radio" name="save-visibility" value="private">
-          <span><b>רק אני</b><small>פרטי</small></span></label>
-        <label class="save-opt"><input type="radio" name="save-visibility" value="family">
-          <span><b>כל המשפחה</b><small>שליחה לפרסום</small></span></label>
+          <span><b>רק אני</b><small>${isDraft ? 'שמירה כטיוטה' : 'פרטי'}</small></span></label>
+        <label class="save-opt ${isDraft ? 'save-opt--disabled' : ''}"><input type="radio" name="save-visibility" value="family" ${isDraft ? 'disabled' : ''}>
+          <span><b>כל המשפחה</b><small>${isDraft ? 'דרושה השלמה' : 'שליחה לפרסום'}</small></span></label>
       </div>
     </fieldset>
     <p class="save-summary" aria-live="polite"></p>
   `;
   body.querySelector(`input[name="save-stage"][value="${stage}"]`).checked = true;
   body.querySelector(
-    `input[name="save-visibility"][value="${submit ? 'family' : 'private'}"]`,
+    `input[name="save-visibility"][value="${!isDraft && submit ? 'family' : 'private'}"]`,
   ).checked = true;
   return body;
 }
@@ -103,7 +124,7 @@ function readChoice(body) {
  *        (imports default to To try).
  * @returns {Promise<{ stage: string, submit: boolean } | null>} null if cancelled.
  */
-export async function askSaveChoice({ defaultStage = STAGE.TESTED } = {}) {
+export async function askSaveChoice({ defaultStage = STAGE.TESTED, completeness = null } = {}) {
   let modal = document.getElementById('save-choice-modal');
   if (!modal) {
     modal = document.createElement('confirmation-modal');
@@ -111,24 +132,44 @@ export async function askSaveChoice({ defaultStage = STAGE.TESTED } = {}) {
     document.body.appendChild(modal);
   }
 
-  const body = buildBody({ stage: defaultStage, submit: false });
+  const isDraft = Boolean(completeness && !completeness.isComplete);
+  let returnToComplete = false;
+
+  const body = buildBody({ stage: defaultStage, submit: false, isDraft });
   const update = () => {
     const choice = readChoice(body);
     body.querySelectorAll('.save-opt').forEach((opt) => {
       opt.classList.toggle('save-opt--on', opt.querySelector('input').checked);
     });
-    const { html, warn } = summary(choice.stage, choice.submit);
+    const { html, warn } = summary(choice.stage, choice.submit, completeness);
     const summaryEl = body.querySelector('.save-summary');
     summaryEl.innerHTML = html;
     summaryEl.classList.toggle('save-summary--warn', warn);
-    modal.setApproveText(choice.submit ? 'שמירה ושליחה' : 'שמירה');
+    modal.setApproveText(choice.submit ? 'שמירה ושליחה' : isDraft ? 'שמירת טיוטה' : 'שמירה');
   };
   body.addEventListener('change', update);
-
-  const confirmed = modal.confirm('', 'איך לשמור את המתכון?', 'שמירה', 'ביטול', {
-    body,
-    className: 'save-choice',
+  body.addEventListener('click', (e) => {
+    if (e.target.closest('[data-return-complete]')) {
+      returnToComplete = true;
+      modal.close?.();
+      modal.shadowRoot?.querySelector('.cancel-button')?.click?.();
+    }
   });
+
+  const confirmed = modal.confirm(
+    '',
+    'איך לשמור את המתכון?',
+    isDraft ? 'שמירת טיוטה' : 'שמירה',
+    'ביטול',
+    {
+      body,
+      className: 'save-choice',
+    },
+  );
   update();
-  return (await confirmed) ? readChoice(body) : null;
+  const ok = await confirmed;
+  if (returnToComplete) return { returnToComplete: true };
+  if (!ok) return null;
+  const choice = readChoice(body);
+  return { stage: choice.stage, submit: isDraft ? false : choice.submit };
 }

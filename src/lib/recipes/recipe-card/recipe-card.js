@@ -45,6 +45,7 @@ import {
   getTimeClass,
   getDifficultyClass,
   formatRecipeData,
+  isDraftRecipe,
 } from '../../../js/utils/recipes/recipe-data-utils.js';
 import { getPlaceholderImageUrl } from '../../../js/utils/recipes/recipe-image-utils.js';
 import { RecipeService } from '../../../js/services/recipes/recipe-service.js';
@@ -674,6 +675,12 @@ class RecipeCard extends HTMLElement {
       badge.setAttribute('status', status);
       if (sharedBy) badge.setAttribute('name', (sharedBy.name || '').trim().split(/\s+/)[0]);
       photo.appendChild(badge);
+    }
+    if (this._recipeData?.ownView && isDraftRecipe(this._recipeData) && photo) {
+      const draftPill = document.createElement('span');
+      draftPill.className = 'draft-badge';
+      draftPill.textContent = 'טיוטה';
+      photo.appendChild(draftPill);
     }
 
     // "Mark tested" on the reader's own to-try recipe, where the list asks for it

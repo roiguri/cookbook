@@ -73,6 +73,7 @@ jest.unstable_mockModule('src/js/utils/recipes/recipe-data-utils.js', () => ({
   getLocalizedCategoryName: jest.fn((cat) => cat),
   formatCookingTime: jest.fn((time) => `${time} mins`),
   getTimeClass: jest.fn(() => 'quick'),
+  isDraftRecipe: jest.fn(() => false),
   getDifficultyClass: jest.fn(() => 'easy'),
 }));
 

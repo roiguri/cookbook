@@ -12,7 +12,10 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE, VISIBILITY } from '@cookbook/core/recipe-model';
-import { formatRecipeData } from '@cookbook/core/recipe-utils/recipe-data-utils';
+import {
+  formatRecipeData,
+  getRecipeCompleteness,
+} from '@cookbook/core/recipe-utils/recipe-data-utils';
 import {
   getRecipeStatus,
   RECIPE_STATUS,
@@ -112,6 +115,7 @@ export default function RecipeDetailScreen() {
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [publishBlockedOpen, setPublishBlockedOpen] = useState(false);
   const [confirmCancelSubOpen, setConfirmCancelSubOpen] = useState(false);
   const [confirmResubmitOpen, setConfirmResubmitOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -911,10 +915,44 @@ export default function RecipeDetailScreen() {
               />
             ) : null}
 
+            {/* Author Draft Completeness Banner (Private Incomplete Recipes) */}
+            {(() => {
+              const completeness =
+                isOwner && isPrivate && recipe ? getRecipeCompleteness(recipe) : null;
+              if (!completeness || completeness.isComplete) return null;
+              return (
+                <View testID="recipe-draft-banner" style={styles.draftBanner}>
+                  <View style={styles.draftBannerTextCol}>
+                    <View style={styles.draftBannerTitleRow}>
+                      <Ionicons name="create-outline" size={15} color={statusColors.pendingText} />
+                      <Text style={styles.draftBannerTitle}>מתכון בטיוטה</Text>
+                    </View>
+                    <Text style={styles.draftBannerSub}>{completeness.summary}</Text>
+                  </View>
+                  <Button
+                    testID="recipe-draft-complete-btn"
+                    label="השלמה"
+                    size="sm"
+                    variant="primary"
+                    onPress={() => {
+                      router.push({
+                        pathname: '/propose-recipe',
+                        params: { editId: recipe.id, highlightMissing: '1' },
+                      });
+                    }}
+                  />
+                </View>
+              );
+            })()}
+
             {/* Shared Editorial Recipe Header, Photos, Action Bar, Cook Mode, Ingredients, Instructions, Media & Notes */}
             <RecipeContent
               recipe={recipe}
               role={role}
+              isOwnerDraft={Boolean(
+                isOwner && isPrivate && recipe && !getRecipeCompleteness(recipe).isComplete,
+              )}
+              onEditRecipe={() => handleOpenEdit(false)}
               servings={servings}
               onChangeServings={setServings}
               checkedIngredients={checkedIngredients}
@@ -1060,6 +1098,10 @@ export default function RecipeDetailScreen() {
         }}
         onSubmitForApproval={() => {
           setActionsSheetOpen(false);
+          if (recipe && !getRecipeCompleteness(recipe).isComplete) {
+            setPublishBlockedOpen(true);
+            return;
+          }
           setConfirmSubmitOpen(true);
         }}
         onSuggestEdit={handleOpenSuggestEdit}
@@ -1081,6 +1123,36 @@ export default function RecipeDetailScreen() {
             },
           })
         : null}
+
+      {/* Publish-Blocked Dialog when attempting to submit an incomplete draft */}
+      <ConfirmDialog
+        visible={publishBlockedOpen}
+        title="כדי לפרסם יש להשלים את המתכון"
+        message="מתכונים בספר המשפחתי כוללים את כל הפרטים הנדרשים. הפרטים שעדיין חסרים:"
+        confirmLabel="לעריכה והשלמה"
+        cancelLabel="סגירה"
+        confirmTestID="publish-blocked-edit-btn"
+        onConfirm={() => {
+          setPublishBlockedOpen(false);
+          if (recipe) {
+            router.push({
+              pathname: '/propose-recipe',
+              params: { editId: recipe.id, highlightMissing: '1' },
+            });
+          }
+        }}
+        onCancel={() => setPublishBlockedOpen(false)}
+      >
+        {recipe ? (
+          <View style={styles.missingChipsWrap}>
+            {getRecipeCompleteness(recipe).missingFields.map((field) => (
+              <View key={field.key} style={styles.missingChip}>
+                <Text style={styles.missingChipText}>{field.label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </ConfirmDialog>
 
       {/* Confirm: Submit Private Recipe for Approval */}
       <ConfirmDialog
@@ -1371,5 +1443,56 @@ const styles = StyleSheet.create({
     color: colors.ink2,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  draftBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    backgroundColor: statusColors.pendingBg,
+    borderWidth: 1,
+    borderColor: colors.caution,
+    borderRadius: radii.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  draftBannerTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  draftBannerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  draftBannerTitle: {
+    fontSize: 13.5,
+    ...fontStyles.bodyBold,
+    color: statusColors.pendingText,
+  },
+  draftBannerSub: {
+    fontSize: 12,
+    ...fontStyles.body,
+    color: colors.ink2,
+    textAlign: 'left',
+  },
+  missingChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginBottom: spacing.xs,
+  },
+  missingChip: {
+    backgroundColor: statusColors.pendingBg,
+    borderWidth: 1,
+    borderColor: colors.caution,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+  },
+  missingChipText: {
+    fontSize: 12,
+    ...fontStyles.bodyBold,
+    color: statusColors.pendingText,
   },
 });

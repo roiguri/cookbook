@@ -174,44 +174,227 @@ export function formatRecipeData(rawData) {
 }
 
 /**
- * Validates recipe data before saving to Firestore
+ * Hebrew labels for required publish fields, in display order.
+ */
+export const RECIPE_COMPLETENESS_FIELDS = Object.freeze([
+  { key: 'name', label: 'שם המתכון' },
+  { key: 'category', label: 'קטגוריה' },
+  { key: 'difficulty', label: 'רמת קושי' },
+  { key: 'prepTime', label: 'זמן הכנה' },
+  { key: 'servings', label: 'מספר מנות' },
+  { key: 'ingredients', label: 'מצרכים' },
+  { key: 'instructions', label: 'הוראות הכנה' },
+]);
+
+function hasValidIngredientItem(entry) {
+  if (!entry) return false;
+  if (typeof entry === 'string') return entry.trim().length > 0;
+  if (typeof entry === 'object') {
+    const item = entry.item ?? entry.name ?? '';
+    return typeof item === 'string' && item.trim().length > 0;
+  }
+  return false;
+}
+
+function hasAnyIngredients(recipe) {
+  if (Array.isArray(recipe?.ingredients) && recipe.ingredients.some(hasValidIngredientItem)) {
+    return true;
+  }
+  if (
+    Array.isArray(recipe?.ingredientSections) &&
+    recipe.ingredientSections.some(
+      (sec) => Array.isArray(sec?.items) && sec.items.some(hasValidIngredientItem),
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function hasAnyInstructions(recipe) {
+  if (
+    Array.isArray(recipe?.instructions) &&
+    recipe.instructions.some((step) => typeof step === 'string' && step.trim().length > 0)
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(recipe?.stages) &&
+    recipe.stages.some(
+      (st) =>
+        Array.isArray(st?.instructions) &&
+        st.instructions.some((step) => typeof step === 'string' && step.trim().length > 0),
+    )
+  ) {
+    return true;
+  }
+  if (Array.isArray(recipe?.mediaInstructions) && recipe.mediaInstructions.length > 0) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Evaluates whether a recipe has all required publish fields.
+ * Pure & derived (no stored draft flag needed).
+ *
+ * @param {Object | null | undefined} recipe
+ * @returns {{
+ *   isComplete: boolean,
+ *   missingFields: Array<{ key: string, label: string }>,
+ *   missingCount: number,
+ *   summary: string,
+ * }}
+ */
+export function getRecipeCompleteness(recipe) {
+  const missingFields = [];
+  if (!recipe || typeof recipe !== 'object') {
+    const all = RECIPE_COMPLETENESS_FIELDS.map((f) => ({ ...f }));
+    return {
+      isComplete: false,
+      missingFields: all,
+      missingCount: all.length,
+      summary: `חסרים ${all.length} פרטים להשלמה`,
+    };
+  }
+
+  const validCategories = Object.keys(CATEGORY_MAP);
+  const checks = {
+    name: typeof recipe.name === 'string' && recipe.name.trim().length > 0,
+    category: typeof recipe.category === 'string' && validCategories.includes(recipe.category),
+    difficulty: typeof recipe.difficulty === 'string' && recipe.difficulty.trim().length > 0,
+    prepTime:
+      typeof recipe.prepTime === 'number' &&
+      Number.isFinite(recipe.prepTime) &&
+      recipe.prepTime > 0,
+    servings:
+      typeof recipe.servings === 'number' &&
+      Number.isInteger(recipe.servings) &&
+      recipe.servings >= 1,
+    ingredients: hasAnyIngredients(recipe),
+    instructions: hasAnyInstructions(recipe),
+  };
+
+  for (const field of RECIPE_COMPLETENESS_FIELDS) {
+    if (!checks[field.key]) {
+      missingFields.push({ key: field.key, label: field.label });
+    }
+  }
+
+  let summary = '';
+  if (missingFields.length === 1) {
+    summary = `חסר: ${missingFields[0].label}`;
+  } else if (missingFields.length === 2) {
+    summary = `חסרים: ${missingFields[0].label} ו${missingFields[1].label}`;
+  } else if (missingFields.length >= 3) {
+    summary = `חסרים ${missingFields.length} פרטים להשלמה`;
+  }
+
+  return {
+    isComplete: missingFields.length === 0,
+    missingFields,
+    missingCount: missingFields.length,
+    summary,
+  };
+}
+
+/**
+ * Convenience boolean check for publish completeness.
+ * @param {Object | null | undefined} recipe
+ * @returns {boolean}
+ */
+export function isRecipeComplete(recipe) {
+  return getRecipeCompleteness(recipe).isComplete;
+}
+
+/**
+ * True when a recipe is a private incomplete draft (published recipes are never drafts).
+ * @param {Object | null | undefined} recipe
+ * @returns {boolean}
+ */
+export function isDraftRecipe(recipe) {
+  if (!recipe || typeof recipe !== 'object') return false;
+  if (recipe.visibility === 'published') return false;
+  return !isRecipeComplete(recipe);
+}
+
+/**
+ * Validates recipe data before saving to Firestore.
+ * Supports `mode: 'publish'` (default, full validation) and `mode: 'draft'`
+ * (private incomplete save: only `name` required, optional fields validated if provided).
+ *
  * @param {Object} recipeData - Recipe data to validate
+ * @param {{ mode?: 'publish' | 'draft' }} [options]
  * @returns {Object} Validation result with isValid flag and error messages
  */
-export function validateRecipeData(recipeData) {
+export function validateRecipeData(recipeData, options = {}) {
+  const mode = options?.mode === 'draft' ? 'draft' : 'publish';
+  const isDraftMode = mode === 'draft';
   const errors = {};
   if (!recipeData || typeof recipeData !== 'object') {
     return { isValid: false, errors: { general: 'Invalid recipe data object.' } };
   }
 
-  // Name
+  // Name (always required)
   if (!recipeData.name || typeof recipeData.name !== 'string' || !recipeData.name.trim()) {
     errors.name = 'חובה למלא את שם המתכון.';
   }
 
   // Category
   const validCategories = Object.keys(CATEGORY_MAP);
-  if (!recipeData.category || !validCategories.includes(recipeData.category)) {
-    errors.category = 'חובה למלא את קטגוריית המתכון.';
+  const hasCategory =
+    typeof recipeData.category === 'string' && recipeData.category.trim().length > 0;
+  if (!isDraftMode) {
+    if (!hasCategory || !validCategories.includes(recipeData.category)) {
+      errors.category = 'חובה למלא את קטגוריית המתכון.';
+    }
+  } else if (hasCategory && !validCategories.includes(recipeData.category)) {
+    errors.category = 'קטגוריית המתכון אינה תקינה.';
   }
 
   // Prep Time
-  if (typeof recipeData.prepTime !== 'number' || recipeData.prepTime < 0) {
-    errors.prepTime = 'חובה למלא את זמן ההכנה.';
+  const hasPrepTime = recipeData.prepTime !== undefined && recipeData.prepTime !== null;
+  if (!isDraftMode) {
+    if (typeof recipeData.prepTime !== 'number' || recipeData.prepTime < 0) {
+      errors.prepTime = 'חובה למלא את זמן ההכנה.';
+    }
+  } else if (
+    hasPrepTime &&
+    (typeof recipeData.prepTime !== 'number' ||
+      !Number.isFinite(recipeData.prepTime) ||
+      recipeData.prepTime < 0)
+  ) {
+    errors.prepTime = 'זמן ההכנה אינו תקין.';
   }
 
   // Wait Time
-  if (typeof recipeData.waitTime !== 'number' || recipeData.waitTime < 0) {
-    errors.waitTime = 'חובה למלא את זמן ההמתנה.';
+  const hasWaitTime = recipeData.waitTime !== undefined && recipeData.waitTime !== null;
+  if (!isDraftMode) {
+    if (typeof recipeData.waitTime !== 'number' || recipeData.waitTime < 0) {
+      errors.waitTime = 'חובה למלא את זמן ההמתנה.';
+    }
+  } else if (
+    hasWaitTime &&
+    (typeof recipeData.waitTime !== 'number' ||
+      !Number.isFinite(recipeData.waitTime) ||
+      recipeData.waitTime < 0)
+  ) {
+    errors.waitTime = 'זמן ההמתנה אינו תקין.';
   }
 
   // Difficulty
-  if (
-    !recipeData.difficulty ||
-    typeof recipeData.difficulty !== 'string' ||
-    !recipeData.difficulty.trim()
+  const hasDifficulty =
+    typeof recipeData.difficulty === 'string' && recipeData.difficulty.trim().length > 0;
+  if (!isDraftMode) {
+    if (!hasDifficulty) {
+      errors.difficulty = 'חובה למלא את רמת הקושי.';
+    }
+  } else if (
+    recipeData.difficulty !== undefined &&
+    recipeData.difficulty !== null &&
+    typeof recipeData.difficulty !== 'string'
   ) {
-    errors.difficulty = 'חובה למלא את רמת הקושי.';
+    errors.difficulty = 'רמת הקושי אינה תקינה.';
   }
 
   // Main Ingredient (optional)
@@ -220,15 +403,25 @@ export function validateRecipeData(recipeData) {
   }
 
   // Servings
-  if (
-    typeof recipeData.servings !== 'number' ||
-    !Number.isInteger(recipeData.servings) ||
-    recipeData.servings < 1
+  const hasServings = recipeData.servings !== undefined && recipeData.servings !== null;
+  if (!isDraftMode) {
+    if (
+      typeof recipeData.servings !== 'number' ||
+      !Number.isInteger(recipeData.servings) ||
+      recipeData.servings < 1
+    ) {
+      errors.servings = 'מספר המנות חייב להיות מספר שלם וחיובי.';
+    }
+  } else if (
+    hasServings &&
+    (typeof recipeData.servings !== 'number' ||
+      !Number.isInteger(recipeData.servings) ||
+      recipeData.servings < 1)
   ) {
     errors.servings = 'מספר המנות חייב להיות מספר שלם וחיובי.';
   }
 
-  // Ingredients vs IngredientSections (mutual exclusivity)
+  // Ingredients vs IngredientSections (mutual exclusivity always enforced)
   const hasIngredients = Array.isArray(recipeData.ingredients) && recipeData.ingredients.length > 0;
   const hasIngredientSections =
     Array.isArray(recipeData.ingredientSections) && recipeData.ingredientSections.length > 0;
@@ -236,7 +429,7 @@ export function validateRecipeData(recipeData) {
   if (hasIngredients && hasIngredientSections) {
     errors.ingredients = 'לא ניתן להציג שני סוגי של מרכיבים.';
     errors.ingredientSections = 'לא ניתן להציג שני סוגי של מרכיבים.';
-  } else if (!hasIngredients && !hasIngredientSections) {
+  } else if (!isDraftMode && !hasIngredients && !hasIngredientSections) {
     errors.ingredientsRequired = true;
   }
 

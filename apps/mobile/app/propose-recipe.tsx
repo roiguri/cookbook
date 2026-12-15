@@ -10,6 +10,7 @@ import {
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE } from '@cookbook/core/recipe-model';
+import { getRecipeCompleteness } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import { colors, fontStyles, radii, shadows, spacing, typeScale } from '@/theme';
 import { Button, ConfirmDialog, EmptyState, StackHeader, useToast } from '@/components/ui';
 import {
@@ -51,6 +52,7 @@ export default function ProposeRecipeScreen() {
   const params = useLocalSearchParams<{
     editId?: string | string[];
     resubmit?: string | string[];
+    highlightMissing?: string | string[];
     importJobId?: string | string[];
     manual?: string | string[];
     openImport?: string | string[];
@@ -63,6 +65,7 @@ export default function ProposeRecipeScreen() {
 
   const editId = firstParam(params.editId);
   const isResubmit = firstParam(params.resubmit) === 'true';
+  const shouldHighlightMissing = firstParam(params.highlightMissing) === '1';
   const importJobId = firstParam(params.importJobId);
   const isManualFallback = firstParam(params.manual) === '1';
   const shouldOpenImport = firstParam(params.openImport) === '1';
@@ -537,6 +540,24 @@ export default function ProposeRecipeScreen() {
   );
 
   // Role- and mode-adapted copy
+  const allowDraft =
+    isApproved && !isResubmit && (!isEditMode || editingRecipe?.visibility !== 'published');
+  const pendingCompleteness = pendingCreateData
+    ? getRecipeCompleteness({
+        ...pendingCreateData,
+        prepTime: pendingCreateData.prepTime > 0 ? pendingCreateData.prepTime : null,
+        servings: pendingCreateData.servings > 0 ? pendingCreateData.servings : null,
+      })
+    : null;
+
+  useEffect(() => {
+    if (!shouldHighlightMissing || !isEditMode || loadingEditRecipe || !editingRecipe) return;
+    const timer = setTimeout(() => {
+      formRef.current?.highlightMissingForPublish();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [shouldHighlightMissing, isEditMode, loadingEditRecipe, editingRecipe]);
+
   const headerTitle = isPreview
     ? 'תצוגה מקדימה'
     : isEditMode
@@ -647,6 +668,7 @@ export default function ProposeRecipeScreen() {
               clearLabel={isEditMode ? 'איפוס' : 'נקה טופס'}
               showAiImport={!isEditMode && isApproved}
               showPreviewToggle
+              allowDraft={allowDraft}
               submitting={submitting}
               isImported={!isEditMode && isApproved && isImported && !activeImportJobId}
               onOpenAiImport={handleOpenManualImport}
@@ -664,7 +686,15 @@ export default function ProposeRecipeScreen() {
         visible={saveChoiceOpen}
         defaultStage={isImported ? STAGE.TO_TRY : STAGE.TESTED}
         submitting={submitting}
+        completeness={pendingCompleteness}
         onConfirm={handleSaveChoiceConfirm}
+        onReturnToComplete={() => {
+          if (!submitting) {
+            setSaveChoiceOpen(false);
+            setPendingCreateData(null);
+            setTimeout(() => formRef.current?.highlightMissingForPublish(), 80);
+          }
+        }}
         onCancel={() => {
           if (!submitting) {
             setSaveChoiceOpen(false);
