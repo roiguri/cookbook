@@ -27,6 +27,7 @@ export default function CookbookTipsScreen() {
     () => newTips.filter((t) => !seenTipIds.has(t.id)).length,
     [newTips, seenTipIds],
   );
+  const heroSubtitle = useMemo(() => newTips.map((t) => t.title).join(' · '), [newTips]);
 
   return (
     <View testID="tips-screen" style={[styles.screen, { paddingTop: insets.top }]}>
@@ -78,7 +79,9 @@ export default function CookbookTipsScreen() {
               <View style={styles.heroTextRow}>
                 <View style={styles.heroTextCol}>
                   <Text style={styles.heroTitle}>מה חדש</Text>
-                  <Text style={styles.heroSubtitle}>מצב בישול, וידג׳טים וייבוא חכם ברקע</Text>
+                  <Text style={styles.heroSubtitle} numberOfLines={2}>
+                    {heroSubtitle}
+                  </Text>
                 </View>
                 <View style={styles.heroGoCircle}>
                   <Ionicons name="chevron-back" size={18} color={colors.primaryDark} />
@@ -282,6 +285,8 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   tileInner: {
+    flex: 1,
+    justifyContent: 'space-between',
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: statusColors.approvedBg,

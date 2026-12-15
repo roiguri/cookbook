@@ -1,8 +1,4 @@
-const { createClient } = require('../client');
-
-// Image generation/editing model (Gemini's "Nano Banana"). Update if a newer
-// image-capable model supersedes this.
-const IMAGE_ENHANCEMENT_MODEL = 'gemini-3.1-flash-image-preview';
+const { createClient, DEFAULT_GEMINI_MODEL, IMAGE_ENHANCEMENT_MODEL } = require('../client');
 
 // Single source of truth for the four parameter axes. Each value carries a
 // one-line description used to inline directives into the prompt; the keys
@@ -144,7 +140,7 @@ For each axis, choose exactly one value from the allowed set:
 Return ONLY the JSON object matching the schema.`;
 
   const response = await client.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: DEFAULT_GEMINI_MODEL,
     contents: [
       {
         parts: [

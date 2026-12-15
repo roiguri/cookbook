@@ -347,6 +347,7 @@ declare module '@cookbook/core/cookbook-tips' {
   export type TipTone = 'primary' | 'secondary' | 'caution' | 'neutral';
   export type TipPreviewType =
     | 'cook-mode'
+    | 'cook-timers'
     | 'widgets'
     | 'share-import'
     | 'my-meal'
@@ -392,4 +393,41 @@ declare module '@cookbook/core/cookbook-tips' {
     releases: Array<{ version: string; tips: CookbookTip[] }>;
     evergreen: CookbookTip[];
   };
+}
+
+declare module '@cookbook/core/recipe-utils/step-timers' {
+  export interface SuggestedStepTimer {
+    seconds: number;
+    maxSeconds?: number;
+    chipLabel: string;
+    label: string;
+  }
+  export interface RecipeStepTimersPayload {
+    instructionsHash?: string;
+    items?: Array<{
+      stepIndex: number;
+      seconds: number;
+      maxSeconds?: number;
+      label?: string;
+    }>;
+  }
+  export const MIN_STEP_TIMER_SECONDS: number;
+  export const MAX_STEP_TIMER_SECONDS: number;
+  export const MAX_TIMERS_PER_STEP: number;
+  export function formatCompactTimerDuration(totalSeconds: number): string;
+  export function formatTimerCountdown(remainingMs: number): string;
+  export function flattenRecipeSteps(
+    recipe:
+      | {
+          instructionStages?: Array<{ title?: string; instructions?: string[] }>;
+          instructions?: string[];
+        }
+      | null
+      | undefined,
+  ): Array<{ stepIndex: number; text: string; stageTitle?: string }>;
+  export function computeInstructionsHash(steps: Array<string | { text?: string }>): string;
+  export function resolveStepTimersForRecipe(
+    recipe: { stepTimers?: RecipeStepTimersPayload } | null | undefined,
+    steps: Array<{ stepIndex: number; text: string }>,
+  ): Map<number, SuggestedStepTimer[]>;
 }

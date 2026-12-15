@@ -25,9 +25,12 @@ describe('@cookbook/core cookbook-tips registry (#450)', () => {
 
     expect(androidIds).toContain('android-widgets');
     expect(androidIds).toContain('cook-mode');
+    expect(androidIds).toContain('cook-mode-timers');
     expect(iosIds).not.toContain('android-widgets');
     expect(iosIds).toContain('cook-mode');
+    expect(iosIds).toContain('cook-mode-timers');
     expect(webIds).not.toContain('android-widgets');
+    expect(webIds).not.toContain('cook-mode-timers');
     expect(webIds).toContain('my-meal');
     expect(matchesTipPlatform(COOKBOOK_TIPS[0], 'ios')).toBe(true);
   });
@@ -88,6 +91,7 @@ describe('@cookbook/core cookbook-tips registry (#450)', () => {
     expect(releases[0].version).toBe('0.9.0');
     expect(releases[0].tips.map((t) => t.id)).toEqual([
       'cook-mode',
+      'cook-mode-timers',
       'android-widgets',
       'share-background-import',
     ]);

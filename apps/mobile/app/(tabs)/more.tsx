@@ -19,6 +19,8 @@ import { colors, fontStyles, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Card, ConfirmDialog, useToast, type BadgeTone } from '@/components/ui';
 import { AuthFormCard, type AuthViewMode } from '@/components/auth/AuthFormCard';
 import { ProfilePushRow } from '@/components/profile/ProfilePushRow';
+import { CookTimerSoundPickerModal } from '@/components/timers';
+import { COOK_TIMER_SOUNDS, useCookTimers } from '@/context/CookTimerContext';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useNavBadges } from '@/context/NavBadgesContext';
 import { useOnboarding } from '@/context/OnboardingContext';
@@ -119,6 +121,7 @@ export default function MoreScreen() {
     useSession();
   const { activeMealCount, pendingReviewCount, refreshManagerCounts } = useNavBadges();
   const { replayOnboarding } = useOnboarding();
+  const { soundId } = useCookTimers();
   const { showToast } = useToast();
   const keyboardVisible = useKeyboardVisible();
   const insets = useSafeAreaInsets();
@@ -127,6 +130,9 @@ export default function MoreScreen() {
   const [authView, setAuthView] = useState<AuthViewMode>('login');
   const [signOutDialogVisible, setSignOutDialogVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [soundPickerVisible, setSoundPickerVisible] = useState(false);
+  const activeSoundLabel =
+    COOK_TIMER_SOUNDS.find((s) => s.id === soundId)?.label || COOK_TIMER_SOUNDS[0].label;
 
   useFocusEffect(
     useCallback(() => {
@@ -347,8 +353,16 @@ export default function MoreScreen() {
           </View>
         ) : null}
 
-        {/* Tips & Sign Out */}
+        {/* Tips, Timer Sound & Sign Out */}
         <Card style={styles.groupCard}>
+          <HubMenuRow
+            testID="more-timer-sound-row"
+            icon="musical-notes-outline"
+            title="צליל טיימר"
+            subtitle={activeSoundLabel}
+            showDivider
+            onPress={() => setSoundPickerVisible(true)}
+          />
           <HubMenuRow
             testID="more-tips-row"
             icon="bulb-outline"
@@ -371,6 +385,11 @@ export default function MoreScreen() {
           {getAppVersionLabel()}
         </Text>
       </ScrollView>
+
+      <CookTimerSoundPickerModal
+        visible={soundPickerVisible}
+        onClose={() => setSoundPickerVisible(false)}
+      />
 
       <ConfirmDialog
         visible={signOutDialogVisible}

@@ -28,6 +28,7 @@ const {
   interpolateNotificationTemplate,
 } = require('./notifications');
 const { processImportJob, cleanupTempImages } = require('./import-jobs');
+const { syncRecipeStepTimers } = require('./step-timers');
 
 // Initialize Firebase Admin
 initializeApp();
@@ -721,3 +722,21 @@ exports.onImportJobDeleted = onDocumentDeleted('users/{uid}/import_jobs/{jobId}'
   if (tempImagePaths.length === 0) return;
   await cleanupTempImages(event.params.uid, event.params.jobId, tempImagePaths);
 });
+
+exports.onRecipeStepTimersSync = onDocumentWritten(
+  {
+    document: 'recipes/{recipeId}',
+    secrets: GEMINI_SECRETS,
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
+  async (event) => {
+    const afterSnap = event.data?.after;
+    if (!afterSnap || !afterSnap.exists) return;
+    try {
+      await syncRecipeStepTimers(afterSnap.data(), afterSnap.ref);
+    } catch (err) {
+      console.error(`[stepTimers] Failed to sync recipe ${event.params.recipeId}:`, err);
+    }
+  },
+);

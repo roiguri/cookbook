@@ -46,6 +46,8 @@ export interface ModalSheetProps {
   expandable?: boolean;
   /** Allows swiping down or tapping backdrop to dismiss the sheet (default true). */
   swipeToDismiss?: boolean;
+  /** Allows vertical sheet drag gesture (defaults to swipeToDismiss || expandable). */
+  draggable?: boolean;
 }
 
 const GRABBER_OPTIONS = {
@@ -83,6 +85,7 @@ export function ModalSheet({
   contentHeight,
   expandable = false,
   swipeToDismiss = true,
+  draggable,
 }: ModalSheetProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -296,7 +299,7 @@ export function ModalSheet({
       grabberOptions={GRABBER_OPTIONS}
       accessibilityOptions={ACCESSIBILITY_OPTIONS}
       dismissible={swipeToDismiss}
-      draggable={swipeToDismiss || expandable}
+      draggable={draggable ?? (swipeToDismiss || expandable)}
       dimmed
       insetAdjustment="automatic"
       scrollable={useNativeScrollable}
