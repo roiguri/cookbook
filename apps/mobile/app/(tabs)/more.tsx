@@ -201,6 +201,16 @@ export default function MoreScreen() {
             signupTabTestID="more-auth-tab-signup"
           />
 
+          <Card style={styles.groupCard}>
+            <HubMenuRow
+              testID="more-tips-row"
+              icon="bulb-outline"
+              title="טיפים ומדריכים"
+              subtitle="מה חדש באפליקציה וכל הפיצ׳רים ששווה להכיר"
+              onPress={() => router.push('/tips')}
+            />
+          </Card>
+
           <Text testID="more-app-version" style={styles.versionFooter}>
             {getAppVersionLabel()}
           </Text>
@@ -337,15 +347,15 @@ export default function MoreScreen() {
           </View>
         ) : null}
 
-        {/* Help & Sign Out */}
+        {/* Tips & Sign Out */}
         <Card style={styles.groupCard}>
           <HubMenuRow
-            testID="more-onboarding-replay-row"
-            icon="sparkles-outline"
-            title="סיור היכרות"
-            subtitle="צפו שוב במדריך ההיכרות עם האפליקציה"
+            testID="more-tips-row"
+            icon="bulb-outline"
+            title="טיפים ומדריכים"
+            subtitle="מה חדש בגרסה, מדריכים וסיור היכרות"
             showDivider
-            onPress={replayOnboarding}
+            onPress={() => router.push('/tips')}
           />
           <HubMenuRow
             testID="more-sign-out-row"

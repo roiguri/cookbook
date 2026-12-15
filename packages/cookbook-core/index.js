@@ -6,6 +6,7 @@
  * `@cookbook/core/avatar/chef-avatar` lazily when opening the avatar builder.
  */
 export * from './recipe-model.js';
+export * from './cookbook-tips.js';
 export * from './import-jobs.js';
 export * from './notification-prefs.js';
 export * from './push-devices.js';
