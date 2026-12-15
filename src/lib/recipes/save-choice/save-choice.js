@@ -151,8 +151,7 @@ export async function askSaveChoice({ defaultStage = STAGE.TESTED, completeness 
   body.addEventListener('click', (e) => {
     if (e.target.closest('[data-return-complete]')) {
       returnToComplete = true;
-      modal.close?.();
-      modal.shadowRoot?.querySelector('.cancel-button')?.click?.();
+      modal.shadowRoot?.getElementById('modal-reject-button')?.click?.();
     }
   });
 

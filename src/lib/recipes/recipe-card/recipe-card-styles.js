@@ -273,6 +273,10 @@ export const recipeCardStyles = `
     content: '· ';
 }
 
+.badge.difficulty:first-child::before {
+    content: none;
+}
+
 .badge.difficulty .icon {
     text-transform: capitalize;
 }
@@ -489,9 +493,9 @@ export const recipeCardStyles = `
 
 .draft-badge {
     position: absolute;
-    top: 10px;
+    bottom: 10px;
     inset-inline-start: 10px;
-    z-index: 2;
+    z-index: 3;
     padding: 3px 9px;
     border-radius: var(--r-pill, 999px);
     background: var(--neutral);
