@@ -127,6 +127,7 @@ export interface RecipeFormHandle {
   resetToEmpty: () => void;
   resetToInitial: () => void;
   submit: () => void;
+  highlightMissingForPublish: () => void;
   requestClear: () => void;
   isDirty: () => boolean;
   markClean: () => void;
@@ -142,6 +143,8 @@ export interface RecipeFormProps {
   hideActions?: boolean;
   /** Reusable flag for Slice 09 Manager Dashboard direct-publish edit mode. */
   directPublish?: boolean;
+  /** Allows saving incomplete private drafts (only name required; optional fields validated if filled). */
+  allowDraft?: boolean;
   submitting?: boolean;
   disabled?: boolean;
   isImported?: boolean;
@@ -743,6 +746,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     showPreviewToggle = true,
     hideActions = false,
     directPublish = false,
+    allowDraft = false,
     submitting = false,
     disabled = false,
     isImported = false,
@@ -913,346 +917,377 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
   }, []);
 
   // Build normalized payload + validate all rules (including optional blank amounts!)
-  const validateAndCollect = useCallback((): {
-    valid: boolean;
-    data: RecipeFormCollectedData | null;
-    errors: Record<string, string>;
-    problems: FormProblem[];
-  } => {
-    const errors: Record<string, string> = {};
-    const list: FormProblem[] = [];
+  const validateAndCollect = useCallback(
+    (
+      overrideMode?: 'draft' | 'publish',
+    ): {
+      valid: boolean;
+      data: RecipeFormCollectedData | null;
+      errors: Record<string, string>;
+      problems: FormProblem[];
+    } => {
+      const isDraft = (overrideMode ?? (allowDraft ? 'draft' : 'publish')) === 'draft';
+      const errors: Record<string, string> = {};
+      const list: FormProblem[] = [];
 
-    const name = state.name.trim();
-    const description = state.description.trim();
-    const category = state.category;
-    const difficulty = state.difficulty;
-    const mainIngredient = state.mainIngredient.trim();
-    const servingsUnit = state.servingsUnit.trim();
-    const attribution = state.attribution.trim();
+      const name = state.name.trim();
+      const description = state.description.trim();
+      const category = state.category;
+      const difficulty = state.difficulty;
+      const mainIngredient = state.mainIngredient.trim();
+      const servingsUnit = state.servingsUnit.trim();
+      const attribution = state.attribution.trim();
 
-    const prepRaw = state.prepTime.trim();
-    const prepNum = prepRaw === '' ? NaN : Number(prepRaw);
-    const waitRaw = state.waitTime.trim();
-    const waitNum = waitRaw === '' ? 0 : Number(waitRaw);
-    const servingsRaw = state.servings.trim();
-    const servingsNum = servingsRaw === '' ? NaN : Number(servingsRaw);
+      const prepRaw = state.prepTime.trim();
+      const prepNum = prepRaw === '' ? NaN : Number(prepRaw);
+      const waitRaw = state.waitTime.trim();
+      const waitNum = waitRaw === '' ? 0 : Number(waitRaw);
+      const servingsRaw = state.servings.trim();
+      const servingsNum = servingsRaw === '' ? NaN : Number(servingsRaw);
 
-    if (!name) {
-      errors.name = 'חובה למלא שם המנה.';
-      list.push({ id: 'name', kind: 'missing', label: 'שם המנה', section: 'details' });
-    }
-    if (!category || !CATEGORY_IDS.includes(category)) {
-      errors.category = 'חובה לבחור קטגוריה.';
-      list.push({ id: 'category', kind: 'missing', label: 'קטגוריה', section: 'details' });
-    }
-    if (!difficulty || !DIFFICULTIES.includes(difficulty)) {
-      errors.difficulty = 'חובה לבחור דרגת קושי.';
-      list.push({ id: 'difficulty', kind: 'missing', label: 'דרגת קושי', section: 'details' });
-    }
-
-    if (!prepRaw) {
-      errors.prepTime = 'חובה למלא זמן הכנה.';
-      list.push({ id: 'prepTime', kind: 'missing', label: 'זמן הכנה', section: 'details' });
-    } else if (
-      !Number.isInteger(prepNum) ||
-      prepNum <= 0 ||
-      prepNum > RECIPE_NUMBER_LIMITS.minutes
-    ) {
-      errors.prepTime = 'זמן הכנה צריך להיות מספר שלם גדול מ-0.';
-      list.push({
-        id: 'prepTime',
-        kind: 'wrong',
-        label: 'זמן הכנה',
-        explanation: 'צריך להיות מספר דקות גדול מ-0.',
-        section: 'details',
-      });
-    }
-
-    if (
-      waitRaw !== '' &&
-      (!Number.isInteger(waitNum) || waitNum < 0 || waitNum > RECIPE_NUMBER_LIMITS.minutes)
-    ) {
-      errors.waitTime = 'זמן המתנה צריך להיות מספר שלם 0 או יותר.';
-      list.push({
-        id: 'waitTime',
-        kind: 'wrong',
-        label: 'זמן המתנה',
-        explanation: 'צריך להיות מספר דקות, 0 או יותר.',
-        section: 'details',
-      });
-    }
-
-    if (!servingsRaw) {
-      errors.servings = 'חובה למלא כמות מנות.';
-      list.push({ id: 'servings', kind: 'missing', label: 'כמות מנות', section: 'details' });
-    } else if (
-      !Number.isInteger(servingsNum) ||
-      servingsNum <= 0 ||
-      servingsNum > RECIPE_NUMBER_LIMITS.servings
-    ) {
-      errors.servings = 'כמות מנות צריכה להיות מספר שלם גדול מ-0.';
-      list.push({
-        id: 'servings',
-        kind: 'wrong',
-        label: 'כמות מנות',
-        explanation: 'צריכה להיות מספר גדול מ-0.',
-        section: 'details',
-      });
-    }
-
-    const tags = state.tagsText
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
-
-    // Ingredients validation (CRITICAL P0: optional blank amounts, strict non-empty amount validation!)
-    const validateIngredientRow = (
-      row: IngredientRowDraft,
-      rowKey: string,
-      rowNumber: number,
-    ): { amount: number | null; unit: string; item: string } | null => {
-      const item = row.item.trim();
-      const amountRaw = row.amount.trim();
-      const unit = row.unit.trim();
-
-      // Completely blank row is ignored
-      if (!item && !amountRaw && !unit) return null;
-
-      let rowHasError = false;
-      if (!item) {
-        errors[`${rowKey}.item`] = 'חובה למלא שם פריט לכל מרכיב.';
-        list.push({
-          id: `${rowKey}.item`,
-          kind: 'missing',
-          label: `פריט (שורה ${rowNumber})`,
-          section: 'ingredients',
-        });
-        rowHasError = true;
+      if (!name) {
+        errors.name = 'חובה למלא שם המנה.';
+        list.push({ id: 'name', kind: 'missing', label: 'שם המנה', section: 'details' });
+      }
+      if (!isDraft) {
+        if (!category || !CATEGORY_IDS.includes(category)) {
+          errors.category = 'חובה לבחור קטגוריה.';
+          list.push({ id: 'category', kind: 'missing', label: 'קטגוריה', section: 'details' });
+        }
+        if (!difficulty || !DIFFICULTIES.includes(difficulty)) {
+          errors.difficulty = 'חובה לבחור דרגת קושי.';
+          list.push({ id: 'difficulty', kind: 'missing', label: 'דרגת קושי', section: 'details' });
+        }
+      } else {
+        if (category && !CATEGORY_IDS.includes(category)) {
+          errors.category = 'קטגוריה אינה תקינה.';
+          list.push({ id: 'category', kind: 'wrong', label: 'קטגוריה', section: 'details' });
+        }
+        if (difficulty && !DIFFICULTIES.includes(difficulty)) {
+          errors.difficulty = 'דרגת קושי אינה תקינה.';
+          list.push({ id: 'difficulty', kind: 'wrong', label: 'דרגת קושי', section: 'details' });
+        }
       }
 
-      let parsedAmount: number | null = null;
-      if (amountRaw !== '') {
-        if (!isValidAmount(amountRaw)) {
-          errors[`${rowKey}.amount`] =
-            'כמות שהוזנה חייבת להיות מספר, כמו 2 או 1/2 — או להישאר ריקה.';
+      if (!prepRaw) {
+        if (!isDraft) {
+          errors.prepTime = 'חובה למלא זמן הכנה.';
+          list.push({ id: 'prepTime', kind: 'missing', label: 'זמן הכנה', section: 'details' });
+        }
+      } else if (
+        !Number.isInteger(prepNum) ||
+        prepNum <= 0 ||
+        prepNum > RECIPE_NUMBER_LIMITS.minutes
+      ) {
+        errors.prepTime = 'זמן הכנה צריך להיות מספר שלם גדול מ-0.';
+        list.push({
+          id: 'prepTime',
+          kind: 'wrong',
+          label: 'זמן הכנה',
+          explanation: 'צריך להיות מספר דקות גדול מ-0.',
+          section: 'details',
+        });
+      }
+
+      if (
+        waitRaw !== '' &&
+        (!Number.isInteger(waitNum) || waitNum < 0 || waitNum > RECIPE_NUMBER_LIMITS.minutes)
+      ) {
+        errors.waitTime = 'זמן המתנה צריך להיות מספר שלם 0 או יותר.';
+        list.push({
+          id: 'waitTime',
+          kind: 'wrong',
+          label: 'זמן המתנה',
+          explanation: 'צריך להיות מספר דקות, 0 או יותר.',
+          section: 'details',
+        });
+      }
+
+      if (!servingsRaw) {
+        if (!isDraft) {
+          errors.servings = 'חובה למלא כמות מנות.';
+          list.push({ id: 'servings', kind: 'missing', label: 'כמות מנות', section: 'details' });
+        }
+      } else if (
+        !Number.isInteger(servingsNum) ||
+        servingsNum <= 0 ||
+        servingsNum > RECIPE_NUMBER_LIMITS.servings
+      ) {
+        errors.servings = 'כמות מנות צריכה להיות מספר שלם גדול מ-0.';
+        list.push({
+          id: 'servings',
+          kind: 'wrong',
+          label: 'כמות מנות',
+          explanation: 'צריכה להיות מספר גדול מ-0.',
+          section: 'details',
+        });
+      }
+
+      const tags = state.tagsText
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+
+      // Ingredients validation (CRITICAL P0: optional blank amounts, strict non-empty amount validation!)
+      const validateIngredientRow = (
+        row: IngredientRowDraft,
+        rowKey: string,
+        rowNumber: number,
+      ): { amount: number | null; unit: string; item: string } | null => {
+        const item = row.item.trim();
+        const amountRaw = row.amount.trim();
+        const unit = row.unit.trim();
+
+        // Completely blank row is ignored
+        if (!item && !amountRaw && !unit) return null;
+
+        let rowHasError = false;
+        if (!item) {
+          errors[`${rowKey}.item`] = 'חובה למלא שם פריט לכל מרכיב.';
           list.push({
-            id: `${rowKey}.amount`,
-            kind: 'wrong',
-            label: item ? `כמות ב־${item}` : `כמות (שורה ${rowNumber})`,
-            explanation: 'צריכה להיות מספר, כמו 2 או 1/2 – או להישאר ריקה.',
+            id: `${rowKey}.item`,
+            kind: 'missing',
+            label: `פריט (שורה ${rowNumber})`,
             section: 'ingredients',
           });
           rowHasError = true;
-        } else {
-          parsedAmount = parseAmount(amountRaw);
         }
-      }
 
-      if (rowHasError) return null;
-      return { amount: parsedAmount, unit, item };
-    };
+        let parsedAmount: number | null = null;
+        if (amountRaw !== '') {
+          if (!isValidAmount(amountRaw)) {
+            errors[`${rowKey}.amount`] =
+              'כמות שהוזנה חייבת להיות מספר, כמו 2 או 1/2 — או להישאר ריקה.';
+            list.push({
+              id: `${rowKey}.amount`,
+              kind: 'wrong',
+              label: item ? `כמות ב־${item}` : `כמות (שורה ${rowNumber})`,
+              explanation: 'צריכה להיות מספר, כמו 2 או 1/2 – או להישאר ריקה.',
+              section: 'ingredients',
+            });
+            rowHasError = true;
+          } else {
+            parsedAmount = parseAmount(amountRaw);
+          }
+        }
 
-    let collectedFlatIngredients:
-      Array<{ amount: number | null; unit: string; item: string }> | undefined;
-    let collectedSections:
-      | Array<{
+        if (rowHasError) return null;
+        return { amount: parsedAmount, unit, item };
+      };
+
+      let collectedFlatIngredients:
+        Array<{ amount: number | null; unit: string; item: string }> | undefined;
+      let collectedSections:
+        | Array<{
+            title: string;
+            items: Array<{ amount: number | null; unit: string; item: string }>;
+          }>
+        | undefined;
+
+      if (state.isSectionedIngredients) {
+        const validSections: Array<{
           title: string;
           items: Array<{ amount: number | null; unit: string; item: string }>;
-        }>
-      | undefined;
+        }> = [];
+        let populatedSectionCount = 0;
 
-    if (state.isSectionedIngredients) {
-      const validSections: Array<{
-        title: string;
-        items: Array<{ amount: number | null; unit: string; item: string }>;
-      }> = [];
-      let populatedSectionCount = 0;
+        state.ingredientSections.forEach((sec, sIdx) => {
+          const title = sec.title.trim();
+          const nonBlankRows = sec.items.filter(
+            (r) => r.item.trim() || r.amount.trim() || r.unit.trim(),
+          );
+          const sectionTouched = Boolean(title) || nonBlankRows.length > 0;
+          if (sectionTouched) populatedSectionCount += 1;
 
-      state.ingredientSections.forEach((sec, sIdx) => {
-        const title = sec.title.trim();
-        const nonBlankRows = sec.items.filter(
-          (r) => r.item.trim() || r.amount.trim() || r.unit.trim(),
-        );
-        const sectionTouched = Boolean(title) || nonBlankRows.length > 0;
-        if (sectionTouched) populatedSectionCount += 1;
+          const secItems: Array<{ amount: number | null; unit: string; item: string }> = [];
+          sec.items.forEach((row, rIdx) => {
+            const parsed = validateIngredientRow(row, `sec-${sIdx}-row-${rIdx}`, rIdx + 1);
+            if (parsed) secItems.push(parsed);
+          });
 
-        const secItems: Array<{ amount: number | null; unit: string; item: string }> = [];
-        sec.items.forEach((row, rIdx) => {
-          const parsed = validateIngredientRow(row, `sec-${sIdx}-row-${rIdx}`, rIdx + 1);
-          if (parsed) secItems.push(parsed);
+          if (sectionTouched && !title) {
+            errors[`sec-${sIdx}.title`] = 'חובה למלא כותרת לקטגוריה.';
+            list.push({
+              id: `sec-${sIdx}.title`,
+              kind: 'missing',
+              label: `כותרת קטגוריה ${sIdx + 1}`,
+              section: 'ingredients',
+            });
+          }
+          if (sectionTouched && nonBlankRows.length === 0) {
+            errors[`sec-${sIdx}.items`] = 'חובה להוסיף לפחות מצרך אחד בקטגוריה.';
+            list.push({
+              id: `sec-${sIdx}.items`,
+              kind: 'missing',
+              label: `מצרכים (${title || `קטגוריה ${sIdx + 1}`})`,
+              section: 'ingredients',
+            });
+          }
+          if (title && secItems.length > 0) {
+            validSections.push({ title, items: secItems });
+          }
         });
 
-        if (sectionTouched && !title) {
-          errors[`sec-${sIdx}.title`] = 'חובה למלא כותרת לקטגוריה.';
+        if (
+          !isDraft &&
+          (populatedSectionCount < MIN_SECTIONS || validSections.length < MIN_SECTIONS)
+        ) {
+          errors.ingredients = 'צריך לפחות 2 קטגוריות, לכל אחת כותרת ומצרך.';
           list.push({
-            id: `sec-${sIdx}.title`,
-            kind: 'missing',
-            label: `כותרת קטגוריה ${sIdx + 1}`,
+            id: 'ingredients-sections-rule',
+            kind: 'rule',
+            label: 'צריך לפחות 2 קטגוריות מצרכים, לכל אחת כותרת ומצרך.',
             section: 'ingredients',
           });
+        } else if (validSections.length > 0) {
+          collectedSections = validSections;
         }
-        if (sectionTouched && nonBlankRows.length === 0) {
-          errors[`sec-${sIdx}.items`] = 'חובה להוסיף לפחות מצרך אחד בקטגוריה.';
+      } else {
+        const items: Array<{ amount: number | null; unit: string; item: string }> = [];
+        let nonBlankCount = 0;
+        state.flatIngredients.forEach((row, idx) => {
+          if (row.item.trim() || row.amount.trim() || row.unit.trim()) nonBlankCount += 1;
+          const parsed = validateIngredientRow(row, `flat-${idx}`, idx + 1);
+          if (parsed) items.push(parsed);
+        });
+
+        if (!isDraft && nonBlankCount === 0) {
+          errors.ingredients = 'חובה להוסיף לפחות מצרך אחד.';
+          errors['flat-0.item'] = 'חובה להוסיף לפחות מצרך אחד.';
           list.push({
-            id: `sec-${sIdx}.items`,
+            id: 'ingredients',
             kind: 'missing',
-            label: `מצרכים (${title || `קטגוריה ${sIdx + 1}`})`,
+            label: 'מצרכים',
             section: 'ingredients',
           });
+        } else {
+          collectedFlatIngredients = items;
         }
-        if (title && secItems.length > 0) {
-          validSections.push({ title, items: secItems });
-        }
-      });
+      }
 
-      if (populatedSectionCount < MIN_SECTIONS || validSections.length < MIN_SECTIONS) {
-        errors.ingredients = 'צריך לפחות 2 קטגוריות, לכל אחת כותרת ומצרך.';
-        list.push({
-          id: 'ingredients-sections-rule',
-          kind: 'rule',
-          label: 'צריך לפחות 2 קטגוריות מצרכים, לכל אחת כותרת ומצרך.',
-          section: 'ingredients',
+      // Instructions validation
+      let collectedFlatInstructions: string[] | undefined;
+      let collectedStages: Array<{ title: string; instructions: string[] }> | undefined;
+
+      if (state.isStagedInstructions) {
+        const validStages: Array<{ title: string; instructions: string[] }> = [];
+        let populatedStageCount = 0;
+
+        state.stages.forEach((stg, sIdx) => {
+          const title = stg.title.trim();
+          const steps = stg.items.map((r) => r.text.trim()).filter(Boolean);
+          const touched = Boolean(title) || steps.length > 0;
+          if (touched) populatedStageCount += 1;
+
+          if (touched && !title) {
+            errors[`stg-${sIdx}.title`] = 'חובה למלא כותרת לשלב.';
+            list.push({
+              id: `stg-${sIdx}.title`,
+              kind: 'missing',
+              label: `כותרת שלב ${sIdx + 1}`,
+              section: 'instructions',
+            });
+          }
+          if (touched && steps.length === 0) {
+            errors[`stg-${sIdx}.items`] = 'חובה למלא לפחות הוראה אחת בשלב.';
+            list.push({
+              id: `stg-${sIdx}.items`,
+              kind: 'missing',
+              label: `הוראות (${title || `שלב ${sIdx + 1}`})`,
+              section: 'instructions',
+            });
+          }
+          if (title && steps.length > 0) {
+            validStages.push({ title, instructions: steps });
+          }
         });
-      } else {
-        collectedSections = validSections;
-      }
-    } else {
-      const items: Array<{ amount: number | null; unit: string; item: string }> = [];
-      let nonBlankCount = 0;
-      state.flatIngredients.forEach((row, idx) => {
-        if (row.item.trim() || row.amount.trim() || row.unit.trim()) nonBlankCount += 1;
-        const parsed = validateIngredientRow(row, `flat-${idx}`, idx + 1);
-        if (parsed) items.push(parsed);
-      });
 
-      if (nonBlankCount === 0) {
-        errors.ingredients = 'חובה להוסיף לפחות מצרך אחד.';
-        errors['flat-0.item'] = 'חובה להוסיף לפחות מצרך אחד.';
-        list.push({ id: 'ingredients', kind: 'missing', label: 'מצרכים', section: 'ingredients' });
-      } else {
-        collectedFlatIngredients = items;
-      }
-    }
-
-    // Instructions validation
-    let collectedFlatInstructions: string[] | undefined;
-    let collectedStages: Array<{ title: string; instructions: string[] }> | undefined;
-
-    if (state.isStagedInstructions) {
-      const validStages: Array<{ title: string; instructions: string[] }> = [];
-      let populatedStageCount = 0;
-
-      state.stages.forEach((stg, sIdx) => {
-        const title = stg.title.trim();
-        const steps = stg.items.map((r) => r.text.trim()).filter(Boolean);
-        const touched = Boolean(title) || steps.length > 0;
-        if (touched) populatedStageCount += 1;
-
-        if (touched && !title) {
-          errors[`stg-${sIdx}.title`] = 'חובה למלא כותרת לשלב.';
+        if (!isDraft && (populatedStageCount < MIN_SECTIONS || validStages.length < MIN_SECTIONS)) {
+          errors.instructions = 'צריך לפחות 2 שלבים, לכל אחד כותרת והוראה.';
           list.push({
-            id: `stg-${sIdx}.title`,
-            kind: 'missing',
-            label: `כותרת שלב ${sIdx + 1}`,
+            id: 'stages-rule',
+            kind: 'rule',
+            label: 'צריך לפחות 2 שלבי הכנה, לכל אחד כותרת והוראה.',
             section: 'instructions',
           });
+        } else if (validStages.length > 0) {
+          collectedStages = validStages;
         }
-        if (touched && steps.length === 0) {
-          errors[`stg-${sIdx}.items`] = 'חובה למלא לפחות הוראה אחת בשלב.';
+      } else {
+        const steps = state.flatInstructions.map((r) => r.text.trim()).filter(Boolean);
+        if (!isDraft && steps.length === 0) {
+          errors.instructions = 'חובה למלא תהליך הכנה.';
+          errors['step-0'] = 'חובה למלא לפחות שלב הכנה אחד.';
           list.push({
-            id: `stg-${sIdx}.items`,
+            id: 'instructions',
             kind: 'missing',
-            label: `הוראות (${title || `שלב ${sIdx + 1}`})`,
+            label: 'הוראות הכנה',
             section: 'instructions',
           });
+        } else {
+          collectedFlatInstructions = steps;
         }
-        if (title && steps.length > 0) {
-          validStages.push({ title, instructions: steps });
+      }
+
+      const comments = state.comments.map((c) => c.text.trim()).filter(Boolean);
+
+      const candidate: RecipeFormCollectedData = {
+        name,
+        ...(description ? { description } : { description: '' }),
+        category,
+        difficulty,
+        ...(mainIngredient ? { mainIngredient } : { mainIngredient: '' }),
+        prepTime: Number.isInteger(prepNum) ? prepNum : 0,
+        waitTime: Number.isInteger(waitNum) ? waitNum : 0,
+        servings: Number.isInteger(servingsNum) ? servingsNum : 0,
+        ...(servingsUnit ? { servingsUnit } : { servingsUnit: '' }),
+        tags,
+        comments,
+        ...(attribution ? { attribution } : { attribution: '' }),
+        relatedRecipes: state.relatedRecipes.slice(0, MAX_RELATED_RECIPES),
+        ...(collectedSections
+          ? { ingredientSections: collectedSections }
+          : { ingredients: collectedFlatIngredients || [] }),
+        ...(collectedStages
+          ? { stages: collectedStages }
+          : { instructions: collectedFlatInstructions || [] }),
+        images: state.images,
+        imagesToDelete: state.imagesToDelete,
+        mediaItemsOrdered: state.mediaItems,
+        mediaToDelete: state.mediaToDelete,
+        ...(directPublish ? { directPublish: true } : {}),
+      };
+
+      // Cross-check completeness with shared @cookbook/core `missingRequiredFields` (publish mode only)
+      if (!isDraft) {
+        const coreMissing = missingRequiredFields({
+          ...candidate,
+          prepTime: candidate.prepTime > 0 ? candidate.prepTime : null,
+          servings: candidate.servings > 0 ? candidate.servings : null,
+        });
+        for (const key of coreMissing) {
+          if (!errors[key]) {
+            errors[key] = 'שדה חובה';
+            list.push({
+              id: `core-${key}`,
+              kind: 'missing',
+              label: key,
+              section:
+                key === 'ingredients'
+                  ? 'ingredients'
+                  : key === 'instructions'
+                    ? 'instructions'
+                    : 'details',
+            });
+          }
         }
-      });
-
-      if (populatedStageCount < MIN_SECTIONS || validStages.length < MIN_SECTIONS) {
-        errors.instructions = 'צריך לפחות 2 שלבים, לכל אחד כותרת והוראה.';
-        list.push({
-          id: 'stages-rule',
-          kind: 'rule',
-          label: 'צריך לפחות 2 שלבי הכנה, לכל אחד כותרת והוראה.',
-          section: 'instructions',
-        });
-      } else {
-        collectedStages = validStages;
       }
-    } else {
-      const steps = state.flatInstructions.map((r) => r.text.trim()).filter(Boolean);
-      if (steps.length === 0) {
-        errors.instructions = 'חובה למלא תהליך הכנה.';
-        errors['step-0'] = 'חובה למלא לפחות שלב הכנה אחד.';
-        list.push({
-          id: 'instructions',
-          kind: 'missing',
-          label: 'הוראות הכנה',
-          section: 'instructions',
-        });
-      } else {
-        collectedFlatInstructions = steps;
-      }
-    }
 
-    const comments = state.comments.map((c) => c.text.trim()).filter(Boolean);
-
-    const candidate: RecipeFormCollectedData = {
-      name,
-      ...(description ? { description } : { description: '' }),
-      category,
-      difficulty,
-      ...(mainIngredient ? { mainIngredient } : { mainIngredient: '' }),
-      prepTime: Number.isInteger(prepNum) ? prepNum : 0,
-      waitTime: Number.isInteger(waitNum) ? waitNum : 0,
-      servings: Number.isInteger(servingsNum) ? servingsNum : 0,
-      ...(servingsUnit ? { servingsUnit } : { servingsUnit: '' }),
-      tags,
-      comments,
-      ...(attribution ? { attribution } : { attribution: '' }),
-      relatedRecipes: state.relatedRecipes.slice(0, MAX_RELATED_RECIPES),
-      ...(collectedSections
-        ? { ingredientSections: collectedSections }
-        : { ingredients: collectedFlatIngredients || [] }),
-      ...(collectedStages
-        ? { stages: collectedStages }
-        : { instructions: collectedFlatInstructions || [] }),
-      images: state.images,
-      imagesToDelete: state.imagesToDelete,
-      mediaItemsOrdered: state.mediaItems,
-      mediaToDelete: state.mediaToDelete,
-      ...(directPublish ? { directPublish: true } : {}),
-    };
-
-    // Cross-check completeness with shared @cookbook/core `missingRequiredFields`
-    const coreMissing = missingRequiredFields({
-      ...candidate,
-      prepTime: candidate.prepTime > 0 ? candidate.prepTime : null,
-      servings: candidate.servings > 0 ? candidate.servings : null,
-    });
-    for (const key of coreMissing) {
-      if (!errors[key]) {
-        errors[key] = 'שדה חובה';
-        list.push({
-          id: `core-${key}`,
-          kind: 'missing',
-          label: key,
-          section:
-            key === 'ingredients'
-              ? 'ingredients'
-              : key === 'instructions'
-                ? 'instructions'
-                : 'details',
-        });
-      }
-    }
-
-    const valid = Object.keys(errors).length === 0;
-    return { valid, data: valid ? candidate : null, errors, problems: list };
-  }, [state, directPublish]);
+      const valid = Object.keys(errors).length === 0;
+      return { valid, data: valid ? candidate : null, errors, problems: list };
+    },
+    [state, directPublish, allowDraft],
+  );
 
   const scrollToSection = useCallback((section: 'details' | 'ingredients' | 'instructions') => {
     const targetY = formBodyYRef.current + (sectionYRef.current[section] ?? 0);
@@ -1379,6 +1414,19 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
       resetToEmpty: doResetEmpty,
       resetToInitial: doResetInitial,
       submit: handleSubmitPress,
+      highlightMissingForPublish() {
+        const result = validateAndCollect('publish');
+        setFieldErrors(result.errors);
+        setProblems(result.problems);
+        jumpIdxRef.current = 0;
+        if (isPreview) {
+          setIsPreview(false);
+          onPreviewChange?.(false);
+          scheduleScroll(() => scrollRef.current?.scrollTo({ y: 0, animated: true }), 80);
+        } else {
+          scrollRef.current?.scrollTo({ y: 0, animated: true });
+        }
+      },
       requestClear,
       isDirty: () => isDirtyNow,
       markClean: () => {
@@ -1390,6 +1438,10 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
       doResetEmpty,
       doResetInitial,
       handleSubmitPress,
+      validateAndCollect,
+      isPreview,
+      onPreviewChange,
+      scheduleScroll,
       requestClear,
       isDirtyNow,
       state,

@@ -71,6 +71,10 @@ export interface RecipeContentProps {
   onTitleLayout?: (bottomY: number) => void;
   /** Hide the Cook Mode action bar & panel (used for WYSIWYG Preview inside RecipeForm). */
   hideCookMode?: boolean;
+  /** True when the author is viewing their own incomplete private draft. */
+  isOwnerDraft?: boolean;
+  /** Opens edit mode from compact author add-section placeholder cards. */
+  onEditRecipe?: () => void;
   servingsTestIDPrefix?: string;
   cookModeToggleTestID?: string;
 }
@@ -165,6 +169,8 @@ export function RecipeContent({
   mealAction,
   onTitleLayout,
   hideCookMode = false,
+  isOwnerDraft = false,
+  onEditRecipe,
   servingsTestIDPrefix = '',
   cookModeToggleTestID = 'cook-mode-toggle',
 }: RecipeContentProps) {
@@ -483,8 +489,8 @@ export function RecipeContent({
         ) : null}
       </View>
 
-      {/* Compact Action Bar + Non-Destructive Cook Mode Step Navigator (pushes photo & details down when ON) */}
-      {!hideCookMode ? (
+      {/* Compact Action Bar + Non-Destructive Cook Mode Step Navigator (hide Cook Mode when no steps; keep My Meal enabled!) */}
+      {!hideCookMode && cookSteps.length > 0 ? (
         <CookModePanel
           enabled={cookMode}
           onToggle={handleToggleCookMode}
@@ -496,6 +502,8 @@ export function RecipeContent({
           secondaryAction={mealAction}
           toggleTestID={cookModeToggleTestID}
         />
+      ) : mealAction ? (
+        <View style={styles.mealOnlyRow}>{mealAction}</View>
       ) : null}
 
       {/* Hero Photo Carousel */}
@@ -507,190 +515,241 @@ export function RecipeContent({
         />
       ) : null}
 
-      {/* 3-Cell Editorial Metadata Strip + Tap-to-Expand Attribution */}
-      <View style={[styles.metaStrip, shadows.level1]}>
-        <View style={styles.metaCellsRow}>
-          <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
-            <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
-              זמן הכנה
-            </Text>
-            <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-              {formatCookingTime(recipe.prepTime || 0)}
-            </Text>
-          </View>
+      {/* Editorial Metadata Strip (only populated cells when draft; full 3 cells when complete) */}
+      {(() => {
+        const hasPrep = typeof recipe.prepTime === 'number' && recipe.prepTime > 0;
+        const hasWait = typeof recipe.waitTime === 'number' && recipe.waitTime > 0;
+        const hasDiff = Boolean(recipe.difficulty && recipe.difficulty.trim());
+        const hasAttr = Boolean(recipe.attribution && recipe.attribution.trim());
+        const showAllThree = hasPrep && hasDiff;
+        const cells: Array<{ key: string; label: string; value: string }> = showAllThree
+          ? [
+              { key: 'prep', label: 'זמן הכנה', value: formatCookingTime(recipe.prepTime || 0) },
+              { key: 'wait', label: 'זמן המתנה', value: formatCookingTime(recipe.waitTime || 0) },
+              { key: 'diff', label: 'רמת קושי', value: recipe.difficulty || '-' },
+            ]
+          : [
+              ...(hasPrep
+                ? [
+                    {
+                      key: 'prep',
+                      label: 'זמן הכנה',
+                      value: formatCookingTime(recipe.prepTime || 0),
+                    },
+                  ]
+                : []),
+              ...(hasWait
+                ? [
+                    {
+                      key: 'wait',
+                      label: 'זמן המתנה',
+                      value: formatCookingTime(recipe.waitTime || 0),
+                    },
+                  ]
+                : []),
+              ...(hasDiff
+                ? [{ key: 'diff', label: 'רמת קושי', value: recipe.difficulty || '' }]
+                : []),
+            ];
 
-          <View style={[styles.metaCell, styles.metaCellBorderEnd]}>
-            <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
-              זמן המתנה
-            </Text>
-            <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-              {formatCookingTime(recipe.waitTime || 0)}
-            </Text>
-          </View>
+        if (cells.length === 0 && !hasAttr) return null;
 
-          <View style={styles.metaCell}>
-            <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
-              רמת קושי
-            </Text>
-            <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-              {recipe.difficulty || '—'}
-            </Text>
-          </View>
-        </View>
+        return (
+          <View style={[styles.metaStrip, shadows.level1]}>
+            {cells.length > 0 ? (
+              <View style={styles.metaCellsRow}>
+                {cells.map((cell, idx) => (
+                  <View
+                    key={cell.key}
+                    style={[styles.metaCell, idx < cells.length - 1 && styles.metaCellBorderEnd]}
+                  >
+                    <Text style={styles.metaKey} maxFontSizeMultiplier={1.2}>
+                      {cell.label}
+                    </Text>
+                    <Text style={styles.metaVal} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                      {cell.value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
 
-        {recipe.attribution && recipe.attribution.trim() ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={attributionExpanded ? 'כיווץ מקור המתכון' : 'הרחבת מקור המתכון'}
-            onPress={() => setAttributionExpanded((v) => !v)}
-            style={({ pressed }) => [
-              styles.attributionRow,
-              pressed && styles.attributionRowPressed,
-            ]}
-          >
-            <Text style={styles.attributionLabel} maxFontSizeMultiplier={1.2}>
-              מקור:
-            </Text>
-            <Text
-              style={styles.attributionText}
-              numberOfLines={attributionExpanded ? undefined : 1}
-            >
-              {renderAttributionSegments(recipe.attribution.trim())}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {/* Ingredients & Interactive Servings Stepper */}
-      <Card style={styles.sectionCard}>
-        <View style={styles.ingredientsHeader}>
-          <View style={styles.ingredientsTitleCol}>
-            <Text style={styles.sectionTitle}>מצרכים</Text>
-            {servings !== baseServings ? (
+            {hasAttr ? (
               <Pressable
-                testID={`${servingsTestIDPrefix}servings-reset-btn`}
-                onPress={() => applyServings(baseServings)}
-                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={attributionExpanded ? 'כיווץ מקור המתכון' : 'הרחבת מקור המתכון'}
+                onPress={() => setAttributionExpanded((v) => !v)}
+                style={({ pressed }) => [
+                  styles.attributionRow,
+                  cells.length === 0 && styles.attributionRowNoBorder,
+                  pressed && styles.attributionRowPressed,
+                ]}
               >
-                <Text style={styles.resetServingsLink} maxFontSizeMultiplier={1.25}>
-                  {`איפוס למקור (${baseServings})`}
+                <Text style={styles.attributionLabel} maxFontSizeMultiplier={1.2}>
+                  מקור:
+                </Text>
+                <Text
+                  style={styles.attributionText}
+                  numberOfLines={attributionExpanded ? undefined : 1}
+                >
+                  {renderAttributionSegments(recipe.attribution!.trim())}
                 </Text>
               </Pressable>
             ) : null}
           </View>
+        );
+      })()}
 
-          <View style={styles.servingsGroup}>
-            <Text style={styles.servingsUnitLabel} maxFontSizeMultiplier={1.2}>
-              {recipe.servingsUnit || 'מנות'}
-            </Text>
-            <View style={styles.stepperPill}>
-              <PressableScale
-                variant="icon"
-                testID={`${servingsTestIDPrefix}servings-dec-btn`}
-                disabled={servings <= 1}
-                onPress={() => applyServings(servings - 1)}
-                accessibilityRole="button"
-                accessibilityLabel="פחות מנות"
-                style={[styles.stepperBtn, servings <= 1 && styles.stepperBtnDisabled]}
-              >
-                <Ionicons
-                  name="remove"
-                  size={17}
-                  color={servings <= 1 ? colors.ink4 : colors.ink}
-                />
-              </PressableScale>
-
-              <TextInput
-                testID={`${servingsTestIDPrefix}servings-value`}
-                value={servingsInput}
-                onFocus={() => {
-                  servingsFocusedRef.current = true;
-                }}
-                onChangeText={handleServingsTextChange}
-                onBlur={handleServingsInputBlur}
-                onSubmitEditing={handleServingsInputBlur}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                selectTextOnFocus
-                maxLength={4}
-                accessibilityLabel="מספר מנות"
-                style={styles.servingsInput}
-              />
-
-              <PressableScale
-                variant="icon"
-                testID={`${servingsTestIDPrefix}servings-inc-btn`}
-                onPress={() => applyServings(servings + 1)}
-                accessibilityRole="button"
-                accessibilityLabel="יותר מנות"
-                style={styles.stepperBtn}
-              >
-                <Ionicons name="add" size={17} color={colors.ink} />
-              </PressableScale>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.ingredientsList}>
-          {ingredientSections.map((section) => (
-            <View key={`ing-sec-${section.sectionIndex}`} style={styles.ingredientSectionWrap}>
-              {section.title ? (
-                <View
-                  testID={`ingredient-section-${section.sectionIndex}`}
-                  collapsable={false}
-                  style={styles.ingredientSectionHeader}
+      {/* Ingredients & Interactive Servings Stepper (or compact Author Add-Ingredients card) */}
+      {ingredientSections.length > 0 ? (
+        <Card style={styles.sectionCard}>
+          <View style={styles.ingredientsHeader}>
+            <View style={styles.ingredientsTitleCol}>
+              <Text style={styles.sectionTitle}>מצרכים</Text>
+              {recipe.servings && recipe.servings > 0 && servings !== baseServings ? (
+                <Pressable
+                  testID={`${servingsTestIDPrefix}servings-reset-btn`}
+                  onPress={() => applyServings(baseServings)}
+                  hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
                 >
-                  <View style={styles.ingredientSectionDot} />
-                  <Text style={styles.ingredientSectionTitle}>{section.title}</Text>
-                </View>
+                  <Text style={styles.resetServingsLink} maxFontSizeMultiplier={1.25}>
+                    {`איפוס למקור (${baseServings})`}
+                  </Text>
+                </Pressable>
               ) : null}
+            </View>
 
-              {section.items.map((ing, localIdx) => {
-                const isChecked = Boolean(checkedIngredients[ing.globalIndex]);
-                const isLastInSection = localIdx === section.items.length - 1;
-                return (
-                  <Pressable
-                    key={`ing-row-${ing.globalIndex}`}
-                    testID={`ingredient-row-${ing.globalIndex}`}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isChecked }}
-                    onPress={() => onToggleIngredient(ing.globalIndex)}
-                    style={[styles.ingredientRow, isLastInSection && styles.ingredientRowLast]}
+            {recipe.servings && recipe.servings > 0 ? (
+              <View style={styles.servingsGroup}>
+                <Text style={styles.servingsUnitLabel} maxFontSizeMultiplier={1.2}>
+                  {recipe.servingsUnit || 'מנות'}
+                </Text>
+                <View style={styles.stepperPill}>
+                  <PressableScale
+                    variant="icon"
+                    testID={`${servingsTestIDPrefix}servings-dec-btn`}
+                    disabled={servings <= 1}
+                    onPress={() => applyServings(servings - 1)}
+                    accessibilityRole="button"
+                    accessibilityLabel="פחות מנות"
+                    style={[styles.stepperBtn, servings <= 1 && styles.stepperBtnDisabled]}
                   >
-                    <View style={[styles.checkboxBox, isChecked && styles.checkboxBoxChecked]}>
-                      {isChecked ? (
-                        <Ionicons name="checkmark" size={13} color={colors.buttonColor} />
-                      ) : null}
-                    </View>
+                    <Ionicons
+                      name="remove"
+                      size={17}
+                      color={servings <= 1 ? colors.ink4 : colors.ink}
+                    />
+                  </PressableScale>
 
-                    {hasAnyQuantity && (ing.amount || ing.unit) ? (
-                      <View style={styles.qtyWrap}>
-                        {ing.amount ? (
-                          <Text
-                            testID={`ingredient-amount-${ing.globalIndex}`}
-                            style={[styles.amountText, isChecked && styles.textChecked]}
-                          >
-                            {ing.amount}
-                          </Text>
-                        ) : null}
-                        {ing.unit ? (
-                          <Text style={[styles.unitText, isChecked && styles.textChecked]}>
-                            {ing.unit}
-                          </Text>
+                  <TextInput
+                    testID={`${servingsTestIDPrefix}servings-value`}
+                    value={servingsInput}
+                    onFocus={() => {
+                      servingsFocusedRef.current = true;
+                    }}
+                    onChangeText={handleServingsTextChange}
+                    onBlur={handleServingsInputBlur}
+                    onSubmitEditing={handleServingsInputBlur}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    selectTextOnFocus
+                    maxLength={4}
+                    accessibilityLabel="מספר מנות"
+                    style={styles.servingsInput}
+                  />
+
+                  <PressableScale
+                    variant="icon"
+                    testID={`${servingsTestIDPrefix}servings-inc-btn`}
+                    onPress={() => applyServings(servings + 1)}
+                    accessibilityRole="button"
+                    accessibilityLabel="יותר מנות"
+                    style={styles.stepperBtn}
+                  >
+                    <Ionicons name="add" size={17} color={colors.ink} />
+                  </PressableScale>
+                </View>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.ingredientsList}>
+            {ingredientSections.map((section) => (
+              <View key={`ing-sec-${section.sectionIndex}`} style={styles.ingredientSectionWrap}>
+                {section.title ? (
+                  <View
+                    testID={`ingredient-section-${section.sectionIndex}`}
+                    collapsable={false}
+                    style={styles.ingredientSectionHeader}
+                  >
+                    <View style={styles.ingredientSectionDot} />
+                    <Text style={styles.ingredientSectionTitle}>{section.title}</Text>
+                  </View>
+                ) : null}
+
+                {section.items.map((ing, localIdx) => {
+                  const isChecked = Boolean(checkedIngredients[ing.globalIndex]);
+                  const isLastInSection = localIdx === section.items.length - 1;
+                  return (
+                    <Pressable
+                      key={`ing-row-${ing.globalIndex}`}
+                      testID={`ingredient-row-${ing.globalIndex}`}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: isChecked }}
+                      onPress={() => onToggleIngredient(ing.globalIndex)}
+                      style={[styles.ingredientRow, isLastInSection && styles.ingredientRowLast]}
+                    >
+                      <View style={[styles.checkboxBox, isChecked && styles.checkboxBoxChecked]}>
+                        {isChecked ? (
+                          <Ionicons name="checkmark" size={13} color={colors.buttonColor} />
                         ) : null}
                       </View>
-                    ) : null}
 
-                    <Text style={[styles.ingredientName, isChecked && styles.textChecked]}>
-                      {ing.item}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      </Card>
+                      {hasAnyQuantity && (ing.amount || ing.unit) ? (
+                        <View style={styles.qtyWrap}>
+                          {ing.amount ? (
+                            <Text
+                              testID={`ingredient-amount-${ing.globalIndex}`}
+                              style={[styles.amountText, isChecked && styles.textChecked]}
+                            >
+                              {ing.amount}
+                            </Text>
+                          ) : null}
+                          {ing.unit ? (
+                            <Text style={[styles.unitText, isChecked && styles.textChecked]}>
+                              {ing.unit}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ) : null}
+
+                      <Text style={[styles.ingredientName, isChecked && styles.textChecked]}>
+                        {ing.item}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </Card>
+      ) : isOwnerDraft && onEditRecipe ? (
+        <PressableScale
+          testID="draft-add-ingredients-btn"
+          accessibilityRole="button"
+          accessibilityLabel="הוספת מצרכים"
+          onPress={onEditRecipe}
+          style={styles.addSectionCard}
+        >
+          <View style={styles.addSectionTextCol}>
+            <Text style={styles.addSectionTitle}>הוספת מצרכים</Text>
+            <Text style={styles.addSectionSub}>לחצו להוספת רשימת המצרכים למתכון</Text>
+          </View>
+          <View style={styles.addSectionPlus}>
+            <Ionicons name="add" size={20} color={colors.primaryDark} />
+          </View>
+        </PressableScale>
+      ) : null}
 
       {/* Preparation Instructions (Flat or Multi-Stage) */}
       {instructionStages.length > 0 ? (
@@ -762,6 +821,22 @@ export function RecipeContent({
             ))}
           </View>
         </Card>
+      ) : isOwnerDraft && onEditRecipe && stepMedia.length === 0 ? (
+        <PressableScale
+          testID="draft-add-instructions-btn"
+          accessibilityRole="button"
+          accessibilityLabel="הוספת הוראות הכנה"
+          onPress={onEditRecipe}
+          style={styles.addSectionCard}
+        >
+          <View style={styles.addSectionTextCol}>
+            <Text style={styles.addSectionTitle}>הוספת הוראות הכנה</Text>
+            <Text style={styles.addSectionSub}>לחצו להוספת שלבי ההכנה למתכון</Text>
+          </View>
+          <View style={styles.addSectionPlus}>
+            <Ionicons name="add" size={20} color={colors.primaryDark} />
+          </View>
+        </PressableScale>
       ) : null}
 
       {/* Step Media Carousel ("טיפים מצולמים:") */}
@@ -1323,5 +1398,49 @@ const styles = StyleSheet.create({
     color: colors.ink2,
     lineHeight: 23,
     textAlign: 'left',
+  },
+  mealOnlyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  attributionRowNoBorder: {
+    borderTopWidth: 0,
+  },
+  addSectionCard: {
+    backgroundColor: colors.surface1,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.primaryBright,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  addSectionTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  addSectionTitle: {
+    fontSize: typeScale.step0,
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+    textAlign: 'left',
+  },
+  addSectionSub: {
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.body,
+    color: colors.ink3,
+    textAlign: 'left',
+  },
+  addSectionPlus: {
+    width: 32,
+    height: 32,
+    borderRadius: radii.pill,
+    backgroundColor: statusColors.approvedBg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

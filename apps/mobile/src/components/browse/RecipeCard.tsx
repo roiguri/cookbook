@@ -15,6 +15,8 @@ import {
   calculateTotalTime,
   formatCookingTime,
   getLocalizedCategoryName,
+  getRecipeCompleteness,
+  isDraftRecipe,
 } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import {
   getRecipeStatus,
@@ -101,9 +103,11 @@ export const RecipeCard = React.memo(function RecipeCard({
   const hasImages = Array.isArray(recipe.images) && recipe.images.length > 0;
   const totalTime = calculateTotalTime(recipe.prepTime, recipe.waitTime);
   const timeText = totalTime > 0 ? formatCookingTime(totalTime) : '';
-  const categoryLabel = getLocalizedCategoryName(recipe.category);
+  const categoryLabel = recipe.category ? getLocalizedCategoryName(recipe.category) : '';
   const placeholderImage = getCategoryPlaceholderImage(recipe.category);
   const statusDisplay = resolveStatusDisplay(recipe, hideStatuses);
+  const isDraft = Boolean(recipe.ownView) && isDraftRecipe(recipe);
+  const draftCompleteness = isDraft ? getRecipeCompleteness(recipe) : null;
   const isCompactMode = compact && !hasImages;
 
   const handleCardPress = () => {
@@ -195,6 +199,15 @@ export const RecipeCard = React.memo(function RecipeCard({
             </View>
           ) : null}
 
+          {isDraft ? (
+            <View style={styles.draftOverlay} pointerEvents="none">
+              <View testID={`recipe-draft-badge-${recipe.id}`} style={styles.draftPill}>
+                <Ionicons name="create-outline" size={11} color={statusColors.pendingText} />
+                <Text style={styles.draftPillText}>טיוטה</Text>
+              </View>
+            </View>
+          ) : null}
+
           {showFavorite || showAddToMeal ? (
             <View style={[styles.actionsOverlay, dense && styles.actionsOverlayDense]}>
               {renderActions()}
@@ -260,6 +273,14 @@ export const RecipeCard = React.memo(function RecipeCard({
               {recipe.difficulty}
             </Text>
           ) : null}
+
+          {!timeText && !recipe.difficulty && draftCompleteness ? (
+            <Text style={styles.draftMetaText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {draftCompleteness.missingCount === 1
+                ? 'חסר פרט אחד'
+                : `חסרים ${draftCompleteness.missingCount} פרטים`}
+            </Text>
+          ) : null}
         </View>
 
         {footerSlot ?? null}
@@ -293,6 +314,33 @@ const styles = StyleSheet.create({
     bottom: spacing.sm,
     start: spacing.sm,
     maxWidth: '88%',
+  },
+  draftOverlay: {
+    position: 'absolute',
+    top: spacing.sm,
+    start: spacing.sm,
+  },
+  draftPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: statusColors.pendingBg,
+    borderWidth: 1,
+    borderColor: colors.caution,
+  },
+  draftPillText: {
+    fontSize: 10.5,
+    ...fontStyles.bodyBold,
+    color: statusColors.pendingText,
+    includeFontPadding: false,
+  },
+  draftMetaText: {
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.bodyMedium,
+    color: statusColors.pendingText,
   },
   actionsOverlay: {
     position: 'absolute',

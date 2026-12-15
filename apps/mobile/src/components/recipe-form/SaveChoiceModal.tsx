@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { STAGE } from '@cookbook/core/recipe-model';
+import type { RecipeCompleteness } from '@cookbook/core/recipe-utils/recipe-data-utils';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { Button, PressableScale } from '@/components/ui';
 
@@ -16,7 +17,9 @@ export interface SaveChoiceModalProps {
   visible: boolean;
   defaultStage?: RecipeSaveStage;
   submitting?: boolean;
+  completeness?: RecipeCompleteness | null;
   onConfirm: (choice: SaveChoiceResult) => void;
+  onReturnToComplete?: () => void;
   onCancel: () => void;
 }
 
@@ -26,11 +29,14 @@ export function SaveChoiceModal({
   visible,
   defaultStage = STAGE.TESTED,
   submitting = false,
+  completeness = null,
   onConfirm,
+  onReturnToComplete,
   onCancel,
 }: SaveChoiceModalProps) {
   const [stage, setStage] = useState<RecipeSaveStage>(defaultStage);
   const [submit, setSubmit] = useState<boolean>(false);
+  const isDraft = Boolean(completeness && !completeness.isComplete);
 
   // Reset choices to defaults each time the dialog opens
   useEffect(() => {
@@ -40,8 +46,9 @@ export function SaveChoiceModal({
     }
   }, [visible, defaultStage]);
 
+  const effectiveSubmit = isDraft ? false : submit;
   const whereText = stage === STAGE.TO_TRY ? 'יישמר ב־״לנסות״' : 'יישמר ב־״הספרייה שלי״';
-  const showToTrySubmitWarning = submit && stage === STAGE.TO_TRY;
+  const showToTrySubmitWarning = effectiveSubmit && stage === STAGE.TO_TRY;
 
   return (
     <Modal
@@ -115,41 +122,51 @@ export function SaveChoiceModal({
               <PressableScale
                 testID="save-choice-private-btn"
                 accessibilityRole="radio"
-                accessibilityState={{ selected: !submit }}
-                accessibilityLabel="שמירה פרטית — רק אני"
+                accessibilityState={{ selected: !effectiveSubmit }}
+                accessibilityLabel="שמירה פרטית - רק אני"
                 disabled={submitting}
                 onPress={() => setSubmit(false)}
-                style={[styles.optionCard, !submit && styles.optionCardSelected]}
+                style={[styles.optionCard, !effectiveSubmit && styles.optionCardSelected]}
               >
                 <View style={styles.optionHeader}>
                   <Ionicons
-                    name={!submit ? 'radio-button-on' : 'radio-button-off'}
+                    name={!effectiveSubmit ? 'radio-button-on' : 'radio-button-off'}
                     size={18}
-                    color={!submit ? colors.primaryDark : colors.ink4}
+                    color={!effectiveSubmit ? colors.primaryDark : colors.ink4}
                   />
                   <Text style={styles.optionTitle}>רק אני</Text>
                 </View>
-                <Text style={styles.optionSubtitle}>שמירה פרטית</Text>
+                <Text style={styles.optionSubtitle}>
+                  {isDraft ? 'שמירה כטיוטה' : 'שמירה פרטית'}
+                </Text>
               </PressableScale>
 
               <PressableScale
                 testID="save-choice-submit-btn"
                 accessibilityRole="radio"
-                accessibilityState={{ selected: submit }}
+                accessibilityState={{ selected: effectiveSubmit, disabled: submitting || isDraft }}
                 accessibilityLabel="שמירה ושליחה למשפחה"
-                disabled={submitting}
-                onPress={() => setSubmit(true)}
-                style={[styles.optionCard, submit && styles.optionCardSelected]}
+                disabled={submitting || isDraft}
+                onPress={() => {
+                  if (!isDraft) setSubmit(true);
+                }}
+                style={[
+                  styles.optionCard,
+                  effectiveSubmit && styles.optionCardSelected,
+                  isDraft && styles.optionCardDisabled,
+                ]}
               >
                 <View style={styles.optionHeader}>
                   <Ionicons
-                    name={submit ? 'radio-button-on' : 'radio-button-off'}
+                    name={effectiveSubmit ? 'radio-button-on' : 'radio-button-off'}
                     size={18}
-                    color={submit ? colors.primaryDark : colors.ink4}
+                    color={effectiveSubmit ? colors.primaryDark : colors.ink4}
                   />
                   <Text style={styles.optionTitle}>כל המשפחה</Text>
                 </View>
-                <Text style={styles.optionSubtitle}>שמירה ושליחה</Text>
+                <Text style={[styles.optionSubtitle, isDraft && styles.optionSubtitleDraft]}>
+                  {isDraft ? 'דרושה השלמה' : 'שמירה ושליחה'}
+                </Text>
               </PressableScale>
             </View>
           </View>
@@ -157,14 +174,34 @@ export function SaveChoiceModal({
           {/* Live summary & soft warning */}
           <View
             testID="save-choice-summary"
-            style={[styles.summaryBox, showToTrySubmitWarning && styles.summaryBoxWarn]}
+            style={[
+              styles.summaryBox,
+              (showToTrySubmitWarning || isDraft) && styles.summaryBoxWarn,
+            ]}
           >
-            {showToTrySubmitWarning ? (
+            {isDraft && completeness ? (
+              <>
+                <Text style={styles.summaryText}>
+                  יישמר כ<Text style={styles.summaryBold}>טיוטה</Text>{' '}
+                  {stage === STAGE.TO_TRY ? 'ב״לנסות״' : 'ב״הספרייה שלי״'}. כדי לשלוח לכל המשפחה{' '}
+                  {completeness.summary}.
+                </Text>
+                {onReturnToComplete ? (
+                  <Pressable
+                    testID="save-choice-complete-btn"
+                    onPress={onReturnToComplete}
+                    style={styles.completeLinkWrap}
+                  >
+                    <Text style={styles.completeLinkText}>חזרה לטופס להשלמה</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : showToTrySubmitWarning ? (
               <Text style={styles.summaryText}>
-                {whereText} ויישלח לאישור מנהל. עוד לא ניסיתם את המתכון — כדאי לנסות קודם, אבל אפשר
+                {whereText} ויישלח לאישור מנהל. עוד לא ניסיתם את המתכון, כדאי לנסות קודם אבל אפשר
                 לשלוח בכל זאת.
               </Text>
-            ) : submit ? (
+            ) : effectiveSubmit ? (
               <Text style={styles.summaryText}>
                 {whereText} ויישלח לאישור מנהל להוספה לספר המשפחתי.
               </Text>
@@ -187,11 +224,11 @@ export function SaveChoiceModal({
             />
             <Button
               testID="save-choice-confirm-btn"
-              label={submit ? 'שמירה ושליחה' : 'שמירה'}
+              label={effectiveSubmit ? 'שמירה ושליחה' : isDraft ? 'שמירת טיוטה' : 'שמירה'}
               variant="primary"
               loading={submitting}
               disabled={submitting}
-              onPress={() => onConfirm({ stage, submit })}
+              onPress={() => onConfirm({ stage, submit: effectiveSubmit })}
               style={styles.actionBtn}
             />
           </View>
@@ -257,6 +294,12 @@ const styles = StyleSheet.create({
     borderColor: colors.primaryDark,
     backgroundColor: statusColors.approvedBg,
   },
+  optionCardDisabled: {
+    opacity: 0.6,
+    borderStyle: 'dashed',
+    borderColor: colors.caution,
+    backgroundColor: colors.surface0,
+  },
   optionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -276,6 +319,20 @@ const styles = StyleSheet.create({
     textAlign: 'left',
     paddingStart: 22,
     includeFontPadding: false,
+  },
+  optionSubtitleDraft: {
+    color: statusColors.pendingText,
+    ...fontStyles.bodyBold,
+  },
+  completeLinkWrap: {
+    marginTop: spacing.xs,
+    alignSelf: 'flex-start',
+  },
+  completeLinkText: {
+    fontSize: typeScale.stepMinus1,
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+    textDecorationLine: 'underline',
   },
   summaryBox: {
     paddingVertical: spacing.md,

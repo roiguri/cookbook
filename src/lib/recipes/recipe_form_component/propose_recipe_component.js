@@ -16,6 +16,7 @@
 
 import { RecipeService, VISIBILITY, STAGE } from '../../../js/services/recipes/recipe-service.js';
 import { RecipeSubmissionService } from '../../../js/services/recipes/recipe-submission-service.js';
+import { getRecipeCompleteness } from '../../../js/utils/recipes/recipe-data-utils.js';
 import authService from '../../../js/services/auth/auth-service.js';
 import { logError, getErrorMessage } from '../../../js/utils/error-handler.js';
 import { showToast } from '../../notifications/toast-notification/toast-notification.js';
@@ -79,7 +80,7 @@ class ProposeRecipeComponent extends HTMLElement {
               עברו על הפרטים לפני השמירה. בשמירה הוא יסומן ״עוד לא נוסה״ — אפשר לשנות.
             </div>
           </div>
-          <recipe-form-component hide-actions></recipe-form-component>
+          <recipe-form-component hide-actions ${authService.isApproved() ? 'allow-draft' : ''}></recipe-form-component>
         </div>
       </loading-spinner>
       `;
@@ -91,16 +92,28 @@ class ProposeRecipeComponent extends HTMLElement {
 
     // Approved family choose: cooked yet? (library / To try) and private or
     // submitted. Plain users can only propose (tested, submitted).
+    const formComponent = this.shadowRoot.querySelector('recipe-form-component');
+    const completeness = getRecipeCompleteness({
+      ...recipeData,
+      prepTime: recipeData.prepTime > 0 ? recipeData.prepTime : null,
+      servings: recipeData.servings > 0 ? recipeData.servings : null,
+    });
     const choice = authService.isApproved()
-      ? await askSaveChoice({ defaultStage: this.imported ? STAGE.TO_TRY : STAGE.TESTED })
+      ? await askSaveChoice({
+          defaultStage: this.imported ? STAGE.TO_TRY : STAGE.TESTED,
+          completeness,
+        })
       : { stage: STAGE.TESTED, submit: true };
     if (!choice) return;
+    if (choice.returnToComplete) {
+      formComponent?.highlightMissingForPublish?.();
+      return;
+    }
 
     try {
       spinner.setAttribute('active', '');
       const user = authService.getCurrentUser();
       const uploadedBy = user?.uid || 'anonymous';
-      const formComponent = this.shadowRoot.querySelector('recipe-form-component');
 
       const {
         images: formImages,

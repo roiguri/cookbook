@@ -5,6 +5,7 @@ import { ActiveMealService } from '../../js/services/meals/active-meal-service.j
 import { RecipeService, STAGE, VISIBILITY } from '../../js/services/recipes/recipe-service.js';
 import { RecipeShareService } from '../../js/services/recipes/recipe-share-service.js';
 import { RecipeSubmissionService } from '../../js/services/recipes/recipe-submission-service.js';
+import { getRecipeCompleteness } from '../../js/utils/recipes/recipe-data-utils.js';
 import { getRecipeStatus, RECIPE_STATUS } from '../../js/utils/recipes/recipe-status.js';
 import { recipeShareText } from '../../js/utils/recipes/recipe-text.js';
 import { shareOrCopy } from '../../js/utils/share.js';
@@ -250,15 +251,16 @@ export default {
       }
     });
 
-    // Owner: edit — the same editor (with preview) the manager dashboard uses,
+    // Owner: edit - the same editor (with preview) the manager dashboard uses,
     // without publishing on save. `onSaved` runs after a successful save.
-    const openEditor = async (onSaved) => {
+    const openEditor = async (onSaved, { allowDraft = false } = {}) => {
       this.closeMenu();
       await import('../../lib/recipes/recipe_preview_modal/edit_preview_recipe.js');
       container.querySelector('edit-preview-recipe')?.remove();
       const editor = document.createElement('edit-preview-recipe');
       editor.setAttribute('recipe-id', currentId());
       editor.setAttribute('start-mode', 'edit');
+      if (allowDraft) editor.setAttribute('allow-draft', '');
       container.appendChild(editor);
       editor.addEventListener('recipe-updated', async () => {
         await onSaved?.();
@@ -266,7 +268,11 @@ export default {
       });
       requestAnimationFrame(() => editor.openModal());
     };
-    editBtn?.addEventListener('click', () => openEditor());
+    editBtn?.addEventListener('click', () =>
+      openEditor(undefined, {
+        allowDraft: this.currentRecipe?.visibility !== VISIBILITY.PUBLISHED,
+      }),
+    );
 
     // Owner: a rejected recipe is fixed in the editor, then sent back to the queue.
     resubmitBtn?.addEventListener('click', () =>
@@ -288,9 +294,23 @@ export default {
       this.closeMenu();
       await this._componentsReady;
       const recipe = this.currentRecipe;
+      const completeness = recipe ? getRecipeCompleteness(recipe) : null;
+      if (completeness && !completeness.isComplete) {
+        const missingList = completeness.missingFields.map((f) => f.label).join(' · ');
+        const goToEdit = await this.getConfirmModal().confirm(
+          `מתכונים בספר המשפחתי כוללים את כל הפרטים הנדרשים. חסרים: ${missingList}.`,
+          'כדי לפרסם יש להשלים את המתכון',
+          'לעריכה והשלמה',
+          'סגירה',
+        );
+        if (goToEdit) {
+          void openEditor(undefined, { allowDraft: true });
+        }
+        return;
+      }
       const untested = recipe?.stage === STAGE.TO_TRY;
       const confirmed = await this.getConfirmModal().confirm(
-        (untested ? 'עוד לא ניסיתם את המתכון — אפשר לשלוח בכל זאת, אבל כדאי לנסות קודם. ' : '') +
+        (untested ? 'עוד לא ניסיתם את המתכון, אפשר לשלוח בכל זאת אבל כדאי לנסות קודם. ' : '') +
           'מנהל יעבור על המתכון ויאשר אותו. עד אז הוא נשאר פרטי ואפשר להמשיך לערוך.',
         'לשלוח לספר המשפחתי?',
         'שליחה',

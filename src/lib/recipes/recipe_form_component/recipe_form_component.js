@@ -292,14 +292,28 @@ class RecipeFormComponent extends HTMLElement {
    * error banner.
    * @returns {boolean} whether the form is valid
    */
-  validateForm() {
+  validateForm({ mode } = {}) {
     this.collectFormData();
+    const effectiveMode = mode || (this.hasAttribute('allow-draft') ? 'draft' : 'publish');
+    const isDraft = effectiveMode === 'draft';
 
     let allErrors = {};
     let isValid = true;
     for (const field of this._fieldList) {
       if (typeof field.validate !== 'function') continue;
-      const result = field.validate();
+      // In draft mode, empty ingredients/instructions sections are allowed while metadata
+      // validates name-only + format checks on filled optional fields.
+      if (isDraft && (field === this._fields.ingredients || field === this._fields.instructions)) {
+        const val = typeof field.getValue === 'function' ? field.getValue() : null;
+        const isEmpty =
+          !val ||
+          (Array.isArray(val) && val.length === 0) ||
+          (typeof val === 'object' &&
+            !Array.isArray(val) &&
+            Object.values(val).every((v) => !v || (Array.isArray(v) && v.length === 0)));
+        if (isEmpty) continue;
+      }
+      const result = field.validate({ mode: effectiveMode });
       if (!result.isValid) isValid = false;
       Object.assign(allErrors, result.errors);
     }
@@ -324,6 +338,14 @@ class RecipeFormComponent extends HTMLElement {
     }
 
     return isValid;
+  }
+
+  /**
+   * Highlights all missing publish fields in the form (used when returning from
+   * Save Choice or Publish-Blocked dialog to complete a draft).
+   */
+  highlightMissingForPublish() {
+    this.validateForm({ mode: 'publish' });
   }
 
   /**

@@ -188,19 +188,33 @@ class RecipeMetadataFields extends FormFieldMixin(HTMLElement) {
    * validate() contract.
    * @returns {{ isValid: boolean, errors: Object }}
    */
-  validate() {
-    const { errors } = validateRecipeData(this.getValue());
+  validate({ mode = 'publish' } = {}) {
+    const isDraft = mode === 'draft';
+    const rawVal = this.getValue();
+    const prepRaw = this.shadowRoot.getElementById('prep-time').value.trim();
+    const servingsRaw = this.shadowRoot.getElementById('servings')?.value?.trim() ?? '';
+
+    const valueForValidation = isDraft
+      ? {
+          ...rawVal,
+          prepTime: prepRaw === '' ? undefined : rawVal.prepTime,
+          servings: servingsRaw === '' ? undefined : rawVal.servings,
+        }
+      : rawVal;
+
+    const { errors } = validateRecipeData(valueForValidation, { mode });
     const filtered = {};
     METADATA_KEYS.forEach((key) => {
       if (errors[key]) filtered[key] = errors[key];
     });
 
-    // Prep time is required and must be positive. The central validator accepts
-    // 0 (>= 0), and an empty field coerces to 0 in getValue(), so enforce the
-    // required-positive rule at the form level. Wait time stays optional (0 ok).
-    const prepRaw = this.shadowRoot.getElementById('prep-time').value.trim();
-    if (!prepRaw || Number(prepRaw) <= 0) {
-      filtered.prepTime = 'חובה למלא זמן הכנה.';
+    // Prep time is required and must be positive for publish; in draft mode only validate when filled.
+    if (!isDraft) {
+      if (!prepRaw || Number(prepRaw) <= 0) {
+        filtered.prepTime = 'חובה למלא זמן הכנה.';
+      }
+    } else if (prepRaw && Number(prepRaw) <= 0) {
+      filtered.prepTime = 'זמן הכנה צריך להיות מספר גדול מ-0.';
     }
 
     return { isValid: Object.keys(filtered).length === 0, errors: filtered };
