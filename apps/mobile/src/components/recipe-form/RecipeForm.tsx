@@ -1864,6 +1864,7 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
     <View style={styles.root}>
       <ScrollView
         ref={scrollRef}
+        style={styles.scroll}
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -3381,6 +3382,9 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
 
 const styles = StyleSheet.create({
   root: {
+    flex: 1,
+  },
+  scroll: {
     flex: 1,
   },
   aiImportBanner: {
