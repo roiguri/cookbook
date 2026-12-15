@@ -273,6 +273,10 @@ export const recipeCardStyles = `
     content: '· ';
 }
 
+.badge.difficulty:first-child::before {
+    content: none;
+}
+
 .badge.difficulty .icon {
     text-transform: capitalize;
 }
@@ -485,6 +489,23 @@ export const recipeCardStyles = `
 @keyframes loading {
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }
+}
+
+.draft-badge {
+    position: absolute;
+    bottom: 10px;
+    inset-inline-start: 10px;
+    z-index: 3;
+    padding: 3px 9px;
+    border-radius: var(--r-pill, 999px);
+    background: var(--neutral);
+    border: 1px solid var(--caution);
+    color: var(--ink-2);
+    font-family: var(--font-ui-he);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    pointer-events: none;
 }
 
 /* ---- Error state ---- */

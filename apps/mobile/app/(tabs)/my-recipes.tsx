@@ -45,7 +45,7 @@ import { RecipeShareService } from '@/services/recipes/recipe-share-service';
 import { RecipeSubmissionService } from '@/services/recipes/recipe-submission-service';
 import { FavoritesService } from '@/services/users/favorites-service';
 
-type LibraryViewId = 'all' | 'mine' | 'saved' | 'shared' | 'to-try';
+type LibraryViewId = 'all' | 'mine' | 'drafts' | 'saved' | 'shared' | 'to-try';
 
 interface LibraryRecipe {
   id: string;
@@ -92,6 +92,12 @@ const VIEW_CONFIGS: Record<LibraryViewId, ViewCopyConfig> = {
     emptyTitle: 'עוד לא כתבתם מתכונים',
     emptyText: 'כתבו מתכון משלכם, או ייבאו אחד מקישור או מתמונה.',
   },
+  drafts: {
+    label: 'טיוטות',
+    testID: 'library-chip-drafts',
+    emptyTitle: 'אין כרגע טיוטות',
+    emptyText: 'מתכונים פרטיים ששמרתם לפני שהשלמתם את כל הפרטים יופיעו כאן.',
+  },
   saved: {
     label: 'שמרתי',
     testID: 'library-chip-saved',
@@ -115,7 +121,7 @@ const VIEW_CONFIGS: Record<LibraryViewId, ViewCopyConfig> = {
   },
 };
 
-const SCOPE_ORDER: LibraryViewId[] = ['all', 'mine', 'saved', 'shared', 'to-try'];
+const SCOPE_ORDER: LibraryViewId[] = ['all', 'mine', 'drafts', 'saved', 'shared', 'to-try'];
 
 // Type-safe wrapper matching runtime signature buildLibraryViews(mine, saved, shared) in @cookbook/core
 const computeLibraryViews = buildLibraryViews as unknown as (
@@ -244,6 +250,7 @@ export default function MyRecipesScreen() {
   const [views, setViews] = useState<Record<LibraryViewId, LibraryRecipe[]>>({
     all: [],
     mine: [],
+    drafts: [],
     saved: [],
     shared: [],
     'to-try': [],
@@ -425,6 +432,7 @@ export default function MyRecipesScreen() {
     () => ({
       all: views.all.length,
       mine: views.mine.length,
+      drafts: views.drafts.length,
       saved: views.saved.length,
       shared: views.shared.length,
       'to-try': views['to-try'].length,
