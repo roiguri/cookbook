@@ -45,6 +45,7 @@ import {
   getTimeClass,
   getDifficultyClass,
   formatRecipeData,
+  isDraftRecipe,
 } from '../../../js/utils/recipes/recipe-data-utils.js';
 import { getPlaceholderImageUrl } from '../../../js/utils/recipes/recipe-image-utils.js';
 import { RecipeService } from '../../../js/services/recipes/recipe-service.js';
@@ -675,6 +676,12 @@ class RecipeCard extends HTMLElement {
       if (sharedBy) badge.setAttribute('name', (sharedBy.name || '').trim().split(/\s+/)[0]);
       photo.appendChild(badge);
     }
+    if (this._recipeData?.ownView && isDraftRecipe(this._recipeData) && photo) {
+      const draftPill = document.createElement('span');
+      draftPill.className = 'draft-badge';
+      draftPill.textContent = 'טיוטה';
+      photo.appendChild(draftPill);
+    }
 
     // "Mark tested" on the reader's own to-try recipe, where the list asks for it
     // (the library) — whatever its badge (a pending recipe can still be to try).
@@ -726,21 +733,39 @@ class RecipeCard extends HTMLElement {
     }
 
     if (categoryBadge) {
-      categoryBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeCategory} ${category}`;
-      categoryBadge.textContent = getLocalizedCategoryName(category);
-    }
-
-    if (timeBadge) {
-      timeBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeTime} ${timeClass}`;
-      timeBadge.textContent = formatCookingTime(totalTime);
-    }
-
-    if (difficultyBadge) {
-      difficultyBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeDifficulty} ${difficultyClass}`;
-      const iconSpan = difficultyBadge.querySelector('.icon');
-      if (iconSpan) {
-        iconSpan.textContent = `${this._getDifficultyIcon()} ${difficulty}`;
+      if (category) {
+        categoryBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeCategory} ${category}`;
+        categoryBadge.textContent = getLocalizedCategoryName(category);
+      } else {
+        categoryBadge.remove();
       }
+    }
+
+    const hasTime = Number.isFinite(totalTime) && totalTime > 0;
+    if (timeBadge) {
+      if (hasTime) {
+        timeBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeTime} ${timeClass}`;
+        timeBadge.textContent = formatCookingTime(totalTime);
+      } else {
+        timeBadge.remove();
+      }
+    }
+
+    const hasDifficulty = Boolean(difficulty && String(difficulty).trim());
+    if (difficultyBadge) {
+      if (hasDifficulty) {
+        difficultyBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeDifficulty} ${difficultyClass}`;
+        const iconSpan = difficultyBadge.querySelector('.icon');
+        if (iconSpan) {
+          iconSpan.textContent = `${this._getDifficultyIcon()} ${difficulty}`;
+        }
+      } else {
+        difficultyBadge.remove();
+      }
+    }
+
+    if (!hasTime && !hasDifficulty) {
+      clone.querySelector('.recipe-meta')?.remove();
     }
 
     this.shadowRoot.appendChild(clone);

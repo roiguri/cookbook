@@ -82,7 +82,18 @@ declare module '@cookbook/core' {
   export function buildLibraryViews(params: any): any;
 
   // recipe-utils/recipe-data-utils.js
+  export interface RecipeCompletenessField {
+    key: string;
+    label: string;
+  }
+  export interface RecipeCompleteness {
+    isComplete: boolean;
+    missingFields: RecipeCompletenessField[];
+    missingCount: number;
+    summary: string;
+  }
   export const CATEGORY_ICONS: Record<string, string>;
+  export const RECIPE_COMPLETENESS_FIELDS: ReadonlyArray<RecipeCompletenessField>;
   export function calculateTotalTime(prep?: number, wait?: number): number;
   export function extractIngredientNamesFromSections(recipe: any): string[];
   export function formatCookingTime(minutes?: number): string;
@@ -90,8 +101,14 @@ declare module '@cookbook/core' {
   export function getCategoryIcon(category: string): string;
   export function getDifficultyClass(difficulty: string): string;
   export function getLocalizedCategoryName(category: string): string;
+  export function getRecipeCompleteness(recipe: any): RecipeCompleteness;
   export function getTimeClass(minutes: number): string;
-  export function validateRecipeData(data: any): { valid: boolean; errors: string[] };
+  export function isDraftRecipe(recipe: any): boolean;
+  export function isRecipeComplete(recipe: any): boolean;
+  export function validateRecipeData(
+    data: any,
+    options?: { mode?: 'publish' | 'draft' },
+  ): { isValid: boolean; errors: Record<string, any> };
 
   // recipe-utils/recipe-diff-utils.js
   export function buildApplyPayload(recipe: any, proposedChanges: any): any;
@@ -249,9 +266,11 @@ declare module '@cookbook/core/recipe-utils/library-views' {
 }
 
 declare module '@cookbook/core/recipe-utils/recipe-data-utils' {
+  export type { RecipeCompleteness, RecipeCompletenessField } from '@cookbook/core';
   export {
     CATEGORY_ICONS,
     CATEGORY_MAP,
+    RECIPE_COMPLETENESS_FIELDS,
     calculateTotalTime,
     extractIngredientNamesFromSections,
     formatCookingTime,
@@ -259,7 +278,10 @@ declare module '@cookbook/core/recipe-utils/recipe-data-utils' {
     getCategoryIcon,
     getDifficultyClass,
     getLocalizedCategoryName,
+    getRecipeCompleteness,
     getTimeClass,
+    isDraftRecipe,
+    isRecipeComplete,
     validateRecipeData,
   } from '@cookbook/core';
 }
