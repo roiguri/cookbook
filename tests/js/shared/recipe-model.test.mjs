@@ -30,6 +30,7 @@ const SERVER_OWNED = [
   'updatedAt',
   'images',
   'mediaInstructions',
+  'stepTimers',
 ];
 
 const errorFields = (result) => result.errors.map((e) => e.field);

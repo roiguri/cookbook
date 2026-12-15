@@ -1,4 +1,4 @@
-const { createClient, requireRecipeText } = require('../client');
+const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
 const { RECIPE_SCHEMA, IMAGE_EXTRACTION_PROMPT, validateRecipeData } = require('../recipe-schema');
 
 /**
@@ -19,7 +19,7 @@ async function extractRecipeFromImage(images) {
 
   try {
     const response = await client.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: DEFAULT_GEMINI_MODEL,
       contents: [{ parts: [{ text: IMAGE_EXTRACTION_PROMPT }, ...imageParts] }],
       config: {
         responseMimeType: 'application/json',

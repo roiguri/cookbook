@@ -12,7 +12,7 @@
 /**
  * @typedef {'web' | 'mobile' | 'android' | 'ios'} TipPlatform
  * @typedef {'primary' | 'secondary' | 'caution' | 'neutral'} TipTone
- * @typedef {'cook-mode' | 'widgets' | 'share-import' | 'my-meal' | 'private-recipes' | 'suggest-edit' | 'notifications' | 'onboarding'} TipPreviewType
+ * @typedef {'cook-mode' | 'cook-timers' | 'widgets' | 'share-import' | 'my-meal' | 'private-recipes' | 'suggest-edit' | 'notifications' | 'onboarding'} TipPreviewType
  * @typedef {{ type: 'route', route: string, label: string } | { type: 'pin-widget', label: string } | { type: 'replay-onboarding', label: string }} TipAction
  * @typedef {{
  *   id: string,
@@ -46,6 +46,24 @@ export const COOKBOOK_TIPS = Object.freeze([
       'המסך נשאר דלוק ומציג את שלבי ההכנה בצורה נקייה',
       'פותחים את רשימת המצרכים בכל רגע מבלי לצאת מהקונטקסט',
       'מסמנים מצרכים ושלבים שהושלמו תוך כדי בישול',
+    ],
+    platforms: ['mobile'],
+    action: { type: 'route', route: '/categories', label: 'לבחירת מתכון' },
+  },
+  {
+    id: 'cook-mode-timers',
+    version: '0.9.0',
+    icon: 'timer-outline',
+    tone: 'primary',
+    preview: 'cook-timers',
+    title: 'טיימרים חכמים',
+    teaser: 'הפעלת טיימר בלחיצה מכל שלב, גם ברקע ובמסך הנעול',
+    headline: 'טיימרים מדויקים שנשארים איתכם לאורך כל הבישול',
+    steps: [
+      'במצב בישול, זמני ההכנה בכל שלב מופיעים ככפתור מוכן להפעלה בלחיצה',
+      'אפשר להפעיל כמה טיימרים במקביל או לפתוח טיימר מהיר מכפתור השעון',
+      'הטיימרים רצים ברקע ומופיעים בבועה צפה ובהתראות גם כשעוברים אפליקציה',
+      'אפשר לבחור את צליל הטיימר האהוב עליכם מתוך צלילי המטבח',
     ],
     platforms: ['mobile'],
     action: { type: 'route', route: '/categories', label: 'לבחירת מתכון' },
