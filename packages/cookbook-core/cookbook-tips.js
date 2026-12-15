@@ -1,0 +1,298 @@
+/**
+ * Shared Cookbook Tips & "What's New" release registry (#450).
+ *
+ * Single source of truth for both versioned release highlights (shown once
+ * after an app update) and evergreen feature guides (always browsable in
+ * the "טיפים ומדריכים" hub). Consumed by Mobile today and ready for Web (#477).
+ *
+ * Version numbers are strictly internal (used only to detect unseen updates)
+ * and are never displayed in user-facing UI copy.
+ */
+
+/**
+ * @typedef {'web' | 'mobile' | 'android' | 'ios'} TipPlatform
+ * @typedef {'primary' | 'secondary' | 'caution' | 'neutral'} TipTone
+ * @typedef {'cook-mode' | 'widgets' | 'share-import' | 'my-meal' | 'private-recipes' | 'suggest-edit' | 'notifications' | 'onboarding'} TipPreviewType
+ * @typedef {{ type: 'route', route: string, label: string } | { type: 'pin-widget', label: string } | { type: 'replay-onboarding', label: string }} TipAction
+ * @typedef {{
+ *   id: string,
+ *   version: string | null,
+ *   icon: string,
+ *   tone: TipTone,
+ *   preview: TipPreviewType,
+ *   title: string,
+ *   teaser: string,
+ *   headline: string,
+ *   steps: string[],
+ *   platforms: TipPlatform[],
+ *   action?: TipAction,
+ * }} CookbookTip
+ */
+
+/** @type {ReadonlyArray<CookbookTip>} */
+export const COOKBOOK_TIPS = Object.freeze([
+  // --- New in 0.9.0 ---
+  {
+    id: 'cook-mode',
+    version: '0.9.0',
+    icon: 'flame-outline',
+    tone: 'caution',
+    preview: 'cook-mode',
+    title: 'מצב בישול',
+    teaser: 'מסך דלוק, שלבים ברורים ומצרכים נגישים בלחיצה',
+    headline: 'מבשלים בנוחות עם המצרכים תמיד בהישג יד',
+    steps: [
+      'פותחים כל מתכון ולוחצים על "מצב בישול"',
+      'המסך נשאר דלוק ומציג את שלבי ההכנה בצורה נקייה',
+      'פותחים את רשימת המצרכים בכל רגע מבלי לצאת מהקונטקסט',
+      'מסמנים מצרכים ושלבים שהושלמו תוך כדי בישול',
+    ],
+    platforms: ['mobile'],
+    action: { type: 'route', route: '/categories', label: 'לבחירת מתכון' },
+  },
+  {
+    id: 'android-widgets',
+    version: '0.9.0',
+    icon: 'grid-outline',
+    tone: 'primary',
+    preview: 'widgets',
+    title: 'וידג׳טים למסך הבית',
+    teaser: 'קיצורי דרך, הצעת מתכון יומית וחיפוש מהיר ממסך הבית',
+    headline: 'גישה מהירה למתכונים ולהצעות יומיות ישירות ממסך הבית',
+    steps: [
+      'בוחרים למעלה את הווידג׳ט שרוצים: קיצורי דרך, מה נבשל היום או חיפוש מהיר',
+      'לוחצים "הוספה למסך הבית" או מוסיפים בלחיצה ארוכה על מסך הבית',
+      'אפשר גם להצמיד מתכון אהוב ישירות ממסך המתכון עצמו',
+    ],
+    platforms: ['android'],
+    action: { type: 'pin-widget', label: 'הוספה למסך הבית' },
+  },
+  {
+    id: 'share-background-import',
+    version: '0.9.0',
+    icon: 'sparkles-outline',
+    tone: 'primary',
+    preview: 'share-import',
+    title: 'ייבוא חכם ברקע',
+    teaser: 'שתפו תמונה, קישור או יוטיוב והמשיכו להשתמש בטלפון',
+    headline: 'משתפים מתכון מכל מקום וממשיכים כרגיל',
+    steps: [
+      'לוחצים "שתף" מתמונה, מקישור לאתר או מסרטון יוטיוב ובוחרים את האפליקציה',
+      'הייבוא רץ ברקע בזמן שממשיכים להשתמש באפליקציה או בטלפון כרגיל',
+      'מקבלים התראה כשהמתכון מוכן לעריכה ושמירה ב"הספרייה שלי"',
+    ],
+    platforms: ['mobile'],
+    action: { type: 'route', route: '/propose-recipe?openImport=1', label: 'לייבוא מתכון' },
+  },
+
+  // --- Evergreen features ---
+  {
+    id: 'my-meal',
+    version: null,
+    icon: 'restaurant-outline',
+    tone: 'primary',
+    preview: 'my-meal',
+    title: 'הארוחה שלי',
+    teaser: 'מתכננים ארוחה שלמה ורשימת קניות אחת',
+    headline: 'מתכננים ארוחה שלמה עם רשימת קניות מאוחדת',
+    steps: [
+      'לוחצים "הוספה לארוחה שלי" בכל מתכון שרוצים להכין',
+      'עוברים בקלות בין כל מתכוני הארוחה ממסך אחד',
+      'מרכזים את כל המצרכים ברשימה אחת משולבת ואפילו משתפים אותה לקניות',
+    ],
+    platforms: ['web', 'mobile'],
+    action: { type: 'route', route: '/my-meal', label: 'לארוחה שלי' },
+  },
+  {
+    id: 'private-recipes-sharing',
+    version: null,
+    icon: 'lock-closed-outline',
+    tone: 'neutral',
+    preview: 'private-recipes',
+    title: 'הספרייה שלי',
+    teaser: 'מתכונים פרטיים ושיתוף עם מי שבוחרים',
+    headline: 'שומרים מתכונים אישיים ומשתפים עם מי שבוחרים',
+    steps: [
+      'שומרים מתכון חדש כפרטי ב"הספרייה שלי"',
+      'משתפים מתכון פרטי עם בני משפחה ספציפיים מתפריט הפעולות',
+      'אם המתכון מוצלח, אפשר לשתף עם כל המשפחה!',
+    ],
+    platforms: ['web', 'mobile'],
+    action: { type: 'route', route: '/my-recipes', label: 'לספרייה שלי' },
+  },
+  {
+    id: 'suggest-edit',
+    version: null,
+    icon: 'create-outline',
+    tone: 'secondary',
+    preview: 'suggest-edit',
+    title: 'הצעת עריכה',
+    teaser: 'מציעים שיפורים למתכונים משפחתיים',
+    headline: 'מצאתם שדרוג למתכון? מציעים עריכה בקלות',
+    steps: [
+      'פותחים מתכון משפחתי ולוחצים על תפריט שלוש הנקודות',
+      'בוחרים "הצע עריכה" וכותבים את השינוי המוצע',
+      'מקבלים התראה ברגע שההצעה מאושרת והמתכון מתעדכן',
+    ],
+    platforms: ['web', 'mobile'],
+    action: { type: 'route', route: '/categories', label: 'לעיון במתכונים' },
+  },
+  {
+    id: 'custom-notifications',
+    version: null,
+    icon: 'notifications-outline',
+    tone: 'caution',
+    preview: 'notifications',
+    title: 'התראות חכמות',
+    teaser: 'בוחרים בדיוק על מה לקבל עדכון',
+    headline: 'בוחרים בדיוק על מה לקבל עדכון',
+    steps: [
+      'נכנסים ללשונית "עוד" ואל אזור ההתראות',
+      'מדליקים או מכבים כל קטגוריה בנפרד (מתכונים, תגובות, ייבוא)',
+      'ההעדפות נשמרות בחשבון ומסתנכרנות אוטומטית',
+    ],
+    platforms: ['web', 'mobile'],
+    action: { type: 'route', route: '/more', label: 'להגדרות התראות' },
+  },
+  {
+    id: 'onboarding',
+    version: null,
+    icon: 'compass-outline',
+    tone: 'neutral',
+    preview: 'onboarding',
+    title: 'סיור היכרות',
+    teaser: 'צפייה מחדש במסכי הפתיחה של האפליקציה',
+    headline: 'סיור קצר להיכרות עם ספר המתכונים',
+    steps: [
+      'צפו מחדש במסכי הפתיחה וההיכרות של האפליקציה',
+      'הגדירו בקלות הרשאות התראות או הוסיפו וידג׳טים למסך הבית',
+    ],
+    platforms: ['mobile'],
+    action: { type: 'replay-onboarding', label: 'הפעלת סיור היכרות' },
+  },
+]);
+
+/**
+ * Parses a SemVer string like "0.9.1" or "v1.2.3-beta.1" into [major, minor, patch].
+ * @param {string | null | undefined} raw
+ * @returns {[number, number, number] | null}
+ */
+export function parseSemver(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^v/i, '').split('-')[0];
+  const parts = cleaned.split('.');
+  if (parts.length < 2 || parts.length > 3) return null;
+  const nums = [Number(parts[0]), Number(parts[1]), Number(parts[2] ?? 0)];
+  if (nums.some((n) => !Number.isInteger(n) || n < 0)) return null;
+  return /** @type {[number, number, number]} */ (nums);
+}
+
+/**
+ * Compares two SemVer strings. Returns -1 if a < b, 0 if equal, 1 if a > b.
+ * @param {string} a
+ * @param {string} b
+ * @returns {-1 | 0 | 1}
+ */
+export function compareSemver(a, b) {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa && !pb) return 0;
+  if (!pa) return -1;
+  if (!pb) return 1;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+/**
+ * Checks whether a tip applies to the given runtime platform ('android' | 'ios' | 'web').
+ * @param {CookbookTip} tip
+ * @param {'android' | 'ios' | 'web'} platform
+ * @returns {boolean}
+ */
+export function matchesTipPlatform(tip, platform) {
+  if (!tip || !Array.isArray(tip.platforms)) return false;
+  if (tip.platforms.includes(platform)) return true;
+  if ((platform === 'android' || platform === 'ios') && tip.platforms.includes('mobile')) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns all tips (versioned + evergreen) applicable to `platform`.
+ * @param {'android' | 'ios' | 'web'} platform
+ * @param {ReadonlyArray<CookbookTip>} [catalog]
+ * @returns {CookbookTip[]}
+ */
+export function getTipsForPlatform(platform, catalog = COOKBOOK_TIPS) {
+  return catalog.filter((tip) => matchesTipPlatform(tip, platform));
+}
+
+/**
+ * Returns all unseen "What's New" tips for an app upgrade (`lastSeenVersion` -> `currentVersion`),
+ * sorted newest version first.
+ *
+ * @param {{
+ *   lastSeenVersion: string | null | undefined,
+ *   currentVersion: string | null | undefined,
+ *   platform: 'android' | 'ios' | 'web',
+ *   catalog?: ReadonlyArray<CookbookTip>,
+ * }} params
+ * @returns {CookbookTip[]}
+ */
+export function getUnseenWhatsNewTips({
+  lastSeenVersion,
+  currentVersion,
+  platform,
+  catalog = COOKBOOK_TIPS,
+}) {
+  if (!lastSeenVersion || !currentVersion) return [];
+  if (!parseSemver(lastSeenVersion) || !parseSemver(currentVersion)) return [];
+  if (compareSemver(currentVersion, lastSeenVersion) <= 0) return [];
+
+  const matched = catalog.filter(
+    (tip) =>
+      typeof tip.version === 'string' &&
+      matchesTipPlatform(tip, platform) &&
+      compareSemver(tip.version, lastSeenVersion) > 0 &&
+      compareSemver(tip.version, currentVersion) <= 0,
+  );
+
+  return matched
+    .map((tip, index) => ({ tip, index }))
+    .sort((a, b) => {
+      const cmp = compareSemver(
+        /** @type {string} */ (b.tip.version),
+        /** @type {string} */ (a.tip.version),
+      );
+      return cmp !== 0 ? cmp : a.index - b.index;
+    })
+    .map((entry) => entry.tip);
+}
+
+/**
+ * Groups platform-filtered tips into versioned releases (newest first) and evergreen tips.
+ * @param {ReadonlyArray<CookbookTip>} tips
+ * @returns {{ releases: Array<{ version: string, tips: CookbookTip[] }>, evergreen: CookbookTip[] }}
+ */
+export function groupTipsByVersion(tips) {
+  const byVersion = new Map();
+  const evergreen = [];
+
+  for (const tip of tips) {
+    if (tip.version) {
+      if (!byVersion.has(tip.version)) byVersion.set(tip.version, []);
+      byVersion.get(tip.version).push(tip);
+    } else {
+      evergreen.push(tip);
+    }
+  }
+
+  const releases = [...byVersion.entries()]
+    .sort(([va], [vb]) => compareSemver(vb, va))
+    .map(([version, versionTips]) => ({ version, tips: versionTips }));
+
+  return { releases, evergreen };
+}
