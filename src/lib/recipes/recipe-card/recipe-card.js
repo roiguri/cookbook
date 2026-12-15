@@ -733,21 +733,39 @@ class RecipeCard extends HTMLElement {
     }
 
     if (categoryBadge) {
-      categoryBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeCategory} ${category}`;
-      categoryBadge.textContent = getLocalizedCategoryName(category);
-    }
-
-    if (timeBadge) {
-      timeBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeTime} ${timeClass}`;
-      timeBadge.textContent = formatCookingTime(totalTime);
-    }
-
-    if (difficultyBadge) {
-      difficultyBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeDifficulty} ${difficultyClass}`;
-      const iconSpan = difficultyBadge.querySelector('.icon');
-      if (iconSpan) {
-        iconSpan.textContent = `${this._getDifficultyIcon()} ${difficulty}`;
+      if (category) {
+        categoryBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeCategory} ${category}`;
+        categoryBadge.textContent = getLocalizedCategoryName(category);
+      } else {
+        categoryBadge.remove();
       }
+    }
+
+    const hasTime = Number.isFinite(totalTime) && totalTime > 0;
+    if (timeBadge) {
+      if (hasTime) {
+        timeBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeTime} ${timeClass}`;
+        timeBadge.textContent = formatCookingTime(totalTime);
+      } else {
+        timeBadge.remove();
+      }
+    }
+
+    const hasDifficulty = Boolean(difficulty && String(difficulty).trim());
+    if (difficultyBadge) {
+      if (hasDifficulty) {
+        difficultyBadge.className = `${RECIPE_CARD_CONFIG.CSS_CLASSES.badge} ${RECIPE_CARD_CONFIG.CSS_CLASSES.badgeDifficulty} ${difficultyClass}`;
+        const iconSpan = difficultyBadge.querySelector('.icon');
+        if (iconSpan) {
+          iconSpan.textContent = `${this._getDifficultyIcon()} ${difficulty}`;
+        }
+      } else {
+        difficultyBadge.remove();
+      }
+    }
+
+    if (!hasTime && !hasDifficulty) {
+      clone.querySelector('.recipe-meta')?.remove();
     }
 
     this.shadowRoot.appendChild(clone);
