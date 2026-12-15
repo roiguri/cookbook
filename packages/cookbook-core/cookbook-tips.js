@@ -82,7 +82,7 @@ export const COOKBOOK_TIPS = Object.freeze([
       'מקבלים התראה כשהמתכון מוכן לעריכה ושמירה ב"הספרייה שלי"',
     ],
     platforms: ['mobile'],
-    action: { type: 'route', route: '/propose-recipe', label: 'לייבוא מתכון' },
+    action: { type: 'route', route: '/propose-recipe?openImport=1', label: 'לייבוא מתכון' },
   },
 
   // --- Evergreen features ---
@@ -101,7 +101,7 @@ export const COOKBOOK_TIPS = Object.freeze([
       'מרכזים את כל המצרכים ברשימה אחת משולבת ואפילו משתפים אותה לקניות',
     ],
     platforms: ['web', 'mobile'],
-    action: { type: 'route', route: '/my-meal', label: 'להארוחה שלי' },
+    action: { type: 'route', route: '/my-meal', label: 'לארוחה שלי' },
   },
   {
     id: 'private-recipes-sharing',
@@ -118,7 +118,7 @@ export const COOKBOOK_TIPS = Object.freeze([
       'אם המתכון מוצלח, אפשר לשתף עם כל המשפחה!',
     ],
     platforms: ['web', 'mobile'],
-    action: { type: 'route', route: '/my-recipes', label: 'להספרייה שלי' },
+    action: { type: 'route', route: '/my-recipes', label: 'לספרייה שלי' },
   },
   {
     id: 'suggest-edit',

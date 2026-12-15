@@ -3,38 +3,30 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getTipsForPlatform, type TipTone } from '@cookbook/core/cookbook-tips';
-import { colors, fontStyles, radii, spacing, statusColors } from '@/theme';
+import { getTipsForPlatform } from '@cookbook/core/cookbook-tips';
+import { colors, fontStyles, radii, shadows, spacing, statusColors } from '@/theme';
 import { useWhatsNew } from '@/context/WhatsNewContext';
 
 const WHATS_NEW_HERO = require('../assets/onboarding/whats_new_hero.jpg');
 
-function toneColors(tone: TipTone): { bg: string; fg: string } {
-  switch (tone) {
-    case 'primary':
-      return { bg: statusColors.approvedBg, fg: statusColors.approvedText };
-    case 'secondary':
-      return { bg: statusColors.rejectedBg, fg: statusColors.rejectedText };
-    case 'caution':
-      return { bg: statusColors.pendingBg, fg: statusColors.pendingText };
-    default:
-      return { bg: statusColors.sharedBg, fg: statusColors.sharedText };
-  }
-}
-
 /**
- * Pixel-Tips-style "טיפים ומדריכים" Hub:
- * - Wide watercolor Hero card for "מה חדש" (opens the standard What's New ModalSheet)
- * - Clean 2-column borderless tile grid for all features (tapping opens `/tip-guide`)
+ * Cookbook "טיפים ומדריכים" Hub:
+ * - Full-bleed editorial Hero card for "מה חדש" (opens the standard What's New ModalSheet)
+ * - Consistent sage-and-parchment double-inset Cookbook cards with flush corner ribbon (Option B)
+ *   for unseen new features and clean calm state once seen.
  */
 export default function CookbookTipsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { openWhatsNewPreview } = useWhatsNew();
+  const { openWhatsNewPreview, seenTipIds } = useWhatsNew();
 
   const runtimePlatform = Platform.OS === 'ios' ? 'ios' : 'android';
   const allTips = useMemo(() => getTipsForPlatform(runtimePlatform), [runtimePlatform]);
   const newTips = useMemo(() => allTips.filter((t) => Boolean(t.version)), [allTips]);
+  const unseenNewCount = useMemo(
+    () => newTips.filter((t) => !seenTipIds.has(t.id)).length,
+    [newTips, seenTipIds],
+  );
 
   return (
     <View testID="tips-screen" style={[styles.screen, { paddingTop: insets.top }]}>
@@ -58,35 +50,50 @@ export default function CookbookTipsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Featured Hero Card: "מה חדש" */}
+        {/* Upgraded Editorial Hero Card: "מה חדש" */}
         {newTips.length > 0 ? (
           <View style={styles.section}>
             <Text style={styles.sectionHeading}>חדש באפליקציה</Text>
             <Pressable
               testID="tips-whats-new-hero"
               onPress={() => openWhatsNewPreview(newTips)}
-              style={({ pressed }) => [styles.heroCard, pressed && styles.cardPressed]}
+              style={({ pressed }) => [
+                styles.heroCard,
+                shadows.level2,
+                pressed && styles.cardPressed,
+              ]}
             >
               <View style={styles.heroArtWrap}>
                 <Image source={WHATS_NEW_HERO} style={styles.heroArt} resizeMode="cover" />
-                <View style={styles.heroBadge}>
-                  <Ionicons name="sparkles" size={16} color={statusColors.pendingText} />
+                <View style={[styles.heroPill, unseenNewCount === 0 && styles.heroPillSeen]}>
+                  <Text
+                    style={[styles.heroPillText, unseenNewCount === 0 && styles.heroPillTextSeen]}
+                  >
+                    {unseenNewCount > 0 ? `${unseenNewCount} חדשים` : '✓ הכול נקרא'}
+                  </Text>
                 </View>
+                {/* Soft bottom fade into white footer */}
+                <View style={styles.heroFadeBottom} />
               </View>
-              <View style={styles.heroText}>
-                <Text style={styles.heroTitle}>מה חדש</Text>
-                <Text style={styles.heroSubtitle}>מצב בישול, וידג׳טים וייבוא חכם ברקע</Text>
+              <View style={styles.heroTextRow}>
+                <View style={styles.heroTextCol}>
+                  <Text style={styles.heroTitle}>מה חדש</Text>
+                  <Text style={styles.heroSubtitle}>מצב בישול, וידג׳טים וייבוא חכם ברקע</Text>
+                </View>
+                <View style={styles.heroGoCircle}>
+                  <Ionicons name="chevron-back" size={18} color={colors.primaryDark} />
+                </View>
               </View>
             </Pressable>
           </View>
         ) : null}
 
-        {/* 2-Column Borderless Tile Grid */}
+        {/* Consistent Sage/Parchment Double-Inset Recipe Cards */}
         <View style={styles.section}>
           <Text style={styles.sectionHeading}>פיצ׳רים ששווה להכיר</Text>
           <View style={styles.tileGrid}>
             {allTips.map((tip) => {
-              const accent = toneColors(tip.tone);
+              const isUnseenNew = Boolean(tip.version) && !seenTipIds.has(tip.id);
               return (
                 <Pressable
                   key={tip.id}
@@ -94,21 +101,29 @@ export default function CookbookTipsScreen() {
                   onPress={() =>
                     router.push({ pathname: '/tip-guide', params: { tipId: tip.id, scope: 'all' } })
                   }
-                  style={({ pressed }) => [styles.tile, pressed && styles.cardPressed]}
+                  style={({ pressed }) => [
+                    styles.tileOuter,
+                    isUnseenNew && styles.tileOuterUnseen,
+                    shadows.level1,
+                    pressed && styles.cardPressed,
+                  ]}
                 >
-                  <View style={styles.tileTop}>
-                    <View style={[styles.tileIcon, { backgroundColor: accent.bg }]}>
-                      <Ionicons name={tip.icon as any} size={22} color={accent.fg} />
-                    </View>
-                    {tip.version ? (
-                      <View style={styles.newPill}>
-                        <Text style={styles.newPillText}>חדש</Text>
+                  <View style={[styles.tileInner, isUnseenNew && styles.tileInnerUnseen]}>
+                    {/* Option B: Flush corner ribbon for unseen new tips */}
+                    {isUnseenNew ? (
+                      <View testID={`tips-new-ribbon-${tip.id}`} style={styles.cornerRibbon}>
+                        <Text style={styles.cornerRibbonText}>חדש</Text>
                       </View>
                     ) : null}
+
+                    <View style={styles.tileMedallion}>
+                      <Ionicons name={tip.icon as any} size={22} color={colors.primaryDark} />
+                    </View>
+
+                    <Text style={styles.tileTitle} numberOfLines={2}>
+                      {tip.title}
+                    </Text>
                   </View>
-                  <Text style={styles.tileTitle} numberOfLines={2}>
-                    {tip.title}
-                  </Text>
                 </Pressable>
               );
             })}
@@ -169,35 +184,63 @@ const styles = StyleSheet.create({
   heroCard: {
     backgroundColor: colors.surface1,
     borderRadius: radii.xl,
+    borderWidth: 1.5,
+    borderColor: colors.primaryBright,
     overflow: 'hidden',
   },
   cardPressed: {
-    opacity: 0.88,
+    opacity: 0.9,
     transform: [{ scale: 0.985 }],
   },
   heroArtWrap: {
-    height: 150,
-    backgroundColor: colors.surface0,
+    height: 174,
+    backgroundColor: colors.surface2,
     position: 'relative',
   },
   heroArt: {
     width: '100%',
     height: '100%',
   },
-  heroBadge: {
+  heroFadeBottom: {
     position: 'absolute',
-    bottom: spacing.sm,
-    start: spacing.md,
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: statusColors.pendingBg,
-    alignItems: 'center',
-    justifyContent: 'center',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 18,
+    backgroundColor: statusColors.whiteAlpha85,
   },
-  heroText: {
+  heroPill: {
+    position: 'absolute',
+    top: spacing.md,
+    end: spacing.md,
+    backgroundColor: colors.primaryDark,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  heroPillSeen: {
+    backgroundColor: colors.surface2,
+  },
+  heroPillText: {
+    fontSize: 11,
+    ...fontStyles.bodyBold,
+    color: colors.surface1,
+  },
+  heroPillTextSeen: {
+    color: colors.ink3,
+  },
+  heroTextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.surface1,
+  },
+  heroTextCol: {
+    flex: 1,
     gap: 2,
   },
   heroTitle: {
@@ -212,41 +255,69 @@ const styles = StyleSheet.create({
     color: colors.ink3,
     textAlign: 'left',
   },
+  heroGoCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.pill,
+    backgroundColor: statusColors.approvedBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   tileGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     rowGap: spacing.md,
   },
-  tile: {
+  tileOuter: {
     width: '48%',
     backgroundColor: colors.surface1,
     borderRadius: radii.xl,
-    padding: spacing.lg,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    overflow: 'hidden',
+  },
+  tileOuterUnseen: {
+    borderColor: colors.primary,
+  },
+  tileInner: {
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: statusColors.approvedBg,
+    backgroundColor: colors.surface1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
     gap: spacing.md,
+    overflow: 'hidden',
+    position: 'relative',
   },
-  tileTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+  tileInnerUnseen: {
+    borderColor: colors.primaryBright,
   },
-  tileIcon: {
-    width: 44,
-    height: 44,
+  cornerRibbon: {
+    position: 'absolute',
+    top: 0,
+    end: 0,
+    backgroundColor: colors.primaryDark,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderBottomStartRadius: radii.md,
+  },
+  cornerRibbonText: {
+    fontSize: 10,
+    ...fontStyles.bodyBold,
+    color: colors.surface1,
+  },
+  tileMedallion: {
+    width: 46,
+    height: 46,
     borderRadius: radii.pill,
+    backgroundColor: statusColors.approvedBg,
+    borderWidth: 1.5,
+    borderColor: colors.primaryBright,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  newPill: {
-    backgroundColor: statusColors.approvedBg,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-  },
-  newPillText: {
-    fontSize: 11,
-    ...fontStyles.bodyBold,
-    color: statusColors.approvedText,
   },
   tileTitle: {
     fontSize: 15,

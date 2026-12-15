@@ -97,7 +97,7 @@ export function WidgetPreviewCard({ selected }: WidgetPreviewCardProps) {
 const styles = StyleSheet.create({
   wallpaperStage: {
     width: '100%',
-    minHeight: 164,
+    height: 196,
     borderRadius: 24,
     backgroundColor: colors.surface2,
     padding: spacing.lg,

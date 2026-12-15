@@ -2,32 +2,20 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import type { CookbookTip, TipTone } from '@cookbook/core/cookbook-tips';
+import type { CookbookTip } from '@cookbook/core/cookbook-tips';
 import { colors, fontStyles, radii, spacing, statusColors } from '@/theme';
 import { Button, ModalSheet } from '@/components/ui';
 import { useWhatsNew } from '@/context/WhatsNewContext';
 
-function toneColors(tone: TipTone): { bg: string; fg: string } {
-  switch (tone) {
-    case 'primary':
-      return { bg: statusColors.approvedBg, fg: statusColors.approvedText };
-    case 'secondary':
-      return { bg: statusColors.rejectedBg, fg: statusColors.rejectedText };
-    case 'caution':
-      return { bg: statusColors.pendingBg, fg: statusColors.pendingText };
-    default:
-      return { bg: statusColors.sharedBg, fg: statusColors.sharedText };
-  }
-}
-
 /**
  * Standard `ModalSheet` "What's New" popup shown once after an app upgrade
  * (and re-openable from the "מה חדש" hero card in `טיפים ומדריכים`).
- * Tapping any feature closes the sheet and opens the full-screen Feature Guide pager.
+ * Seen items appear softly grayed out; unread items stay crisp with no extra dots.
+ * Tapping a feature opens `/tip-guide` with `fromWhatsNew=1` so Back returns here.
  */
 export function WhatsNewModal() {
   const router = useRouter();
-  const { visible, tips, dismissWhatsNew } = useWhatsNew();
+  const { visible, tips, seenTipIds, markTipSeen, dismissWhatsNew } = useWhatsNew();
 
   if (!visible || tips.length === 0) return null;
 
@@ -36,8 +24,12 @@ export function WhatsNewModal() {
   };
 
   const handleOpenTip = async (tip: CookbookTip) => {
+    markTipSeen(tip.id);
     await dismissWhatsNew();
-    router.push({ pathname: '/tip-guide', params: { tipId: tip.id, scope: 'new' } });
+    router.push({
+      pathname: '/tip-guide',
+      params: { tipId: tip.id, scope: 'new', fromWhatsNew: '1' },
+    });
   };
 
   const handleOpenAllTips = async () => {
@@ -56,16 +48,20 @@ export function WhatsNewModal() {
       <View style={styles.listContainer}>
         <View style={styles.cardsList}>
           {tips.map((tip) => {
-            const accent = toneColors(tip.tone);
+            const isSeen = seenTipIds.has(tip.id);
             return (
               <Pressable
                 key={tip.id}
                 testID={`whats-new-row-${tip.id}`}
                 onPress={() => void handleOpenTip(tip)}
-                style={({ pressed }) => [styles.itemCard, pressed && styles.itemPressed]}
+                style={({ pressed }) => [
+                  styles.itemCard,
+                  isSeen && styles.itemCardSeen,
+                  pressed && styles.itemPressed,
+                ]}
               >
-                <View style={[styles.rowIcon, { backgroundColor: accent.bg }]}>
-                  <Ionicons name={tip.icon as any} size={20} color={accent.fg} />
+                <View style={styles.rowIcon}>
+                  <Ionicons name={tip.icon as any} size={20} color={colors.primaryDark} />
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.rowTitle} numberOfLines={1}>
@@ -83,8 +79,8 @@ export function WhatsNewModal() {
 
         <Button
           testID="whats-new-dismiss-btn"
-          label="מעולה, נמשיך"
-          variant="primary"
+          label="לא עכשיו"
+          variant="secondary"
           onPress={handleClose}
         />
 
@@ -111,11 +107,16 @@ const styles = StyleSheet.create({
   itemCard: {
     backgroundColor: colors.surface1,
     borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
+  },
+  itemCardSeen: {
+    opacity: 0.62,
   },
   itemPressed: {
     opacity: 0.85,
@@ -124,6 +125,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: radii.pill,
+    backgroundColor: statusColors.approvedBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
