@@ -4,6 +4,7 @@
  */
 import { CATEGORY_IDS, buildImageEntry, buildMediaEntry } from '@cookbook/core/recipe-model';
 import { PUSH_PLATFORMS, deviceIdForToken } from '@cookbook/core/push-devices';
+import { computeInstructionsHash } from '@cookbook/core/recipe-utils/step-timers';
 
 // Valid tiny 16x16 warm herb-green PNG (zlib/CRC32 verified) for Storage fixtures
 export const SAMPLE_PNG_BUFFER = Buffer.from(
@@ -415,6 +416,10 @@ export function buildSeedDataset(profile = 'baseline') {
       { item: 'קמח', amount: 2, unit: 'כוסות' },
     ],
     instructions: ['מערבבים לכדורים ואופים 12 דקות.'],
+    stepTimers: {
+      instructionsHash: computeInstructionsHash(['מערבבים לכדורים ואופים 12 דקות.']),
+      items: [{ stepIndex: 0, seconds: 720, label: 'אפייה' }],
+    },
     authorId: approvedUid,
     visibility: 'private',
     stage: 'tested',

@@ -2,6 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  formatTimerCountdown,
+  resolveStepTimersForRecipe,
+  type RecipeStepTimersPayload,
+} from '@cookbook/core/recipe-utils/step-timers';
+import { getTimerRemainingMs, useCookTimers } from '@/context/CookTimerContext';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
 import { HorizontalFadeScroll, PressableScale } from '@/components/ui';
 import { useHorizontalAutoCenter } from '@/hooks/useHorizontalAutoCenter';
@@ -34,6 +40,9 @@ export interface CookModePanelProps {
   /** Optional sibling pill rendered beside the compact Cook Mode toggle (e.g. Add to Meal on Recipe Detail). */
   secondaryAction?: React.ReactNode;
   toggleTestID?: string;
+  recipeId?: string;
+  recipeName?: string;
+  stepTimers?: RecipeStepTimersPayload;
 }
 
 interface CookStageSummary {
@@ -112,9 +121,13 @@ export function CookModePanel({
   onToggleIngredient,
   secondaryAction,
   toggleTestID = 'cook-mode-toggle',
+  recipeId = '',
+  recipeName = '',
+  stepTimers,
 }: CookModePanelProps) {
   useCookModeWakeLock(enabled);
   const [peekOpen, setPeekOpen] = useState(false);
+  const { nowMs, startTimer, openSheet, findActiveStepTimer } = useCookTimers();
 
   useEffect(() => {
     if (!enabled) setPeekOpen(false);
@@ -128,6 +141,11 @@ export function CookModePanel({
         : 0
       : -1;
   const currentStep = safeIndex >= 0 ? steps[safeIndex] : null;
+  const stepTimersByStep = useMemo(
+    () => resolveStepTimersForRecipe({ stepTimers }, steps),
+    [stepTimers, steps],
+  );
+  const currentStepTimers = currentStep ? (stepTimersByStep.get(currentStep.stepIndex) ?? []) : [];
   const canGoPrev = safeIndex > 0;
   const canGoNext = safeIndex >= 0 && safeIndex < totalSteps - 1;
   const progressPct = totalSteps > 0 && safeIndex >= 0 ? ((safeIndex + 1) / totalSteps) * 100 : 0;
@@ -225,25 +243,39 @@ export function CookModePanel({
               </Text>
             </View>
 
-            {ingredients.length > 0 ? (
+            <View style={styles.bannerTopActions}>
               <PressableScale
-                testID="cook-mode-ingredients-peek-btn"
-                onPress={() => setPeekOpen((prev) => !prev)}
+                testID="cook-mode-quick-timer-btn"
+                onPress={openSheet}
                 accessibilityRole="button"
-                accessibilityState={{ expanded: peekOpen }}
+                accessibilityLabel="טיימר מהיר"
                 hitSlop={{ top: 7, bottom: 7, left: 4, right: 4 }}
-                style={[styles.peekToggleBtn, peekOpen && styles.peekToggleBtnOpen]}
+                style={styles.peekToggleBtn}
               >
-                <Ionicons
-                  name={peekOpen ? 'chevron-up' : 'list-outline'}
-                  size={15}
-                  color={colors.primaryDark}
-                />
-                <Text style={styles.peekToggleText} maxFontSizeMultiplier={1.2}>
-                  {peekOpen ? 'הסתר מצרכים' : 'הצצה במצרכים'}
-                </Text>
+                <Ionicons name="timer-outline" size={15} color={colors.primaryDark} />
+                <Ionicons name="add" size={14} color={colors.primaryDark} />
               </PressableScale>
-            ) : null}
+
+              {ingredients.length > 0 ? (
+                <PressableScale
+                  testID="cook-mode-ingredients-peek-btn"
+                  onPress={() => setPeekOpen((prev) => !prev)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: peekOpen }}
+                  hitSlop={{ top: 7, bottom: 7, left: 4, right: 4 }}
+                  style={[styles.peekToggleBtn, peekOpen && styles.peekToggleBtnOpen]}
+                >
+                  <Ionicons
+                    name={peekOpen ? 'chevron-up' : 'list-outline'}
+                    size={15}
+                    color={colors.primaryDark}
+                  />
+                  <Text style={styles.peekToggleText} maxFontSizeMultiplier={1.2}>
+                    {peekOpen ? 'הסתר מצרכים' : 'הצצה במצרכים'}
+                  </Text>
+                </PressableScale>
+              ) : null}
+            </View>
           </View>
 
           {peekOpen && ingredients.length > 0 ? (
@@ -342,6 +374,78 @@ export function CookModePanel({
               ) : null}
 
               <Text style={styles.enlargedStepText}>{currentStep.text}</Text>
+
+              {currentStepTimers.length > 0 ? (
+                <View testID="cook-mode-timer-chips" style={styles.timerChipsRow}>
+                  {currentStepTimers.map((timerSpec, idx) => {
+                    const active = findActiveStepTimer(
+                      recipeId,
+                      currentStep.stepIndex,
+                      timerSpec.seconds,
+                    );
+                    const isRunning = active?.status === 'running';
+                    const isPaused = active?.status === 'paused';
+                    const remaining = active ? getTimerRemainingMs(active, nowMs) : 0;
+
+                    return (
+                      <PressableScale
+                        key={`step-timer-${currentStep.stepIndex}-${idx}-${timerSpec.seconds}`}
+                        testID={`cook-mode-timer-chip-${idx}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          active
+                            ? `טיימר פעיל ${formatTimerCountdown(remaining)}`
+                            : `הפעל טיימר ${timerSpec.chipLabel}`
+                        }
+                        onPress={() => {
+                          if (active) {
+                            openSheet();
+                          } else {
+                            void startTimer({
+                              label: timerSpec.label || `שלב ${safeIndex + 1}`,
+                              recipeId,
+                              recipeName,
+                              stepIndex: currentStep.stepIndex,
+                              durationSeconds: timerSpec.seconds,
+                            });
+                          }
+                        }}
+                        style={[
+                          styles.timerChip,
+                          isRunning && styles.timerChipRunning,
+                          isPaused && styles.timerChipPaused,
+                        ]}
+                      >
+                        {active ? (
+                          <>
+                            <View
+                              style={[styles.timerChipDot, isPaused && styles.timerChipDotPaused]}
+                            />
+                            <Text
+                              style={[
+                                styles.timerChipText,
+                                styles.timerChipCountdown,
+                                isRunning && styles.timerChipTextActive,
+                                isPaused && styles.timerChipTextPaused,
+                              ]}
+                              maxFontSizeMultiplier={1.15}
+                            >
+                              {formatTimerCountdown(remaining)}
+                            </Text>
+                          </>
+                        ) : (
+                          <>
+                            <Ionicons name="timer-outline" size={15} color={colors.primaryDark} />
+                            <Text style={styles.timerChipText} maxFontSizeMultiplier={1.15}>
+                              {timerSpec.chipLabel}
+                            </Text>
+                          </>
+                        )}
+                      </PressableScale>
+                    );
+                  })}
+                </View>
+              ) : null}
 
               <View style={styles.navButtonsRow}>
                 <PressableScale
@@ -485,6 +589,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: spacing.sm,
+  },
+  bannerTopActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   wakeBadge: {
     flexDirection: 'row',
@@ -650,6 +759,55 @@ const styles = StyleSheet.create({
     color: colors.ink,
     lineHeight: 32,
     textAlign: 'left',
+  },
+  timerChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  timerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: statusColors.approvedBg,
+    borderWidth: 1.25,
+    borderColor: colors.primary,
+    borderRadius: radii.pill,
+    paddingVertical: 7,
+    paddingHorizontal: 13,
+  },
+  timerChipRunning: {
+    backgroundColor: colors.primaryDark,
+    borderColor: colors.primaryDark,
+  },
+  timerChipPaused: {
+    backgroundColor: statusColors.pendingBg,
+    borderColor: colors.caution,
+  },
+  timerChipDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryBright,
+  },
+  timerChipDotPaused: {
+    backgroundColor: colors.caution,
+  },
+  timerChipText: {
+    fontSize: 13.5,
+    ...fontStyles.bodyBold,
+    color: colors.primaryDark,
+    includeFontPadding: false,
+  },
+  timerChipCountdown: {
+    fontVariant: ['tabular-nums'],
+  },
+  timerChipTextActive: {
+    color: colors.buttonColor,
+  },
+  timerChipTextPaused: {
+    color: colors.caution,
   },
   navButtonsRow: {
     flexDirection: 'row',

@@ -3,6 +3,9 @@ const { defineSecret } = require('firebase-functions/params');
 
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 
+const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+const IMAGE_ENHANCEMENT_MODEL = 'gemini-nano-banana-3';
+
 /**
  * Emulator-only Digital Twin client used when `FUNCTIONS_EMULATOR=true` and
  * `GEMINI_TWIN_URL` is configured. Routes `models.generateContent` to the local
@@ -68,6 +71,8 @@ function requireRecipeText(response, label) {
 }
 
 module.exports = {
+  DEFAULT_GEMINI_MODEL,
+  IMAGE_ENHANCEMENT_MODEL,
   geminiApiKey,
   createClient,
   requireRecipeText,

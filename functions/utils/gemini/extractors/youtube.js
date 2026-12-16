@@ -1,4 +1,4 @@
-const { createClient, requireRecipeText } = require('../client');
+const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
 const { RECIPE_SCHEMA, DATA_FORMATTING_RULES, validateRecipeData } = require('../recipe-schema');
 
 /**
@@ -81,7 +81,7 @@ async function extractRecipeFromVideo(url) {
 
   try {
     const response = await client.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: DEFAULT_GEMINI_MODEL,
       contents: [
         {
           parts: [
