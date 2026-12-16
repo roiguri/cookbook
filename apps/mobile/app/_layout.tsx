@@ -18,6 +18,12 @@ import { SessionProvider, useSession } from '@/context/SessionContext';
 import { OnboardingModal } from '@/components/onboarding/OnboardingModal';
 import { WhatsNewModal } from '@/components/tips/WhatsNewModal';
 import { EasterEggProvider } from '@/context/EasterEggContext';
+import { CookTimerProvider } from '@/context/CookTimerContext';
+import {
+  CookTimerFloatingPill,
+  CookTimerRingingOverlay,
+  CookTimerSheet,
+} from '@/components/timers';
 import { useDeepLinks } from '@/hooks/useDeepLinks';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { registerSuggestEditModalRenderer } from '@/components/recipe-detail';
@@ -107,33 +113,38 @@ export default function RootLayout() {
                 <NavBadgesProvider>
                   <OnboardingProvider>
                     <WhatsNewProvider>
-                      <EasterEggProvider>
-                        <Stack
-                          screenOptions={{
-                            headerShown: false,
-                            contentStyle: { backgroundColor: colors.surface0 },
-                          }}
-                        >
-                          <Stack.Screen name="index" />
-                          <Stack.Screen name="(tabs)" />
-                          <Stack.Screen name="my-meal" />
-                          <Stack.Screen name="grandmas-cooking" />
-                          <Stack.Screen name="dashboard" />
-                          <Stack.Screen name="propose-recipe" />
-                          <Stack.Screen name="auth" />
-                          <Stack.Screen name="recipe/[id]" />
-                          <Stack.Screen name="widget-config" />
-                          <Stack.Screen name="random-recipe" />
-                          <Stack.Screen name="tips" />
-                          <Stack.Screen name="tip-guide" />
-                          <Stack.Screen
-                            name="games"
-                            options={{
-                              animation: 'none',
+                      <CookTimerProvider>
+                        <EasterEggProvider>
+                          <Stack
+                            screenOptions={{
+                              headerShown: false,
+                              contentStyle: { backgroundColor: colors.surface0 },
                             }}
-                          />
-                        </Stack>
-                      </EasterEggProvider>
+                          >
+                            <Stack.Screen name="index" />
+                            <Stack.Screen name="(tabs)" />
+                            <Stack.Screen name="my-meal" />
+                            <Stack.Screen name="grandmas-cooking" />
+                            <Stack.Screen name="dashboard" />
+                            <Stack.Screen name="propose-recipe" />
+                            <Stack.Screen name="auth" />
+                            <Stack.Screen name="recipe/[id]" />
+                            <Stack.Screen name="widget-config" />
+                            <Stack.Screen name="random-recipe" />
+                            <Stack.Screen name="tips" />
+                            <Stack.Screen name="tip-guide" />
+                            <Stack.Screen
+                              name="games"
+                              options={{
+                                animation: 'none',
+                              }}
+                            />
+                          </Stack>
+                        </EasterEggProvider>
+                        <CookTimerFloatingPill />
+                        <CookTimerSheet />
+                        <CookTimerRingingOverlay />
+                      </CookTimerProvider>
                       <OnboardingModal />
                       <WhatsNewModal />
                       <AppLifecycleBridge fontsReady={fontsReady} />

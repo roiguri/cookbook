@@ -1,4 +1,4 @@
-const { createClient, requireRecipeText } = require('../client');
+const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
 const { RECIPE_SCHEMA, URL_EXTRACTION_PROMPT, validateRecipeData } = require('../recipe-schema');
 
 /**
@@ -37,7 +37,7 @@ IMPORTANT: Return ONLY the JSON object, no markdown formatting or additional tex
 
   try {
     const response = await client.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: DEFAULT_GEMINI_MODEL,
       contents: [extractionPrompt],
       config: {
         tools: [{ urlContext: {} }],
@@ -70,7 +70,7 @@ IMPORTANT: Return ONLY the JSON object, no markdown formatting or additional tex
 
       try {
         const cleanupResponse = await client.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: DEFAULT_GEMINI_MODEL,
           contents: [
             `Convert the following recipe text into a valid JSON object matching the schema.
 Extract all recipe information and return ONLY the JSON object.

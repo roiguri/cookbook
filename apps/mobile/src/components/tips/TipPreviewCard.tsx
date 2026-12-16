@@ -11,6 +11,7 @@ import {
 const WELCOME_ART = require('../../../assets/onboarding/welcome.jpg');
 const SCREEN_MY_MEAL = require('../../../assets/onboarding/screen_my_meal.jpg');
 const PREVIEW_COOK_MODE = require('../../../assets/tips/preview_cook_mode.jpg');
+const PREVIEW_COOK_TIMERS = require('../../../assets/tips/preview_cook_timers.jpg');
 const PREVIEW_SHARE_SHEET = require('../../../assets/tips/preview_share_sheet.jpg');
 const PREVIEW_PRIVATE_SHARE = require('../../../assets/tips/preview_private_share.jpg');
 const PREVIEW_SUGGEST_EDIT = require('../../../assets/tips/preview_suggest_edit.jpg');
@@ -43,6 +44,13 @@ export function TipPreviewCard({
       return (
         <View style={[styles.screenshotStage, styles.cookModeStage, { aspectRatio: 720 / 448 }]}>
           <Image source={PREVIEW_COOK_MODE} style={styles.screenshotImage} resizeMode="cover" />
+        </View>
+      );
+
+    case 'cook-timers':
+      return (
+        <View style={[styles.screenshotStage, styles.cookModeStage, { aspectRatio: 720 / 531 }]}>
+          <Image source={PREVIEW_COOK_TIMERS} style={styles.screenshotImage} resizeMode="cover" />
         </View>
       );
 

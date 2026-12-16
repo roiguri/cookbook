@@ -501,6 +501,15 @@ export function RecipeContent({
           onToggleIngredient={onToggleIngredient}
           secondaryAction={mealAction}
           toggleTestID={cookModeToggleTestID}
+          recipeId={recipe.id}
+          recipeName={recipe.name}
+          stepTimers={
+            (
+              recipe as {
+                stepTimers?: import('@cookbook/core/recipe-utils/step-timers').RecipeStepTimersPayload;
+              }
+            ).stepTimers
+          }
         />
       ) : mealAction ? (
         <View style={styles.mealOnlyRow}>{mealAction}</View>

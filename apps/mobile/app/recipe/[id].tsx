@@ -67,6 +67,7 @@ function normalizeLoadedRecipe(raw: RecipeDoc, fallbackId: string): RecipeDoc | 
     servingsUnit: typeof raw.servingsUnit === 'string' ? raw.servingsUnit : undefined,
     authorName: typeof raw.authorName === 'string' ? raw.authorName : undefined,
     source: typeof raw.source === 'string' ? raw.source : undefined,
+    stepTimers: (raw as { stepTimers?: unknown }).stepTimers ?? formatted.stepTimers,
   };
 }
 
