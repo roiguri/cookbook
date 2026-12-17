@@ -234,6 +234,12 @@ class UnifiedRecipeFilter extends HTMLElement {
       if (this.getAttribute('favorites-filter') === 'false') {
         this.filterManager.setAttribute('favorites-filter', 'false');
       }
+      if (this.getAttribute('source-filter') === 'true') {
+        this.filterManager.setAttribute('source-filter', 'true');
+      }
+      if (this.getAttribute('sort-filter') === 'true') {
+        this.filterManager.setAttribute('sort-filter', 'true');
+      }
       this.filterManager.setAttribute('current-filters', JSON.stringify(this.state.filters));
       this.filterManager.setAttribute('has-active-filters', this.state.hasActiveFilters.toString());
       if (this.baseRecipes.length > 0) {

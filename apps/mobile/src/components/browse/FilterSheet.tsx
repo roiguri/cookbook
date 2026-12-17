@@ -12,6 +12,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { DIFFICULTIES } from '@cookbook/core/recipe-model';
+import {
+  filterLibraryBySource,
+  type LibrarySort,
+  type LibrarySource,
+} from '@cookbook/core/recipe-utils/library-views';
 import { colors, fontStyles, radii, shadows, spacing, typeScale } from '@/theme';
 import { Button, Chip, ModalSheet, PressableScale } from '@/components/ui';
 import type { RecipeDoc } from '@/services/recipes/recipe-service';
@@ -22,6 +27,8 @@ export interface RecipeFilters {
   mainIngredient: string;
   tags: string[];
   favoritesOnly: boolean;
+  source?: LibrarySource;
+  sort?: LibrarySort;
 }
 
 export const EMPTY_FILTERS: RecipeFilters = {
@@ -30,6 +37,8 @@ export const EMPTY_FILTERS: RecipeFilters = {
   mainIngredient: '',
   tags: [],
   favoritesOnly: false,
+  source: 'all',
+  sort: 'newest',
 };
 
 export function countActiveFilters(filters: RecipeFilters): number {
@@ -39,8 +48,23 @@ export function countActiveFilters(filters: RecipeFilters): number {
   if (filters.mainIngredient) count += 1;
   if (filters.tags.length > 0) count += filters.tags.length;
   if (filters.favoritesOnly) count += 1;
+  if (filters.source && filters.source !== 'all') count += 1;
+  if (filters.sort && filters.sort !== 'newest') count += 1;
   return count;
 }
+
+const SOURCE_OPTIONS: ReadonlyArray<{ value: LibrarySource; label: string }> = [
+  { value: 'all', label: 'הכל' },
+  { value: 'mine', label: 'שלי' },
+  { value: 'saved', label: 'שמרתי' },
+  { value: 'shared', label: 'שותפו איתי' },
+];
+
+const SORT_OPTIONS: ReadonlyArray<{ value: LibrarySort; label: string }> = [
+  { value: 'newest', label: 'חדש ביותר' },
+  { value: 'fastest', label: 'זמן הכנה' },
+  { value: 'alpha', label: 'א-ת' },
+];
 
 const COOKING_TIME_BUCKETS: ReadonlyArray<{
   value: '0-30' | '31-60' | '61';
@@ -58,6 +82,8 @@ export interface FilterSheetProps {
   favoriteIds: string[];
   isAuthenticated: boolean;
   showFavoritesToggle?: boolean;
+  showSourceFilter?: boolean;
+  showSortControl?: boolean;
   onApply: (filters: RecipeFilters) => void;
   onClear?: () => void;
   onClose: () => void;
@@ -75,6 +101,8 @@ export function FilterSheet({
   favoriteIds,
   isAuthenticated,
   showFavoritesToggle = true,
+  showSourceFilter = false,
+  showSortControl = false,
   onApply,
   onClose,
 }: FilterSheetProps) {
@@ -96,20 +124,34 @@ export function FilterSheet({
         mainIngredient: currentFilters.mainIngredient,
         tags: [...currentFilters.tags],
         favoritesOnly: allowFavorites ? currentFilters.favoritesOnly : false,
+        source: showSourceFilter ? currentFilters.source || 'all' : 'all',
+        sort: showSortControl ? currentFilters.sort || 'newest' : 'newest',
       };
       setDraft(nextDraft);
       setIngredientDropdownOpen(false);
       setIngredientSearch('');
       setTagsDropdownOpen(false);
       setTagSearch('');
+      const sourced = showSourceFilter
+        ? filterLibraryBySource(recipes, nextDraft.source, { savedIds: favoriteIds })
+        : recipes;
       const initialMatched = (FilterUtils as any).applyFilters(
-        recipes,
+        sourced,
         nextDraft,
         favoriteIds,
       ) as RecipeDoc[];
       setMatchingCount(initialMatched.length);
     }
-  }, [visible, currentFilters, isAuthenticated, recipes, favoriteIds]);
+  }, [
+    visible,
+    currentFilters,
+    isAuthenticated,
+    recipes,
+    favoriteIds,
+    allowFavorites,
+    showSourceFilter,
+    showSortControl,
+  ]);
 
   const availableOptions = useMemo(() => {
     // Skip expensive Hebrew localeCompare facet extraction while the sheet is closed
@@ -163,11 +205,14 @@ export function FilterSheet({
   useEffect(() => {
     if (!visible) return;
     const timer = setTimeout(() => {
-      const matched = (FilterUtils as any).applyFilters(recipes, draft, favoriteIds) as RecipeDoc[];
+      const sourced = showSourceFilter
+        ? filterLibraryBySource(recipes, draft.source, { savedIds: favoriteIds })
+        : recipes;
+      const matched = (FilterUtils as any).applyFilters(sourced, draft, favoriteIds) as RecipeDoc[];
       setMatchingCount(matched.length);
     }, 140);
     return () => clearTimeout(timer);
-  }, [visible, recipes, draft, favoriteIds]);
+  }, [visible, recipes, draft, favoriteIds, showSourceFilter]);
 
   useEffect(() => {
     if (visible && !allowFavorites && draft.favoritesOnly) {
@@ -295,6 +340,42 @@ export function FilterSheet({
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
       >
+        {/* Library Source Filter (optional, enabled in My Library) */}
+        {showSourceFilter ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>מקור המתכון</Text>
+            <View style={styles.chipsWrap}>
+              {SOURCE_OPTIONS.map((opt) => (
+                <Chip
+                  key={opt.value}
+                  label={opt.label}
+                  selected={(draft.source || 'all') === opt.value}
+                  onPress={() => setDraft((prev) => ({ ...prev, source: opt.value }))}
+                  testID={`filter-source-${opt.value}`}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {/* Sort Control (optional, enabled in My Library) */}
+        {showSortControl ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>מיון</Text>
+            <View style={styles.chipsWrap}>
+              {SORT_OPTIONS.map((opt) => (
+                <Chip
+                  key={opt.value}
+                  label={opt.label}
+                  selected={(draft.sort || 'newest') === opt.value}
+                  onPress={() => setDraft((prev) => ({ ...prev, sort: opt.value }))}
+                  testID={`filter-sort-${opt.value}`}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
         {/* Cooking Time (exact 3 buckets) */}
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>זמן הכנה</Text>

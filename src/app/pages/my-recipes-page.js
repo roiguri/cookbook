@@ -8,55 +8,36 @@ import { RecipeShareService } from '../../js/services/recipes/recipe-share-servi
 import { RecipeSubmissionService } from '../../js/services/recipes/recipe-submission-service.js';
 import favoritesService from '../../js/services/users/favorites-service.js';
 import notificationService from '../../js/services/users/notification-service.js';
+import toTryService from '../../js/services/users/to-try-service.js';
 import { AppConfig } from '../../js/config/app-config.js';
 import { icons } from '../../js/icons.js';
-import { buildLibraryViews, LIBRARY_VIEW } from '../../js/utils/recipes/library-views.js';
-import { attachScrollFades } from '../../js/utils/scroll-fades.js';
+import {
+  buildLibraryViews,
+  filterLibraryBySource,
+  LIBRARY_SORT,
+  LIBRARY_SOURCE,
+  LIBRARY_VIEW,
+  mapLegacyLibraryView,
+  sortLibraryRecipes,
+} from '../../js/utils/recipes/library-views.js';
 import { RecipeListController } from '../../lib/collections/recipe-list/recipe-list-controller.js';
 import { showToast } from '../../lib/notifications/toast-notification/toast-notification.js';
 import '../../styles/pages/categories-spa.css';
 import '../../styles/pages/my-recipes-spa.css';
 
-const VIEWS = {
-  [LIBRARY_VIEW.ALL]: {
-    lede: 'המתכונים שכתבתם והמתכונים ששמרתם מהספר המשפחתי, במקום אחד.',
+const TAB_COPY = {
+  all: {
+    lede: 'המתכונים שכתבתם, ששמרתם וששותפו איתכם במקום אחד.',
     emptyTitle: 'הספרייה עדיין ריקה',
     emptyText: 'כתבו מתכון משלכם, או שמרו מתכון מהספר המשפחתי בלחיצה על הלב.',
   },
-  [LIBRARY_VIEW.MINE]: {
-    lede: 'מתכונים שכתבתם: פרטיים, טיוטות, לנסות, ואלה שפורסמו בספר המשפחתי.',
-    emptyTitle: 'עוד לא כתבתם מתכונים',
-    emptyText: 'כתבו מתכון משלכם, או ייבאו אחד מקישור או מתמונה.',
-  },
-  [LIBRARY_VIEW.DRAFTS]: {
-    lede: 'מתכונים פרטיים ששמרתם לפני שהשלמתם את כל הפרטים.',
-    emptyTitle: 'אין כרגע טיוטות',
-    emptyText: 'מתכונים חלקיים שתשמרו באופן פרטי יופיעו כאן להשלמה מאוחרת.',
-  },
-  [LIBRARY_VIEW.SAVED]: {
-    lede: 'מתכונים ששמרתם בלחיצה על הלב.',
-    emptyTitle: 'עוד לא שמרתם מתכונים',
-    emptyText: 'לחצו על הלב בכרטיס של מתכון כדי לשמור אותו כאן.',
+  'to-try': {
+    lede: 'מתכונים שסימנתם לנסות, מהספרייה שלכם או מהספר המשפחתי.',
+    emptyTitle: 'אין כרגע מתכונים לנסות',
+    emptyText: 'הוסיפו מתכון חדש או סמנו מתכון מהספר המשפחתי דרך תפריט הפעולות כדי שיופיע כאן.',
     toBook: true,
-  },
-  [LIBRARY_VIEW.SHARED]: {
-    lede: 'מתכונים פרטיים שבני המשפחה שיתפו איתכם. תמיד תראו את הגרסה העדכנית שלהם.',
-    emptyTitle: 'עוד לא שיתפו איתכם מתכונים',
-    emptyText: 'כשמישהו מהמשפחה ישתף איתכם מתכון פרטי, הוא יופיע כאן.',
-    toBook: true,
-  },
-  [LIBRARY_VIEW.TO_TRY]: {
-    lede: 'מתכונים ששמרתם ועוד לא ניסיתם. אחרי שתנסו, סמנו אותם כנבדקים.',
-    emptyTitle: 'אין כאן מתכונים לנסות',
-    emptyText:
-      'מצאתם מתכון באתר, בספר או על פתק? הוסיפו אותו בטופס המתכון החדש — אפשר לייבא מקישור או מתמונה — והוא יחכה כאן עד שתנסו.',
   },
 };
-
-// `?view=`; "all" when absent or unknown.
-function viewFromParams(params) {
-  return Object.values(LIBRARY_VIEW).includes(params?.view) ? params.view : LIBRARY_VIEW.ALL;
-}
 
 /**
  * הספרייה שלי — everything that's the reader's: the recipes they wrote and the
@@ -89,8 +70,16 @@ export default {
 
     await this.importComponents();
     this.container = container;
-    this.view = this.hasOwnRecipes ? viewFromParams(params) : LIBRARY_VIEW.SAVED;
+    const mapped = mapLegacyLibraryView(params?.view);
+    this.tab = mapped.tab;
+    this.source = this.hasOwnRecipes ? mapped.source : LIBRARY_SOURCE.ALL;
+    this.sort = LIBRARY_SORT.NEWEST;
+    this.onlyDrafts = this.hasOwnRecipes && mapped.onlyDrafts;
     this.counts = {};
+    this.drafts = [];
+    this.ownToTryIds = new Set();
+    this.userToTryIds = new Set();
+    this.scrollYByTab = { all: 0, 'to-try': 0 };
     this.renderStaticParts();
 
     this.list = new RecipeListController({
@@ -104,6 +93,7 @@ export default {
       searchQuery: params?.q,
       favoritesOnly: params?.favorites === 'true',
     });
+    this.bindControls();
     this.applyView();
 
     this.onMarkTested = (event) => this.markTested(event.detail.recipeId);
@@ -111,11 +101,10 @@ export default {
       .querySelector('#recipe-presentation-grid')
       ?.addEventListener('recipe-mark-tested', this.onMarkTested);
 
-    this.setupChipFades();
-
-    // Saving or un-saving a recipe changes what the library holds.
-    this.onFavoriteChanged = () => this.list?.reloadAndDisplay();
-    document.addEventListener('recipe-favorite-changed', this.onFavoriteChanged);
+    // Saving, un-saving, or toggling to-try changes what the library holds.
+    this.onLibraryDataChanged = () => this.list?.reloadAndDisplay();
+    document.addEventListener('recipe-favorite-changed', this.onLibraryDataChanged);
+    document.addEventListener('recipe-to-try-changed', this.onLibraryDataChanged);
 
     this.authUnsubscribe = authService.addAuthObserver(({ user: current }) => {
       if (!current) this.redirectToHome();
@@ -140,11 +129,10 @@ export default {
   async unmount() {
     this.list?.stop();
     this.list = null;
-    this.chipFadesCleanup?.();
-    this.chipFadesCleanup = null;
-    if (this.onFavoriteChanged) {
-      document.removeEventListener('recipe-favorite-changed', this.onFavoriteChanged);
-      this.onFavoriteChanged = null;
+    if (this.onLibraryDataChanged) {
+      document.removeEventListener('recipe-favorite-changed', this.onLibraryDataChanged);
+      document.removeEventListener('recipe-to-try-changed', this.onLibraryDataChanged);
+      this.onLibraryDataChanged = null;
     }
     if (this.authUnsubscribe) {
       this.authUnsubscribe();
@@ -162,15 +150,19 @@ export default {
 
   getMeta() {
     return {
-      description: 'הספרייה שלי — המתכונים שלי והמתכונים ששמרתי',
+      description: 'הספרייה שלי: המתכונים שלי והמתכונים ששמרתי',
       keywords: 'מתכונים, ספרייה',
     };
   },
 
   async handleRouteChange(params) {
     if (!this.list) return;
-    const view = this.hasOwnRecipes ? viewFromParams(params) : LIBRARY_VIEW.SAVED;
-    if (view === this.view) {
+    const mapped = mapLegacyLibraryView(params?.view);
+    const nextTab = mapped.tab;
+    const nextSource = this.hasOwnRecipes ? mapped.source : LIBRARY_SOURCE.ALL;
+    const nextOnlyDrafts = this.hasOwnRecipes && mapped.onlyDrafts;
+
+    if (nextTab === this.tab && nextSource === this.source && nextOnlyDrafts === this.onlyDrafts) {
       await this.list.applyState({
         category: params?.category || 'all',
         searchQuery: params?.q || '',
@@ -179,13 +171,20 @@ export default {
       return;
     }
 
-    // Switching scope: a fresh list for the other view, filters as in the URL.
-    this.view = view;
+    if (nextTab !== this.tab && !this.onlyDrafts) {
+      this.scrollYByTab[this.tab] = window.scrollY || 0;
+    }
+
+    this.tab = nextTab;
+    this.source = nextSource;
+    this.onlyDrafts = nextOnlyDrafts;
     this.list.currentCategory = params?.category || 'all';
     this.list.currentSearchQuery = params?.q || '';
     this.list.filter?.setSearchQuery(this.list.currentSearchQuery);
     this.applyView();
     await this.list.reloadAndDisplay();
+    const targetY = this.onlyDrafts ? 0 : this.scrollYByTab[this.tab] || 0;
+    window.scrollTo({ top: targetY, behavior: 'instant' });
     if (window.updateActiveNavigation) window.updateActiveNavigation();
   },
 
@@ -421,28 +420,47 @@ export default {
     }
   },
 
-  /**
-   * My recipes (with their badges) and the recipes I saved, loaded once for all
-   * chips (the counts need every view); the current view and category apply here.
-   */
   async loadRecipes({ category }) {
     const uid = authService.getCurrentUser()?.uid;
-    const [mine, saved, shared] = await Promise.all([
+    const [mine, favAndToTry, shared] = await Promise.all([
       this.hasOwnRecipes ? RecipeSubmissionService.listMineWithStatus(uid) : [],
-      this.loadSaved(),
+      this.loadSavedAndToTry(),
       this.hasOwnRecipes ? this.loadShared(uid) : [],
     ]);
-    const views = buildLibraryViews(mine, saved, shared);
+    const views = buildLibraryViews(mine, favAndToTry.saved, shared, favAndToTry.toTry);
+
+    this.savedIds = favAndToTry.savedIds;
+    this.userToTryIds = favAndToTry.toTryIds;
+    this.ownToTryIds = new Set(mine.filter((r) => r.stage === 'to-try').map((r) => r.id));
+    this.drafts = views[LIBRARY_VIEW.DRAFTS] || [];
+    if (this.onlyDrafts && this.drafts.length === 0) {
+      this.onlyDrafts = false;
+    }
 
     this.counts = Object.fromEntries(Object.entries(views).map(([v, list]) => [v, list.length]));
     this.renderCounts();
+    this.renderDraftsStrip();
 
-    const inView = views[this.view];
+    let inView = this.onlyDrafts
+      ? this.drafts
+      : this.tab === LIBRARY_VIEW.TO_TRY
+        ? views[LIBRARY_VIEW.TO_TRY]
+        : views[LIBRARY_VIEW.ALL];
+
     this.viewTotal = inView.length;
-    return category && category !== 'all' ? inView.filter((r) => r.category === category) : inView;
+
+    if (!this.onlyDrafts) {
+      if (this.hasOwnRecipes) {
+        inView = filterLibraryBySource(inView, this.source, { savedIds: this.savedIds });
+      }
+      if (category && category !== 'all') {
+        inView = inView.filter((r) => r.category === category);
+      }
+      inView = sortLibraryRecipes(inView, this.sort);
+    }
+    return inView;
   },
 
-  /** Recipes family shared with me; the rest of the library still loads if this fails. */
   async loadShared(uid) {
     try {
       return await RecipeShareService.listSharedWithMe(uid);
@@ -452,11 +470,22 @@ export default {
     }
   },
 
-  /** Saved recipes, one by one — a removed or now-private recipe is skipped. */
-  async loadSaved() {
-    const ids = await favoritesService.getUserFavorites();
-    const recipes = await Promise.all(ids.map((id) => RecipeService.get(id).catch(() => null)));
-    return recipes.filter(Boolean);
+  async loadSavedAndToTry() {
+    const [favIds, toTryIds] = await Promise.all([
+      favoritesService.getUserFavorites().catch(() => []),
+      toTryService.getUserToTryIds().catch(() => []),
+    ]);
+    const uniqueIds = Array.from(new Set([...favIds, ...toTryIds]));
+    const fetched = await Promise.all(
+      uniqueIds.map(async (id) => [id, await RecipeService.get(id).catch(() => null)]),
+    );
+    const byId = new Map(fetched.filter(([, doc]) => Boolean(doc)));
+    return {
+      savedIds: new Set(favIds),
+      toTryIds: new Set(toTryIds),
+      saved: favIds.map((id) => byId.get(id)).filter(Boolean),
+      toTry: toTryIds.map((id) => byId.get(id)).filter(Boolean),
+    };
   },
 
   renderStaticParts() {
@@ -464,21 +493,28 @@ export default {
     const newLabel = `${icons.plus}<span>מתכון חדש</span>`;
     $('#mr-new').innerHTML = newLabel;
     $('#mr-empty-new').innerHTML = newLabel;
-    // Plain users have no recipes of their own: just what they saved.
-    $('#mr-chips').hidden = !this.hasOwnRecipes;
     $('#mr-new').hidden = !this.hasOwnRecipes;
+    const unifiedFilter = $('#unified-filter');
+    if (unifiedFilter) {
+      unifiedFilter.setAttribute('source-filter', this.hasOwnRecipes ? 'true' : 'false');
+    }
   },
 
-  /**
-   * On a phone the chips scroll sideways; fade whichever edge has more chips
-   * beyond it, so it's always clear there's more to see.
-   */
-  setupChipFades() {
-    const row = this.container.querySelector('#mr-chips');
-    if (!row) return;
-    const fades = attachScrollFades(row);
-    this.updateChipFades = fades.update;
-    this.chipFadesCleanup = fades.detach;
+  bindControls() {
+    const $ = (sel) => this.container.querySelector(sel);
+    const draftsStrip = $('#mr-drafts-strip');
+    const toggleDrafts = () => {
+      this.onlyDrafts = !this.onlyDrafts;
+      this.applyView();
+      this.list?.reloadAndDisplay();
+    };
+    draftsStrip?.addEventListener('click', toggleDrafts);
+    draftsStrip?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleDrafts();
+      }
+    });
   },
 
   renderCounts() {
@@ -486,51 +522,78 @@ export default {
       const el = this.container?.querySelector(`[data-count="${view}"]`);
       if (el) el.textContent = String(count);
     });
-    // "Shared with me" appears once something is shared (or when it's the open view).
-    const sharedChip = this.container?.querySelector('#mr-chip-shared');
-    if (sharedChip) {
-      sharedChip.hidden = !this.counts[LIBRARY_VIEW.SHARED] && this.view !== LIBRARY_VIEW.SHARED;
+  },
+
+  renderDraftsStrip() {
+    const $ = (sel) => this.container?.querySelector(sel);
+    const strip = $('#mr-drafts-strip');
+    if (!strip) return;
+    const count = this.drafts?.length || 0;
+    const shouldShow = this.hasOwnRecipes && count > 0 && this.tab === 'all';
+    strip.hidden = !shouldShow;
+    if (!shouldShow) return;
+
+    const titleEl = $('#mr-drafts-title');
+    const subEl = $('#mr-drafts-sub');
+    const pillEl = $('#mr-drafts-pill');
+    if (this.onlyDrafts) {
+      titleEl.textContent = `מציג טיוטות (${count})`;
+      subEl.textContent = 'לחצו על מתכון לתצוגה או עריכה';
+      pillEl.textContent = 'חזרה להכל ✕';
+    } else {
+      titleEl.textContent = count === 1 ? 'טיוטה אחת בהכנה' : `${count} טיוטות בהכנה`;
+      subEl.textContent = this.drafts.map((d) => d.name).join(', ');
+      pillEl.textContent = `הצג (${count})`;
     }
-    this.updateChipFades?.(); // counts change the chips' width
   },
 
   applyView() {
-    const config = VIEWS[this.view];
+    const config = TAB_COPY[this.tab] || TAB_COPY.all;
     const $ = (sel) => this.container.querySelector(sel);
 
-    this.container.querySelectorAll('.mr-chip').forEach((chip) => {
-      if (chip.dataset.view === this.view) chip.setAttribute('aria-current', 'page');
-      else chip.removeAttribute('aria-current');
+    this.container.querySelectorAll('.mr-seg-tab').forEach((tabEl) => {
+      const active = tabEl.dataset.view === this.tab;
+      if (active) tabEl.setAttribute('aria-current', 'page');
+      else tabEl.removeAttribute('aria-current');
+      tabEl.setAttribute('aria-selected', String(active));
     });
+
+    const filterEl = $('#unified-filter');
+    if (filterEl) filterEl.hidden = this.onlyDrafts;
+
     $('#mr-lede').textContent = config.lede;
     $('#mr-empty-title').textContent = config.emptyTitle;
     $('#mr-empty-text').textContent = config.emptyText;
-    const toBook = config.toBook || !this.hasOwnRecipes;
+    const toBook = Boolean(config.toBook || !this.hasOwnRecipes);
     $('#mr-empty-new').hidden = toBook;
     $('#mr-empty-book').hidden = !toBook;
 
-    // "Mark tested" only in the To try view, where every card has it (so the
-    // cards keep one height); elsewhere the recipe page menu offers it.
-    $('#recipe-presentation-grid').toggleAttribute(
-      'show-mark-tested',
-      this.hasOwnRecipes && this.view === LIBRARY_VIEW.TO_TRY,
-    );
+    const grid = $('#recipe-presentation-grid');
+    if (grid) {
+      const isToTryView = !this.onlyDrafts && this.tab === LIBRARY_VIEW.TO_TRY;
+      grid.toggleAttribute('show-mark-tested', isToTryView);
+      grid.setAttribute('hide-statuses', isToTryView ? 'published to-try' : 'published');
+    }
+    this.renderDraftsStrip();
   },
 
-  /** "Mark tested" on a card: the same service call as the recipe page menu. */
   async markTested(recipeId) {
     if (!recipeId) return;
     try {
-      await RecipeService.markTested(recipeId);
-      showToast('סומן כנבדק', 'success');
+      const isOwnToTry = this.ownToTryIds?.has(recipeId);
+      const isUserToTry = this.userToTryIds?.has(recipeId);
+      const ops = [];
+      if (isOwnToTry) ops.push(RecipeService.markTested(recipeId));
+      if (isUserToTry) ops.push(toTryService.removeFromToTry(recipeId));
+      await Promise.all(ops);
+      showToast(isOwnToTry ? 'סומן כנבדק' : 'הוסר מרשימת ״לנסות״', 'success');
       await this.list?.reloadAndDisplay();
     } catch (error) {
       console.error('Error marking recipe tested:', error);
-      showToast('לא הצלחנו לסמן את המתכון כנבדק. נסו שוב.', 'error');
+      showToast('לא הצלחנו לעדכן את המתכון. נסו שוב.', 'error');
     }
   },
 
-  /** The empty state replaces the list only when the view has no recipes at all. */
   updateEmptyState() {
     const empty = this.viewTotal === 0;
     const list = this.container?.querySelector('#mr-list');
@@ -543,7 +606,9 @@ export default {
     const router = window.spa?.router;
     if (!router) return;
     const params = router.buildCategoriesParams(currentCategory, currentSearchQuery, activeFilters);
-    if (this.view !== LIBRARY_VIEW.ALL) params.view = this.view;
+    if (this.onlyDrafts) params.view = LIBRARY_VIEW.DRAFTS;
+    else if (this.tab !== LIBRARY_VIEW.ALL) params.view = this.tab;
+    else if (this.source !== LIBRARY_SOURCE.ALL) params.view = this.source;
     router.updateParams(params);
   },
 

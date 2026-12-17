@@ -26,6 +26,8 @@ export interface StatusBadgeProps {
   recipeId?: string;
   /** Suppress the default `published` (`פורסם`) badge, keeping only non-obvious states. */
   hidePublished?: boolean;
+  /** Suppress the `to-try` (`לנסות`) badge when already inside the `לנסות` tab. */
+  hideToTry?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -90,6 +92,7 @@ export function StatusBadge({
   name,
   recipeId,
   hidePublished = false,
+  hideToTry = false,
   testID,
   style,
 }: StatusBadgeProps) {
@@ -103,6 +106,7 @@ export function StatusBadge({
 
   if (!isKnownStatus(derivedStatus)) return null;
   if (hidePublished && derivedStatus === RECIPE_STATUS.PUBLISHED) return null;
+  if (hideToTry && derivedStatus === RECIPE_STATUS.TO_TRY) return null;
 
   const rawSharerName = sharedByName ?? name ?? sharedBy?.name ?? '';
   const firstName = getSharedFirstName(rawSharerName);

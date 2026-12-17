@@ -13,9 +13,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FilterUtils } from '@cookbook/core/filter-utils';
 import { CATEGORY_IDS } from '@cookbook/core/recipe-model';
-import { buildLibraryViews, LIBRARY_VIEW } from '@cookbook/core/recipe-utils/library-views';
+import {
+  buildLibraryViews,
+  filterLibraryBySource,
+  LIBRARY_VIEW,
+  mapLegacyLibraryView,
+  sortLibraryRecipes,
+} from '@cookbook/core/recipe-utils/library-views';
 import { getLocalizedCategoryName } from '@cookbook/core/recipe-utils/recipe-data-utils';
-import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
+import { colors, fontStyles, radii, shadows, spacing, statusColors } from '@/theme';
 import {
   Chip,
   EmptyState,
@@ -36,7 +42,6 @@ import {
   type RecipeFilters,
 } from '@/components/browse';
 import { ImportInboxStrip, StatusBadge } from '@/components/library';
-import { useHorizontalAutoCenter } from '@/hooks/useHorizontalAutoCenter';
 import { useSession } from '@/context/SessionContext';
 import { captureError } from '@/services/logger';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
@@ -44,8 +49,10 @@ import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service
 import { RecipeShareService } from '@/services/recipes/recipe-share-service';
 import { RecipeSubmissionService } from '@/services/recipes/recipe-submission-service';
 import { FavoritesService } from '@/services/users/favorites-service';
+import { ToTryService } from '@/services/users/to-try-service';
 
-type LibraryViewId = 'all' | 'mine' | 'drafts' | 'saved' | 'shared' | 'to-try';
+type LibraryTabId = 'all' | 'to-try';
+type LibraryViewKey = 'all' | 'mine' | 'drafts' | 'saved' | 'shared' | 'to-try';
 
 interface LibraryRecipe {
   id: string;
@@ -69,66 +76,12 @@ interface LibraryRecipe {
   [key: string]: any;
 }
 
-interface ViewCopyConfig {
-  label: string;
-  testID: string;
-  emptyTitle: string;
-  emptyText: string;
-  toBook?: boolean;
-}
-
-const VALID_VIEWS = new Set<string>(Object.values(LIBRARY_VIEW));
-
-const VIEW_CONFIGS: Record<LibraryViewId, ViewCopyConfig> = {
-  all: {
-    label: 'הכל',
-    testID: 'library-chip-all',
-    emptyTitle: 'הספרייה עדיין ריקה',
-    emptyText: 'כתבו מתכון משלכם, או שמרו מתכון מהספר המשפחתי בלחיצה על הלב.',
-  },
-  mine: {
-    label: 'המתכונים שלי',
-    testID: 'library-chip-mine',
-    emptyTitle: 'עוד לא כתבתם מתכונים',
-    emptyText: 'כתבו מתכון משלכם, או ייבאו אחד מקישור או מתמונה.',
-  },
-  drafts: {
-    label: 'טיוטות',
-    testID: 'library-chip-drafts',
-    emptyTitle: 'אין כרגע טיוטות',
-    emptyText: 'מתכונים פרטיים ששמרתם לפני שהשלמתם את כל הפרטים יופיעו כאן.',
-  },
-  saved: {
-    label: 'שמרתי',
-    testID: 'library-chip-saved',
-    emptyTitle: 'עוד לא שמרתם מתכונים',
-    emptyText: 'לחצו על הלב בכרטיס של מתכון כדי לשמור אותו כאן.',
-    toBook: true,
-  },
-  shared: {
-    label: 'שותפו איתי',
-    testID: 'library-chip-shared',
-    emptyTitle: 'עוד לא שיתפו איתכם מתכונים',
-    emptyText: 'כשמישהו מהמשפחה ישתף איתכם מתכון פרטי, הוא יופיע כאן.',
-    toBook: true,
-  },
-  'to-try': {
-    label: 'לנסות',
-    testID: 'library-chip-to-try',
-    emptyTitle: 'אין כאן מתכונים לנסות',
-    emptyText:
-      'מצאתם מתכון באתר, בספר או על פתק? הוסיפו אותו בטופס המתכון החדש — אפשר לייבא מקישור או מתמונה — והוא יחכה כאן עד שתנסו.',
-  },
-};
-
-const SCOPE_ORDER: LibraryViewId[] = ['all', 'mine', 'drafts', 'saved', 'shared', 'to-try'];
-
-// Type-safe wrapper matching runtime signature buildLibraryViews(mine, saved, shared) in @cookbook/core
 const computeLibraryViews = buildLibraryViews as unknown as (
   mine?: LibraryRecipe[],
   saved?: LibraryRecipe[],
   shared?: LibraryRecipe[],
-) => Record<LibraryViewId, LibraryRecipe[]>;
+  toTry?: LibraryRecipe[],
+) => Record<LibraryViewKey, LibraryRecipe[]>;
 
 function normalizeLibraryRecipe(recipe: any): LibraryRecipe {
   return {
@@ -138,22 +91,18 @@ function normalizeLibraryRecipe(recipe: any): LibraryRecipe {
   } as LibraryRecipe;
 }
 
-function parseViewParam(raw?: string | string[]): LibraryViewId {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (value && VALID_VIEWS.has(value)) return value as LibraryViewId;
-  return LIBRARY_VIEW.ALL as LibraryViewId;
-}
-
 interface LibraryRecipeCardCellProps {
   item: LibraryRecipe;
   isFavorite: boolean;
   isAddingMeal: boolean;
   isMarkingTested: boolean;
   canMarkTested: boolean;
+  isDraftMode: boolean;
   onPress: (recipe: RecipeDoc) => void;
+  onEditDraft: (recipeId: string) => void;
   onToggleFavorite: (recipe: RecipeDoc) => void;
   onAddToMeal: (recipe: RecipeDoc) => void;
-  onMarkTested: (recipeId: string) => void;
+  onMarkTested: (recipe: LibraryRecipe) => void;
 }
 
 const keyExtractor = (item: LibraryRecipe) => item.id;
@@ -164,26 +113,48 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
   isAddingMeal,
   isMarkingTested,
   canMarkTested,
+  isDraftMode,
   onPress,
+  onEditDraft,
   onToggleFavorite,
   onAddToMeal,
   onMarkTested,
 }: LibraryRecipeCardCellProps) {
   const statusBadge = useMemo(
-    () => <StatusBadge recipe={item} recipeId={item.id} hidePublished />,
-    [item],
+    () => <StatusBadge recipe={item} recipeId={item.id} hidePublished hideToTry={canMarkTested} />,
+    [item, canMarkTested],
   );
 
-  const footerSlot = useMemo(
-    () =>
-      canMarkTested ? (
+  const footerSlot = useMemo(() => {
+    if (isDraftMode) {
+      return (
+        <PressableScale
+          testID={`card-edit-draft-${item.id}`}
+          hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onEditDraft(item.id);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="המשך עריכה"
+          style={styles.editDraftBtn}
+        >
+          <Ionicons name="create-outline" size={14} color={statusColors.pendingText} />
+          <Text maxFontSizeMultiplier={1.2} style={styles.editDraftText}>
+            המשך עריכה
+          </Text>
+        </PressableScale>
+      );
+    }
+    if (canMarkTested) {
+      return (
         <PressableScale
           testID={`card-mark-tested-${item.id}`}
           disabled={isMarkingTested}
           hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
           onPress={(e) => {
             e.stopPropagation?.();
-            onMarkTested(item.id);
+            onMarkTested(item);
           }}
           accessibilityRole="button"
           accessibilityLabel="סימון כנבדק"
@@ -200,17 +171,18 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
             </>
           )}
         </PressableScale>
-      ) : undefined,
-    [canMarkTested, isMarkingTested, item.id, onMarkTested],
-  );
+      );
+    }
+    return undefined;
+  }, [isDraftMode, canMarkTested, isMarkingTested, item, onEditDraft, onMarkTested]);
 
   return (
     <View style={styles.gridCell}>
       <RecipeCard
         recipe={item as RecipeDoc}
         isFavorite={isFavorite}
-        showFavorite
-        showAddToMeal
+        showFavorite={!isDraftMode}
+        showAddToMeal={!isDraftMode}
         addToMealBusy={isAddingMeal}
         statusBadge={statusBadge}
         onPress={onPress}
@@ -232,22 +204,28 @@ export default function MyRecipesScreen() {
   const hasOwnRecipes = isApproved;
   const uid = user?.uid || '';
 
-  const initialView = hasOwnRecipes
-    ? parseViewParam(params.view)
-    : (LIBRARY_VIEW.SAVED as LibraryViewId);
-  const [selectedTab, setSelectedTab] = useState<LibraryViewId>(initialView);
-  const [activeView, setActiveView] = useState<LibraryViewId>(initialView);
+  const initialMapped = mapLegacyLibraryView(
+    Array.isArray(params.view) ? params.view[0] : params.view,
+  );
+  const [selectedTab, setSelectedTab] = useState<LibraryTabId>(initialMapped.tab);
+  const [activeTab, setActiveTab] = useState<LibraryTabId>(initialMapped.tab);
+  const [onlyDrafts, setOnlyDrafts] = useState<boolean>(hasOwnRecipes && initialMapped.onlyDrafts);
   const [selectedCategory, setSelectedCategory] = useState<string>(
     typeof params.category === 'string' && params.category ? params.category : 'all',
   );
   const [searchQuery, setSearchQuery] = useState<string>(
     typeof params.q === 'string' ? params.q : '',
   );
-  const [filters, setFilters] = useState<RecipeFilters>({ ...EMPTY_FILTERS, tags: [] });
+  const [filters, setFilters] = useState<RecipeFilters>({
+    ...EMPTY_FILTERS,
+    tags: [],
+    source: hasOwnRecipes ? initialMapped.source : 'all',
+  });
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [toTryIds, setToTryIds] = useState<string[]>([]);
 
-  const [views, setViews] = useState<Record<LibraryViewId, LibraryRecipe[]>>({
+  const [views, setViews] = useState<Record<LibraryViewKey, LibraryRecipe[]>>({
     all: [],
     mine: [],
     drafts: [],
@@ -262,36 +240,37 @@ export default function MyRecipesScreen() {
 
   const loadSeqRef = useRef(0);
   const hasLoadedOnceRef = useRef(false);
+  const flatListRef = useRef<FlatList<LibraryRecipe>>(null);
+  const scrollOffsetByTabRef = useRef<Record<LibraryTabId, number>>({ all: 0, 'to-try': 0 });
   const favoriteIdsRef = useRef<string[]>([]);
   favoriteIdsRef.current = favoriteIds;
+  const toTryIdsRef = useRef<string[]>([]);
+  toTryIdsRef.current = toTryIds;
   const markingIdRef = useRef<string | null>(null);
   markingIdRef.current = markingId;
   const addingMealIdRef = useRef<string | null>(null);
   addingMealIdRef.current = addingMealId;
 
-  // Reset initial-load tracker on account switch
   useEffect(() => {
     hasLoadedOnceRef.current = false;
   }, [uid]);
 
-  // Redirect signed-out visitors back to home
   useEffect(() => {
     if (!sessionLoading && !isAuthenticated) {
       router.replace('/(tabs)/home');
     }
   }, [sessionLoading, isAuthenticated]);
 
-  // Keep view aligned with role and route params
+  // Honor legacy ?view= deep links cleanly
   useEffect(() => {
-    if (!hasOwnRecipes) {
-      setSelectedTab(LIBRARY_VIEW.SAVED as LibraryViewId);
-      setActiveView(LIBRARY_VIEW.SAVED as LibraryViewId);
-      return;
-    }
-    if (params.view) {
-      const next = parseViewParam(params.view);
-      setSelectedTab(next);
-      setActiveView(next);
+    const rawView = Array.isArray(params.view) ? params.view[0] : params.view;
+    if (!rawView) return;
+    const mapped = mapLegacyLibraryView(rawView);
+    setSelectedTab(mapped.tab);
+    setActiveTab(mapped.tab);
+    setOnlyDrafts(hasOwnRecipes && mapped.onlyDrafts);
+    if (hasOwnRecipes && mapped.source !== 'all') {
+      setFilters((prev) => ({ ...prev, source: mapped.source }));
     }
   }, [hasOwnRecipes, params.view]);
 
@@ -305,7 +284,9 @@ export default function MyRecipesScreen() {
 
       try {
         let fetchedFavIds: string[] = [];
-        const [mineResult, savedResult, sharedResult] = await Promise.all([
+        let fetchedToTryIds: string[] = [];
+
+        const [mineResult, favAndToTry, sharedResult] = await Promise.all([
           hasOwnRecipes
             ? (async () => {
                 const [ownRecipes, submissionMap] = await Promise.all([
@@ -325,12 +306,31 @@ export default function MyRecipesScreen() {
             : Promise.resolve<LibraryRecipe[]>([]),
 
           (async () => {
-            const favIds = await FavoritesService.getFavoriteIds(uid).catch(() => []);
+            const [favIds, nextToTryIds] = await Promise.all([
+              FavoritesService.getFavoriteIds(uid).catch(() => []),
+              ToTryService.getToTryIds(uid).catch(() => []),
+            ]);
             fetchedFavIds = favIds || [];
-            const fetched = await Promise.all(
-              fetchedFavIds.map((id: string) => RecipeService.getById(id).catch(() => null)),
+            fetchedToTryIds = nextToTryIds || [];
+            const uniqueIds = Array.from(new Set([...fetchedFavIds, ...fetchedToTryIds]));
+            const fetchedEntries = await Promise.all(
+              uniqueIds.map(async (id) => {
+                const doc = await RecipeService.getById(id).catch(() => null);
+                return doc ? ([id, normalizeLibraryRecipe(doc)] as const) : null;
+              }),
             );
-            return fetched.filter(Boolean).map(normalizeLibraryRecipe);
+            const byId = new Map<string, LibraryRecipe>();
+            for (const entry of fetchedEntries) {
+              if (entry) byId.set(entry[0], entry[1]);
+            }
+            return {
+              saved: fetchedFavIds
+                .map((id) => byId.get(id))
+                .filter((r): r is LibraryRecipe => Boolean(r)),
+              toTry: fetchedToTryIds
+                .map((id) => byId.get(id))
+                .filter((r): r is LibraryRecipe => Boolean(r)),
+            };
           })(),
 
           hasOwnRecipes
@@ -362,7 +362,13 @@ export default function MyRecipesScreen() {
         if (seq !== loadSeqRef.current) return;
 
         setFavoriteIds(fetchedFavIds);
-        const computed = computeLibraryViews(mineResult, savedResult, sharedResult);
+        setToTryIds(fetchedToTryIds);
+        const computed = computeLibraryViews(
+          mineResult,
+          favAndToTry.saved,
+          sharedResult,
+          favAndToTry.toTry,
+        );
         setViews(computed);
       } catch (err) {
         captureError(err, { service: 'myRecipes', op: 'loadLibrary', uid });
@@ -378,7 +384,6 @@ export default function MyRecipesScreen() {
     [uid, hasOwnRecipes, showToast],
   );
 
-  // Refresh whenever screen regains focus (after edits, shares, deletes, or new recipes)
   useFocusEffect(
     useCallback(() => {
       if (!isAuthenticated || !uid) return;
@@ -386,24 +391,34 @@ export default function MyRecipesScreen() {
     }, [isAuthenticated, uid, loadLibrary]),
   );
 
-  // Live updates when favorites change elsewhere in the app
   useEffect(() => {
     if (!isAuthenticated || !uid) return;
-    if (typeof FavoritesService?.subscribeFavoriteChanges !== 'function') return;
-    const unsubscribe = FavoritesService.subscribeFavoriteChanges(
-      ({ recipeId, isFavorite, userId }) => {
-        if (userId !== uid) return;
-        setFavoriteIds((prev) => {
-          const next = new Set(prev);
-          if (isFavorite) next.add(recipeId);
-          else next.delete(recipeId);
-          return Array.from(next);
-        });
-        void loadLibrary({ silent: true });
-      },
-    );
+    const unsubFav =
+      typeof FavoritesService?.subscribeFavoriteChanges === 'function'
+        ? FavoritesService.subscribeFavoriteChanges(({ recipeId, isFavorite, userId }) => {
+            if (userId !== uid) return;
+            setFavoriteIds((prev) => {
+              const next = new Set(prev);
+              if (isFavorite) next.add(recipeId);
+              else next.delete(recipeId);
+              return Array.from(next);
+            });
+            void loadLibrary({ silent: true });
+          })
+        : null;
+    const unsubToTry = ToTryService.subscribeToTryChanges(({ recipeId, isToTry, userId }) => {
+      if (userId !== uid) return;
+      setToTryIds((prev) => {
+        const next = new Set(prev);
+        if (isToTry) next.add(recipeId);
+        else next.delete(recipeId);
+        return Array.from(next);
+      });
+      void loadLibrary({ silent: true });
+    });
     return () => {
-      if (typeof unsubscribe === 'function') unsubscribe();
+      unsubFav?.();
+      unsubToTry();
     };
   }, [isAuthenticated, uid, loadLibrary]);
 
@@ -412,33 +427,19 @@ export default function MyRecipesScreen() {
     void loadLibrary({ silent: true });
   }, [loadLibrary]);
 
-  const effectiveTab: LibraryViewId = hasOwnRecipes
-    ? selectedTab
-    : (LIBRARY_VIEW.SAVED as LibraryViewId);
-  const effectiveView: LibraryViewId = hasOwnRecipes
-    ? activeView
-    : (LIBRARY_VIEW.SAVED as LibraryViewId);
-  const viewConfig = VIEW_CONFIGS[effectiveView];
-  const recipesInView = views[effectiveView] || [];
+  const draftsList = views.drafts || [];
+  // Exit drafts view automatically if all drafts were completed/deleted
+  useEffect(() => {
+    if (onlyDrafts && !initialLoading && draftsList.length === 0) {
+      setOnlyDrafts(false);
+    }
+  }, [onlyDrafts, initialLoading, draftsList.length]);
 
-  const {
-    scrollRef: scopeScrollRef,
-    onScrollLayout: onScopeScrollLayout,
-    onContentSizeChange: onScopeContentSizeChange,
-    onItemLayout: onScopeTabLayout,
-  } = useHorizontalAutoCenter(effectiveTab, hasOwnRecipes);
-
-  const counts = useMemo(
-    () => ({
-      all: views.all.length,
-      mine: views.mine.length,
-      drafts: views.drafts.length,
-      saved: views.saved.length,
-      shared: views.shared.length,
-      'to-try': views['to-try'].length,
-    }),
-    [views],
-  );
+  const recipesInView = onlyDrafts
+    ? draftsList
+    : activeTab === LIBRARY_VIEW.TO_TRY
+      ? views['to-try'] || []
+      : views.all || [];
 
   const availableCategories = useMemo(() => {
     const present = new Set<string>();
@@ -452,12 +453,13 @@ export default function MyRecipesScreen() {
     return ordered;
   }, [recipesInView]);
 
-  // Reset selectedCategory if switching views drops it
   useEffect(() => {
     if (selectedCategory !== 'all' && !availableCategories.includes(selectedCategory)) {
       setSelectedCategory('all');
     }
   }, [selectedCategory, availableCategories]);
+
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   const baseInView = useMemo(() => {
     let list = recipesInView;
@@ -470,44 +472,60 @@ export default function MyRecipesScreen() {
     return list;
   }, [recipesInView, selectedCategory, searchQuery]);
 
-  const filteredRecipes = useMemo(
-    () => (FilterUtils as any).applyFilters(baseInView, filters, []) as LibraryRecipe[],
-    [baseInView, filters],
-  );
+  const filteredRecipes = useMemo(() => {
+    if (onlyDrafts) return recipesInView;
+    const sourced = hasOwnRecipes
+      ? filterLibraryBySource(baseInView, filters.source || 'all', { savedIds: favoriteSet })
+      : baseInView;
+    const matched = (FilterUtils as any).applyFilters(
+      sourced,
+      filters,
+      favoriteIds,
+    ) as LibraryRecipe[];
+    return sortLibraryRecipes(matched, filters.sort || 'newest');
+  }, [onlyDrafts, recipesInView, hasOwnRecipes, baseInView, filters, favoriteSet, favoriteIds]);
 
   const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
 
-  const handleSelectView = useCallback((view: LibraryViewId) => {
-    // Flip active underline tab immediately on frame 0, then reconcile the FlatList
-    // grid inside startTransition so rapid tab taps never feel sluggish.
-    setSelectedTab(view);
+  const handleSelectTab = useCallback((tab: LibraryTabId) => {
+    setSelectedTab(tab);
+    setOnlyDrafts(false);
     startTransition(() => {
-      setActiveView(view);
+      setActiveTab(tab);
       setSelectedCategory((prev) => (prev === 'all' ? prev : 'all'));
       setFilters((prev) =>
         countActiveFilters(prev) === 0 ? prev : { ...EMPTY_FILTERS, tags: [] },
       );
     });
+    const targetOffset = scrollOffsetByTabRef.current[tab] || 0;
+    requestAnimationFrame(() => {
+      flatListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+    });
   }, []);
 
   const handleMarkTested = useCallback(
-    (recipeId: string) => {
-      if (!recipeId || markingIdRef.current) return;
-      setMarkingId(recipeId);
-      void RecipeService.markTested(recipeId)
+    (recipe: LibraryRecipe) => {
+      if (!recipe?.id || markingIdRef.current) return;
+      setMarkingId(recipe.id);
+      const isOwnToTry = Boolean(recipe.ownView && recipe.stage === 'to-try');
+      const isUserToTry = toTryIdsRef.current.includes(recipe.id);
+      const ops: Promise<any>[] = [];
+      if (isOwnToTry) ops.push(RecipeService.markTested(recipe.id));
+      if (isUserToTry && uid) ops.push(ToTryService.removeFromToTry(uid, recipe.id));
+      void Promise.all(ops)
         .then(async () => {
-          showToast('סומן כנבדק', 'success');
+          showToast(isOwnToTry ? 'סומן כנבדק' : 'הוסר מרשימת ״לנסות״', 'success');
           await loadLibrary({ silent: true });
         })
         .catch((err) => {
-          captureError(err, { service: 'myRecipes', op: 'markTested', recipeId });
-          showToast('לא הצלחנו לסמן את המתכון כנבדק. נסו שוב.', 'error');
+          captureError(err, { service: 'myRecipes', op: 'markTested', recipeId: recipe.id });
+          showToast('לא הצלחנו לעדכן את המתכון. נסו שוב.', 'error');
         })
         .finally(() => {
           setMarkingId(null);
         });
     },
-    [showToast, loadLibrary],
+    [uid, showToast, loadLibrary],
   );
 
   const handleAddToMeal = useCallback(
@@ -535,8 +553,6 @@ export default function MyRecipesScreen() {
     [uid, showToast],
   );
 
-  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
-
   const handleToggleFavorite = useCallback(
     (recipe: RecipeDoc) => {
       if (!uid || !recipe?.id) return;
@@ -552,8 +568,14 @@ export default function MyRecipesScreen() {
     router.push(`/recipe/${recipe.id}`);
   }, []);
 
-  const showMarkTested = hasOwnRecipes && effectiveView === LIBRARY_VIEW.TO_TRY;
-  const emptyToBook = Boolean(viewConfig.toBook || !hasOwnRecipes);
+  const handleEditDraft = useCallback((recipeId: string) => {
+    router.push({
+      pathname: '/propose-recipe',
+      params: { editId: recipeId, highlightMissing: '1' },
+    });
+  }, []);
+
+  const showMarkTested = !onlyDrafts && activeTab === LIBRARY_VIEW.TO_TRY;
 
   const renderRecipeCard = useCallback(
     ({ item }: { item: LibraryRecipe }) => (
@@ -562,8 +584,10 @@ export default function MyRecipesScreen() {
         isFavorite={favoriteSet.has(item.id)}
         isAddingMeal={addingMealId === item.id}
         isMarkingTested={markingId === item.id}
-        canMarkTested={Boolean(showMarkTested && item.ownView && item.stage === 'to-try')}
+        canMarkTested={showMarkTested}
+        isDraftMode={onlyDrafts}
         onPress={handlePressRecipe}
+        onEditDraft={handleEditDraft}
         onToggleFavorite={handleToggleFavorite}
         onAddToMeal={handleAddToMeal}
         onMarkTested={handleMarkTested}
@@ -574,7 +598,9 @@ export default function MyRecipesScreen() {
       addingMealId,
       markingId,
       showMarkTested,
+      onlyDrafts,
       handlePressRecipe,
+      handleEditDraft,
       handleToggleFavorite,
       handleAddToMeal,
       handleMarkTested,
@@ -585,101 +611,54 @@ export default function MyRecipesScreen() {
     return <View style={styles.screen} />;
   }
 
-  const emptyComponent = initialLoading ? (
-    <View style={styles.skeletonGrid}>
-      {[0, 1].map((row) => (
-        <View key={row} style={styles.skeletonRow}>
-          {[0, 1].map((col) => (
-            <View key={col} style={styles.gridCell}>
-              <RecipeCardSkeleton style={styles.cardFill} />
-            </View>
-          ))}
+  const allCount = views.all.length;
+  const toTryCount = views['to-try'].length;
+  const isToTryTab = activeTab === LIBRARY_VIEW.TO_TRY;
+
+  const draftsStripNode =
+    hasOwnRecipes && !initialLoading && draftsList.length > 0 && !isToTryTab ? (
+      <Pressable
+        testID={onlyDrafts ? 'library-drafts-exit-btn' : 'library-drafts-strip'}
+        accessibilityRole="button"
+        onPress={() => {
+          setOnlyDrafts((prev) => !prev);
+          requestAnimationFrame(() => {
+            flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+          });
+        }}
+        style={({ pressed }) => [styles.draftsStrip, pressed && styles.draftsStripPressed]}
+      >
+        <View style={styles.draftsStripLeft}>
+          <View style={styles.draftsIconWrap}>
+            <Ionicons name="create-outline" size={16} color={statusColors.pendingText} />
+          </View>
+          <View style={styles.draftsTextCol}>
+            <Text style={styles.draftsTitle} numberOfLines={1}>
+              {onlyDrafts
+                ? `מציג טיוטות (${draftsList.length})`
+                : draftsList.length === 1
+                  ? 'טיוטה אחת בהכנה'
+                  : `${draftsList.length} טיוטות בהכנה`}
+            </Text>
+            <Text style={styles.draftsSubtitle} numberOfLines={1}>
+              {onlyDrafts
+                ? 'לחצו על מתכון לתצוגה או להמשך עריכה'
+                : draftsList.map((d) => d.name).join(', ')}
+            </Text>
+          </View>
         </View>
-      ))}
-    </View>
-  ) : recipesInView.length === 0 ? (
-    <EmptyState
-      testID="library-empty-state"
-      icon={emptyToBook ? 'book-outline' : 'bookmarks-outline'}
-      title={viewConfig.emptyTitle}
-      subtitle={viewConfig.emptyText}
-      actionLabel={emptyToBook ? 'לספר המשפחתי' : 'מתכון חדש'}
-      onAction={() => router.push(emptyToBook ? '/(tabs)/categories' : '/propose-recipe')}
-    />
-  ) : (
-    <EmptyState
-      icon="search-outline"
-      title="לא נמצאו מתכונים"
-      subtitle="נסו לשנות את מילות החיפוש או לבחור קטגוריה אחרת."
-      actionLabel="ניקוי סינון"
-      onAction={() => {
-        setSearchQuery('');
-        setSelectedCategory('all');
-        setFilters({ ...EMPTY_FILTERS, tags: [] });
-      }}
-    />
-  );
-
-  const topPadding = hasOwnRecipes
-    ? Math.max(insets.top, spacing.sm)
-    : Math.max(insets.top, spacing.sm) + spacing.xs;
-
-  return (
-    <View testID="my-recipes-screen" style={[styles.screen, { paddingTop: topPadding }]}>
-      {/* Scrollable Underline Scope Tabs (approved/manager) */}
-      {hasOwnRecipes ? (
-        <View style={styles.scopeTabsWrap}>
-          <HorizontalFadeScroll
-            ref={scopeScrollRef}
-            contentContainerStyle={styles.scopeTabsRow}
-            onLayout={onScopeScrollLayout}
-            onContentSizeChange={onScopeContentSizeChange}
-          >
-            {SCOPE_ORDER.map((viewId) => {
-              if (
-                viewId === LIBRARY_VIEW.SHARED &&
-                counts.shared === 0 &&
-                effectiveTab !== LIBRARY_VIEW.SHARED
-              ) {
-                return null;
-              }
-              const cfg = VIEW_CONFIGS[viewId];
-              const selected = effectiveTab === viewId;
-              const count = counts[viewId];
-              return (
-                <View key={viewId} onLayout={(e) => onScopeTabLayout(viewId, e)}>
-                  <Pressable
-                    testID={cfg.testID}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected }}
-                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                    onPress={() => handleSelectView(viewId)}
-                    style={({ pressed }) => [styles.scopeTab, pressed && styles.scopeTabPressed]}
-                  >
-                    <Text
-                      maxFontSizeMultiplier={1.2}
-                      style={[styles.scopeTabLabel, selected && styles.scopeTabLabelSelected]}
-                    >
-                      {cfg.label}
-                    </Text>
-                    <View style={[styles.tabCountBadge, selected && styles.tabCountBadgeSelected]}>
-                      <Text
-                        allowFontScaling={false}
-                        style={[styles.tabCountText, selected && styles.tabCountTextSelected]}
-                      >
-                        {initialLoading ? '–' : String(count)}
-                      </Text>
-                    </View>
-                    {selected ? <View style={styles.scopeTabIndicator} /> : null}
-                  </Pressable>
-                </View>
-              );
-            })}
-          </HorizontalFadeScroll>
+        <View style={styles.draftsPill}>
+          <Text style={styles.draftsPillText}>
+            {onlyDrafts ? 'חזרה להכל ✕' : `הצג (${draftsList.length})`}
+          </Text>
         </View>
-      ) : null}
+      </Pressable>
+    ) : null;
 
-      {/* Pinned Search + Filter + Category Controls */}
+  const listHeaderComponent = (
+    <View style={styles.listHeader}>
+      {hasOwnRecipes ? <ImportInboxStrip /> : null}
+
       {initialLoading ? (
         <View style={styles.controlsWrap}>
           <View style={styles.searchSkeletonRow}>
@@ -692,15 +671,14 @@ export default function MyRecipesScreen() {
             <Skeleton width={88} height={30} radius={radii.pill} />
             <Skeleton width={68} height={30} radius={radii.pill} />
             <Skeleton width={76} height={30} radius={radii.pill} />
-            <Skeleton width={64} height={30} radius={radii.pill} />
           </View>
         </View>
-      ) : recipesInView.length > 0 ? (
+      ) : !onlyDrafts && recipesInView.length > 0 ? (
         <View style={styles.controlsWrap}>
           <SearchFilterBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="חיפוש בספרייה..."
+            placeholder={isToTryTab ? 'חיפוש ב״לנסות״...' : 'חיפוש בספרייה...'}
             activeFilterCount={activeFilterCount}
             onOpenFilters={() => setFilterSheetVisible(true)}
             searchTestID="library-search-input"
@@ -736,21 +714,148 @@ export default function MyRecipesScreen() {
         </View>
       ) : null}
 
-      {/* Virtualized Recipe Grid */}
+      {draftsStripNode}
+    </View>
+  );
+
+  const emptyComponent = initialLoading ? (
+    <View style={styles.skeletonGrid}>
+      {[0, 1].map((row) => (
+        <View key={row} style={styles.skeletonRow}>
+          {[0, 1].map((col) => (
+            <View key={col} style={styles.gridCell}>
+              <RecipeCardSkeleton style={styles.cardFill} />
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  ) : recipesInView.length === 0 ? (
+    <EmptyState
+      testID="library-empty-state"
+      icon={isToTryTab ? 'bookmark-outline' : hasOwnRecipes ? 'bookmarks-outline' : 'book-outline'}
+      title={isToTryTab ? 'אין כרגע מתכונים לנסות' : 'הספרייה עדיין ריקה'}
+      subtitle={
+        isToTryTab
+          ? 'הוסיפו מתכון חדש או סמנו מתכון מהספר המשפחתי דרך תפריט הפעולות כדי שיופיע כאן.'
+          : hasOwnRecipes
+            ? 'כתבו מתכון משלכם, או שמרו מתכון מהספר המשפחתי בלחיצה על הלב.'
+            : 'לחצו על הלב בכרטיס של מתכון כדי לשמור אותו כאן.'
+      }
+      actionLabel={hasOwnRecipes && !isToTryTab ? 'מתכון חדש' : 'לספר המשפחתי'}
+      onAction={() =>
+        router.push(hasOwnRecipes && !isToTryTab ? '/propose-recipe' : '/(tabs)/categories')
+      }
+    />
+  ) : (
+    <EmptyState
+      icon="search-outline"
+      title="לא נמצאו מתכונים"
+      subtitle="נסו לשנות את מילות החיפוש או לנקות את הסינון."
+      actionLabel="ניקוי סינון"
+      onAction={() => {
+        setSearchQuery('');
+        setSelectedCategory('all');
+        setFilters({ ...EMPTY_FILTERS, tags: [] });
+      }}
+    />
+  );
+
+  const topPadding = Math.max(insets.top, spacing.sm) + spacing.xs;
+
+  return (
+    <View testID="my-recipes-screen" style={[styles.screen, { paddingTop: topPadding }]}>
+      {/* Warm 2-Tab Pill Segmented Toggle (הכל | לנסות) */}
+      <View style={styles.segToggleWrap}>
+        <View style={styles.segToggleTrack}>
+          <Pressable
+            testID="library-chip-all"
+            accessibilityRole="tab"
+            accessibilityState={{ selected: selectedTab === 'all' }}
+            onPress={() => handleSelectTab('all')}
+            style={[
+              styles.segTab,
+              selectedTab === 'all' && styles.segTabActive,
+              selectedTab === 'all' && shadows.level1,
+            ]}
+          >
+            <Text
+              maxFontSizeMultiplier={1.2}
+              style={[styles.segTabLabel, selectedTab === 'all' && styles.segTabLabelActive]}
+            >
+              הכל
+            </Text>
+            <View
+              style={[styles.tabCountBadge, selectedTab === 'all' && styles.tabCountBadgeSelected]}
+            >
+              <Text
+                allowFontScaling={false}
+                style={[styles.tabCountText, selectedTab === 'all' && styles.tabCountTextSelected]}
+              >
+                {initialLoading ? '-' : String(allCount)}
+              </Text>
+            </View>
+          </Pressable>
+
+          <Pressable
+            testID="library-chip-to-try"
+            accessibilityRole="tab"
+            accessibilityState={{ selected: selectedTab === 'to-try' }}
+            onPress={() => handleSelectTab('to-try')}
+            style={[
+              styles.segTab,
+              selectedTab === 'to-try' && styles.segTabActive,
+              selectedTab === 'to-try' && shadows.level1,
+            ]}
+          >
+            <Text
+              maxFontSizeMultiplier={1.2}
+              style={[styles.segTabLabel, selectedTab === 'to-try' && styles.segTabLabelActive]}
+            >
+              לנסות
+            </Text>
+            <View
+              style={[
+                styles.tabCountBadge,
+                selectedTab === 'to-try' && styles.tabCountBadgeSelected,
+              ]}
+            >
+              <Text
+                allowFontScaling={false}
+                style={[
+                  styles.tabCountText,
+                  selectedTab === 'to-try' && styles.tabCountTextSelected,
+                ]}
+              >
+                {initialLoading ? '-' : String(toTryCount)}
+              </Text>
+            </View>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Virtualized Recipe Grid with Scrollable Search, Categories & Drafts Strip */}
       <FlatList
+        ref={flatListRef}
         data={initialLoading ? [] : filteredRecipes}
         keyExtractor={keyExtractor}
         numColumns={2}
         renderItem={renderRecipeCard}
-        ListHeaderComponent={hasOwnRecipes ? <ImportInboxStrip /> : null}
+        ListHeaderComponent={listHeaderComponent}
         ListEmptyComponent={emptyComponent}
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={[styles.listContent, hasOwnRecipes && styles.listContentWithFab]}
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        initialNumToRender={4}
-        maxToRenderPerBatch={4}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          if (!onlyDrafts) {
+            scrollOffsetByTabRef.current[activeTab] = Math.max(0, e.nativeEvent.contentOffset.y);
+          }
+        }}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
         windowSize={5}
         updateCellsBatchingPeriod={30}
         removeClippedSubviews
@@ -764,7 +869,6 @@ export default function MyRecipesScreen() {
         }
       />
 
-      {/* Thumb-Reachable Bottom FAB for Creating a New Recipe */}
       {hasOwnRecipes ? (
         <FloatingActionButton
           testID="library-new-recipe-btn"
@@ -780,6 +884,8 @@ export default function MyRecipesScreen() {
         favoriteIds={favoriteIds}
         isAuthenticated={isAuthenticated}
         showFavoritesToggle={false}
+        showSourceFilter={hasOwnRecipes}
+        showSortControl
         onApply={(next) => setFilters(next)}
         onClear={() => setFilters({ ...EMPTY_FILTERS, tags: [] })}
         onClose={() => setFilterSheetVisible(false)}
@@ -793,35 +899,39 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface0,
   },
-  scopeTabsWrap: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
+  segToggleWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
   },
-  scopeTabsRow: {
+  segToggleTrack: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+  },
+  segTab: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    gap: spacing.xs,
-  },
-  scopeTab: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 11,
-    minHeight: 44,
-    position: 'relative',
+    minHeight: 38,
+    paddingVertical: 7,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
   },
-  scopeTabPressed: {
-    opacity: 0.72,
+  segTabActive: {
+    backgroundColor: colors.surface1,
   },
-  scopeTabLabel: {
-    fontSize: 14.5,
+  segTabLabel: {
+    fontSize: 14,
     ...fontStyles.bodyMedium,
-    color: colors.ink3,
+    color: colors.ink2,
     includeFontPadding: false,
   },
-  scopeTabLabelSelected: {
+  segTabLabelActive: {
     ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
@@ -830,7 +940,7 @@ const styles = StyleSheet.create({
     height: 20,
     paddingHorizontal: 6,
     borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.surface0,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -846,26 +956,16 @@ const styles = StyleSheet.create({
   tabCountTextSelected: {
     color: colors.primaryDark,
   },
-  scopeTabIndicator: {
-    position: 'absolute',
-    bottom: 0,
-    left: 6,
-    right: 6,
-    height: 2.5,
-    borderRadius: 2,
-    backgroundColor: colors.primary,
+  listHeader: {
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
   },
   controlsWrap: {
-    paddingTop: spacing.sm,
     gap: 8,
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
   },
   categoryChipsScroll: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
     gap: 6,
     paddingVertical: 2,
   },
@@ -874,11 +974,71 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   activeFiltersScroll: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: 0,
+  },
+  draftsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: statusColors.pendingBg,
+    borderWidth: 1,
+    borderColor: colors.caution,
+  },
+  draftsStripPressed: {
+    opacity: 0.86,
+  },
+  draftsStripLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minWidth: 0,
+  },
+  draftsIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  draftsTextCol: {
+    flex: 1,
+    gap: 2,
+    minWidth: 0,
+  },
+  draftsTitle: {
+    fontSize: 13,
+    ...fontStyles.bodyBold,
+    color: statusColors.pendingText,
+    textAlign: 'left',
+  },
+  draftsSubtitle: {
+    fontSize: 11.5,
+    ...fontStyles.body,
+    color: colors.ink2,
+    textAlign: 'left',
+  },
+  draftsPill: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.caution,
+  },
+  draftsPillText: {
+    fontSize: 11.5,
+    ...fontStyles.bodyBold,
+    color: statusColors.pendingText,
   },
   listContent: {
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
     gap: spacing.sm,
     paddingBottom: spacing['2xl'],
     flexGrow: 1,
@@ -917,11 +1077,30 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     includeFontPadding: false,
   },
+  editDraftBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: spacing.xs,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    minHeight: 34,
+    borderRadius: radii.sm,
+    backgroundColor: statusColors.pendingBg,
+    borderWidth: 1,
+    borderColor: colors.caution,
+  },
+  editDraftText: {
+    fontSize: 12.5,
+    ...fontStyles.bodyBold,
+    color: statusColors.pendingText,
+    includeFontPadding: false,
+  },
   searchSkeletonRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
   },
   searchSkeletonFlex: {
     flex: 1,
@@ -930,7 +1109,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: spacing.lg,
   },
   skeletonGrid: {
     gap: spacing.sm,
