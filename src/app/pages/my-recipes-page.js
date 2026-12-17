@@ -74,9 +74,7 @@ export default {
     this.tab = mapped.tab;
     this.source = this.hasOwnRecipes ? mapped.source : LIBRARY_SOURCE.ALL;
     this.sort = LIBRARY_SORT.NEWEST;
-    this.onlyDrafts = this.hasOwnRecipes && mapped.onlyDrafts;
     this.counts = {};
-    this.drafts = [];
     this.ownToTryIds = new Set();
     this.userToTryIds = new Set();
     this.scrollYByTab = { all: 0, 'to-try': 0 };
@@ -164,9 +162,8 @@ export default {
     const mapped = mapLegacyLibraryView(params?.view);
     const nextTab = mapped.tab;
     const nextSource = this.hasOwnRecipes ? mapped.source : LIBRARY_SOURCE.ALL;
-    const nextOnlyDrafts = this.hasOwnRecipes && mapped.onlyDrafts;
 
-    if (nextTab === this.tab && nextSource === this.source && nextOnlyDrafts === this.onlyDrafts) {
+    if (nextTab === this.tab && nextSource === this.source) {
       await this.list.applyState({
         category: params?.category || 'all',
         searchQuery: params?.q || '',
@@ -175,19 +172,18 @@ export default {
       return;
     }
 
-    if (nextTab !== this.tab && !this.onlyDrafts) {
+    if (nextTab !== this.tab) {
       this.scrollYByTab[this.tab] = window.scrollY || 0;
     }
 
     this.tab = nextTab;
     this.source = nextSource;
-    this.onlyDrafts = nextOnlyDrafts;
     this.list.currentCategory = params?.category || 'all';
     this.list.currentSearchQuery = params?.q || '';
     this.list.filter?.setSearchQuery(this.list.currentSearchQuery);
     this.applyView();
     await this.list.reloadAndDisplay();
-    const targetY = this.onlyDrafts ? 0 : this.scrollYByTab[this.tab] || 0;
+    const targetY = this.scrollYByTab[this.tab] || 0;
     window.scrollTo({ top: targetY, behavior: 'instant' });
     if (window.updateActiveNavigation) window.updateActiveNavigation();
   },
@@ -421,23 +417,15 @@ export default {
     this.userToTryIds = favAndToTry.toTryIds;
     this.ownToTryIds = new Set(mine.filter((r) => r.stage === 'to-try').map((r) => r.id));
     this.drafts = views[LIBRARY_VIEW.DRAFTS] || [];
-    if (this.onlyDrafts && this.drafts.length === 0) {
-      this.onlyDrafts = false;
-    }
-
     this.counts = Object.fromEntries(Object.entries(views).map(([v, list]) => [v, list.length]));
     this.renderCounts();
-    this.renderDraftsStrip();
 
-    let inView = this.onlyDrafts
-      ? this.drafts
-      : this.tab === LIBRARY_VIEW.TO_TRY
-        ? views[LIBRARY_VIEW.TO_TRY]
-        : views[LIBRARY_VIEW.ALL];
+    let inView =
+      this.tab === LIBRARY_VIEW.TO_TRY ? views[LIBRARY_VIEW.TO_TRY] : views[LIBRARY_VIEW.ALL];
 
     this.viewTotal = inView.length;
 
-    if (!this.onlyDrafts && this.hasOwnRecipes) {
+    if (this.hasOwnRecipes) {
       inView = filterLibraryBySource(inView, this.source, { savedIds: this.savedIds });
     }
     if (category && category !== 'all') {
@@ -486,51 +474,13 @@ export default {
     }
   },
 
-  bindControls() {
-    const $ = (sel) => this.container.querySelector(sel);
-    const draftsStrip = $('#mr-drafts-strip');
-    const toggleDrafts = () => {
-      this.onlyDrafts = !this.onlyDrafts;
-      this.applyView();
-      this.list?.reloadAndDisplay();
-    };
-    draftsStrip?.addEventListener('click', toggleDrafts);
-    draftsStrip?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleDrafts();
-      }
-    });
-  },
+  bindControls() {},
 
   renderCounts() {
     Object.entries(this.counts).forEach(([view, count]) => {
       const el = this.container?.querySelector(`[data-count="${view}"]`);
       if (el) el.textContent = String(count);
     });
-  },
-
-  renderDraftsStrip() {
-    const $ = (sel) => this.container?.querySelector(sel);
-    const strip = $('#mr-drafts-strip');
-    if (!strip) return;
-    const count = this.drafts?.length || 0;
-    const shouldShow = this.hasOwnRecipes && count > 0 && this.tab === 'all';
-    strip.hidden = !shouldShow;
-    if (!shouldShow) return;
-
-    const titleEl = $('#mr-drafts-title');
-    const subEl = $('#mr-drafts-sub');
-    const pillEl = $('#mr-drafts-pill');
-    if (this.onlyDrafts) {
-      titleEl.textContent = `מציג טיוטות (${count})`;
-      subEl.textContent = 'לחצו על מתכון לתצוגה או עריכה';
-      pillEl.textContent = 'חזרה להכל ✕';
-    } else {
-      titleEl.textContent = count === 1 ? 'טיוטה אחת בהכנה' : `${count} טיוטות בהכנה`;
-      subEl.textContent = this.drafts.map((d) => d.name).join(', ');
-      pillEl.textContent = `הצג (${count})`;
-    }
   },
 
   applyView() {
@@ -556,11 +506,10 @@ export default {
 
     const grid = $('#recipe-presentation-grid');
     if (grid) {
-      const isToTryView = !this.onlyDrafts && this.tab === LIBRARY_VIEW.TO_TRY;
+      const isToTryView = this.tab === LIBRARY_VIEW.TO_TRY;
       grid.toggleAttribute('show-mark-tested', isToTryView);
       grid.setAttribute('hide-statuses', isToTryView ? 'published to-try' : 'published');
     }
-    this.renderDraftsStrip();
   },
 
   async markTested(recipeId) {
@@ -592,8 +541,7 @@ export default {
     const router = window.spa?.router;
     if (!router) return;
     const params = router.buildCategoriesParams(currentCategory, currentSearchQuery, activeFilters);
-    if (this.onlyDrafts) params.view = LIBRARY_VIEW.DRAFTS;
-    else if (this.tab !== LIBRARY_VIEW.ALL) params.view = this.tab;
+    if (this.tab !== LIBRARY_VIEW.ALL) params.view = this.tab;
     else if (this.source !== LIBRARY_SOURCE.ALL) params.view = this.source;
     router.updateParams(params);
   },
