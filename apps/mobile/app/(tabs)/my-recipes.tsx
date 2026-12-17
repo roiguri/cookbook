@@ -1,6 +1,7 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Pressable,
   RefreshControl,
@@ -43,6 +44,8 @@ import {
 } from '@/components/browse';
 import { ImportInboxStrip, StatusBadge } from '@/components/library';
 import { useSession } from '@/context/SessionContext';
+import { useImportJobs } from '@/context/ImportJobsContext';
+import { IMPORT_JOB_STATUS } from '@/services/recipes/import-jobs-service';
 import { captureError } from '@/services/logger';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
@@ -240,6 +243,9 @@ export default function MyRecipesScreen() {
 
   const loadSeqRef = useRef(0);
   const hasLoadedOnceRef = useRef(false);
+  const isFocusedRef = useRef(false);
+  const prevActiveImportIdsRef = useRef<Set<string>>(new Set());
+  const { jobs: importJobs } = useImportJobs();
   const flatListRef = useRef<FlatList<LibraryRecipe>>(null);
   const scrollOffsetByTabRef = useRef<Record<LibraryTabId, number>>({ all: 0, 'to-try': 0 });
   const favoriteIdsRef = useRef<string[]>([]);
@@ -386,10 +392,52 @@ export default function MyRecipesScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!isAuthenticated || !uid) return;
-      void loadLibrary({ silent: hasLoadedOnceRef.current });
+      isFocusedRef.current = true;
+      if (isAuthenticated && uid) {
+        void loadLibrary({ silent: hasLoadedOnceRef.current });
+      }
+      return () => {
+        isFocusedRef.current = false;
+      };
     }, [isAuthenticated, uid, loadLibrary]),
   );
+
+  // Refresh drafts silently when returning from background (e.g. after sharing from Instagram)
+  useEffect(() => {
+    if (!isAuthenticated || !uid) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && isFocusedRef.current) {
+        void loadLibrary({ silent: true });
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [isAuthenticated, uid, loadLibrary]);
+
+  // Refresh drafts immediately when a background import finishes and lands as a private draft
+  useEffect(() => {
+    const currentActive = new Set(
+      importJobs
+        .filter(
+          (j) => j.status === IMPORT_JOB_STATUS.QUEUED || j.status === IMPORT_JOB_STATUS.PROCESSING,
+        )
+        .map((j) => j.id),
+    );
+    const currentAll = new Set(importJobs.map((j) => j.id));
+    let anyCompleted = false;
+    for (const prevId of prevActiveImportIdsRef.current) {
+      if (!currentAll.has(prevId)) {
+        anyCompleted = true;
+        break;
+      }
+    }
+    prevActiveImportIdsRef.current = currentActive;
+
+    if (anyCompleted && isAuthenticated && uid && hasLoadedOnceRef.current) {
+      void loadLibrary({ silent: true });
+    }
+  }, [importJobs, isAuthenticated, uid, loadLibrary]);
 
   useEffect(() => {
     if (!isAuthenticated || !uid) return;

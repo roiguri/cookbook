@@ -208,26 +208,6 @@ export const ImportJobsService = {
   },
 
   /**
-   * Fetches an extracted cover thumbnail from temp Storage as a File so the
-   * recipe form can preview and upload it alongside the saved recipe.
-   * Non-fatal: returns `null` if missing or unreadable.
-   */
-  async fetchCoverFile(coverImagePath) {
-    if (typeof coverImagePath !== 'string' || !coverImagePath.trim()) return null;
-    try {
-      const url = await StorageService.getFileUrl(coverImagePath, { optional: true });
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      const mimeType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
-      const ext = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
-      return new File([blob], `cover.${ext}`, { type: mimeType });
-    } catch {
-      return null;
-    }
-  },
-
-  /**
    * Synchronous recipe extraction callable helpers (used by RecipeImportModal).
    */
   async extractFromImage(images) {

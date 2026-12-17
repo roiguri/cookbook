@@ -80,9 +80,6 @@ export default function ProposeRecipeScreen() {
   // Edit mode state
   const [editingRecipe, setEditingRecipe] = useState<RecipeDoc | null>(null);
   const [loadingEditRecipe, setLoadingEditRecipe] = useState(false);
-  const [loadingImportJob, setLoadingImportJob] = useState(() =>
-    Boolean(importJobId && !isEditMode),
-  );
   const [editLoadError, setEditLoadError] = useState<string | null>(null);
 
   // Form / Modal state
@@ -165,54 +162,29 @@ export default function ProposeRecipeScreen() {
     };
   }, [editId, isEditMode, isAuthenticated]);
 
-  // Load background import job when opened via ?importJobId=<id> (from Library Inbox or Push tap)
+  // Load failed import job for manual fallback (?importJobId=<id>&manual=1)
   useEffect(() => {
-    if (!importJobId || isEditMode) {
-      setLoadingImportJob(false);
-      return;
-    }
-    if (sessionLoading) {
-      return;
-    }
-    if (!isAuthenticated || !user?.uid) {
-      setLoadingImportJob(false);
+    if (!importJobId || isEditMode || sessionLoading || !isAuthenticated || !user?.uid) {
       return;
     }
     const loadKey = `${importJobId}:${isManualFallback ? '1' : '0'}`;
     if (loadedImportJobKeyRef.current === loadKey) {
-      setLoadingImportJob(false);
       return;
     }
     if (!isApproved) {
       loadedImportJobKeyRef.current = loadKey;
-      setLoadingImportJob(false);
       showToast('ייבוא מתכון אוטומטי זמין למשתמשים מאושרים בלבד', 'info', 4000);
       return;
     }
 
     let cancelled = false;
     loadedImportJobKeyRef.current = loadKey;
-    setLoadingImportJob(true);
 
     ImportJobsService.getJob(user.uid, importJobId)
-      .then(async (job) => {
+      .then((job) => {
         if (cancelled) return;
         if (!job) {
           showToast('המתכון המיובא כבר נשמר או הוסר.', 'info', 3500);
-          return;
-        }
-
-        if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
-          const mapped = mapExtractedDataToForm(job.extractedData);
-          const coverImage = job.coverImagePath
-            ? await ImportJobsService.downloadCoverImage(job.coverImagePath)
-            : null;
-          if (cancelled) return;
-          formRef.current?.populateFromExtracted(mapped, job.sourceUrl, { coverImage });
-          activeImportJobIdRef.current = job.id;
-          setActiveImportJobId(job.id);
-          setIsImported(true);
-          showToast('המתכון מוכן! עברו על הפרטים ושמרו.', 'success');
           return;
         }
 
@@ -222,21 +194,18 @@ export default function ProposeRecipeScreen() {
           }
           activeImportJobIdRef.current = job.id;
           setActiveImportJobId(job.id);
-          showToast('מלאו את פרטי המתכון ידנית — הקישור כבר נשמר בטופס.', 'info', 4000);
+          showToast('מלאו את פרטי המתכון ידנית. הקישור כבר נשמר בטופס.', 'info', 4000);
           return;
         }
 
         // Still queued or processing
-        showToast('המתכון עדיין בעיבוד — הוא יחכה לך בספרייה כשיהיה מוכן.', 'info', 4000);
+        showToast('המתכון עדיין בעיבוד ויישמר אצלך בטיוטות כשיהיה מוכן.', 'info', 4000);
         router.replace('/(tabs)/my-recipes');
       })
       .catch((err) => {
         if (cancelled) return;
         captureError(err, { service: 'propose-recipe', op: 'loadImportJob', importJobId });
-        showToast('לא הצלחנו לטעון את המתכון המיובא. נסו שוב.', 'error', 4000);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingImportJob(false);
+        showToast('לא הצלחנו לטעון את הייבוא. נסו שוב.', 'error', 4000);
       });
 
     return () => {
@@ -698,12 +667,6 @@ export default function ProposeRecipeScreen() {
               onDirtyChange={setIsDirty}
               onPreviewChange={setIsPreview}
             />
-            {loadingImportJob ? (
-              <View testID="propose-import-loading-overlay" style={styles.importLoadingOverlay}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={styles.loadingText}>טוען את המתכון המיובא...</Text>
-              </View>
-            ) : null}
           </View>
         )}
       </KeyboardAvoidingView>
@@ -805,13 +768,6 @@ const styles = StyleSheet.create({
     fontSize: typeScale.step0,
     ...fontStyles.bodyMedium,
     color: colors.ink3,
-  },
-  importLoadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.surface0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.md,
   },
   guestGateWrap: {
     flex: 1,

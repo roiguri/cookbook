@@ -297,25 +297,10 @@ export default {
       return;
     }
 
-    this.proposeRecipeForm?.setLoading?.(true);
     try {
       const job = await ImportJobsService.getJob(uid, jobId);
       if (!job) {
         showToast('המתכון המיובא כבר נשמר או הוסר.', 'info');
-        return;
-      }
-
-      if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
-        const coverFile = job.coverImagePath
-          ? await ImportJobsService.fetchCoverFile(job.coverImagePath)
-          : null;
-        this.proposeRecipeForm?.populateFromExtracted?.(job.extractedData, job.sourceUrl, {
-          suppressAlert: true,
-          coverFile,
-        });
-        this.activeImportJobId = job.id;
-        this.setImportBannerVisible(true);
-        showToast('המתכון מוכן! עברו על הפרטים ושמרו.', 'success');
         return;
       }
 
@@ -325,17 +310,15 @@ export default {
         }
         this.activeImportJobId = job.id;
         this.setImportBannerVisible(true);
-        showToast('מלאו את פרטי המתכון ידנית — הקישור כבר נשמר בטופס.', 'info');
+        showToast('מלאו את פרטי המתכון ידנית. הקישור כבר נשמר בטופס.', 'info');
         return;
       }
 
-      showToast('המתכון עדיין בעיבוד — הוא יחכה לך בספרייה כשיהיה מוכן.', 'info');
+      showToast('המתכון עדיין בעיבוד ויישמר אצלך בטיוטות כשיהיה מוכן.', 'info');
       window.spa?.router?.navigate('/my-recipes');
     } catch (error) {
       console.error('Error loading background import job:', error);
-      showToast('לא הצלחנו לטעון את המתכון המיובא. נסו שוב.', 'error');
-    } finally {
-      this.proposeRecipeForm?.setLoading?.(false);
+      showToast('לא הצלחנו לטעון את הייבוא. נסו שוב.', 'error');
     }
   },
 

@@ -134,6 +134,10 @@ export default {
       document.removeEventListener('recipe-to-try-changed', this.onLibraryDataChanged);
       this.onLibraryDataChanged = null;
     }
+    if (this.onVisibilityChange) {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      this.onVisibilityChange = null;
+    }
     if (this.authUnsubscribe) {
       this.authUnsubscribe();
       this.authUnsubscribe = null;
@@ -199,11 +203,42 @@ export default {
 
   setupImportInbox(user) {
     this.importJobs = [];
+    this._activeImportIds = new Set();
+    this.onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void this.list?.reload?.();
+      }
+    };
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+
     this.importJobsUnsubscribe = ImportJobsService.subscribeJobs(
       user.uid,
       (jobs) => {
-        this.importJobs = Array.isArray(jobs) ? jobs : [];
+        const list = Array.isArray(jobs) ? jobs : [];
+        const currentActive = new Set(
+          list
+            .filter(
+              (j) =>
+                j.status === IMPORT_JOB_STATUS.QUEUED || j.status === IMPORT_JOB_STATUS.PROCESSING,
+            )
+            .map((j) => j.id),
+        );
+        const currentAll = new Set(list.map((j) => j.id));
+        let anyCompleted = false;
+        for (const prevId of this._activeImportIds) {
+          if (!currentAll.has(prevId)) {
+            anyCompleted = true;
+            break;
+          }
+        }
+        this._activeImportIds = currentActive;
+
+        this.importJobs = list;
         this.renderImportInbox(user.uid);
+
+        if (anyCompleted) {
+          void this.list?.reload?.();
+        }
       },
       () => {
         // Non-fatal: keep library usable if inbox subscription errors
@@ -217,14 +252,13 @@ export default {
     if (!section || !listEl) return;
 
     const priority = {
-      [IMPORT_JOB_STATUS.READY]: 0,
-      [IMPORT_JOB_STATUS.PROCESSING]: 1,
-      [IMPORT_JOB_STATUS.QUEUED]: 2,
-      [IMPORT_JOB_STATUS.FAILED]: 3,
+      [IMPORT_JOB_STATUS.PROCESSING]: 0,
+      [IMPORT_JOB_STATUS.QUEUED]: 1,
+      [IMPORT_JOB_STATUS.FAILED]: 2,
     };
-    const sorted = [...(this.importJobs || [])].sort(
-      (a, b) => (priority[a.status] ?? 9) - (priority[b.status] ?? 9),
-    );
+    const sorted = (this.importJobs || [])
+      .filter((j) => j.status !== IMPORT_JOB_STATUS.READY)
+      .sort((a, b) => (priority[a.status] ?? 9) - (priority[b.status] ?? 9));
 
     if (sorted.length === 0) {
       section.hidden = true;
@@ -237,33 +271,27 @@ export default {
     listEl.innerHTML = '';
 
     for (const job of sorted) {
-      const isReady = job.status === IMPORT_JOB_STATUS.READY;
       const isFailed = job.status === IMPORT_JOB_STATUS.FAILED;
       const isWorking =
         job.status === IMPORT_JOB_STATUS.QUEUED || job.status === IMPORT_JOB_STATUS.PROCESSING;
 
       const title =
-        isReady && job.extractedData?.name
-          ? job.extractedData.name
-          : job.sourceDomain ||
-            (job.mode === 'image'
-              ? 'מתכון מתמונה'
-              : job.mode === 'video'
-                ? 'מתכון מסרטון'
-                : 'מתכון מקישור');
+        job.sourceDomain ||
+        (job.mode === 'image'
+          ? 'מתכון מתמונה'
+          : job.mode === 'video'
+            ? 'מתכון מסרטון'
+            : 'מתכון מקישור');
 
-      const subtitle = isReady
-        ? job.sourceDomain
-          ? `מוכן לסקירה · ${job.sourceDomain}`
-          : 'מוכן לסקירה ושמירה'
-        : job.status === IMPORT_JOB_STATUS.PROCESSING
+      const subtitle =
+        job.status === IMPORT_JOB_STATUS.PROCESSING
           ? 'מחלץ מתכון ברקע...'
           : job.status === IMPORT_JOB_STATUS.QUEUED
             ? 'ממתין לעיבוד ברקע...'
-            : job.errorMessage || 'הייבוא נכשל — אפשר לנסות שוב או להזין ידנית.';
+            : job.errorMessage || 'הייבוא נכשל. אפשר לנסות שוב או להזין ידנית.';
 
       const card = document.createElement('article');
-      card.className = `mr-import-card${isReady ? ' mr-import-card--ready' : ''}${isFailed ? ' mr-import-card--failed' : ''}`;
+      card.className = `mr-import-card${isFailed ? ' mr-import-card--failed' : ''}`;
       card.dataset.jobId = job.id;
 
       const top = document.createElement('div');
@@ -272,11 +300,7 @@ export default {
       const iconWrap = document.createElement('div');
       iconWrap.className = 'mr-import-card__icon';
       iconWrap.setAttribute('aria-hidden', 'true');
-      iconWrap.innerHTML = isWorking
-        ? '<span class="mr-import-spinner"></span>'
-        : isReady
-          ? '✓'
-          : '!';
+      iconWrap.innerHTML = isWorking ? '<span class="mr-import-spinner"></span>' : '!';
 
       const textCol = document.createElement('div');
       textCol.className = 'mr-import-card__text';
@@ -290,36 +314,17 @@ export default {
 
       top.append(iconWrap, textCol);
 
-      if (!isReady) {
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'mr-import-card__close';
-        closeBtn.setAttribute('aria-label', 'הסר מהרשימה');
-        closeBtn.textContent = '✕';
-        closeBtn.addEventListener('click', () => this.dismissImportJob(uid, job, false));
-        top.append(closeBtn);
-      }
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'mr-import-card__close';
+      closeBtn.setAttribute('aria-label', 'הסר מהרשימה');
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', () => this.dismissImportJob(uid, job));
+      top.append(closeBtn);
 
       card.append(top);
 
-      if (isReady) {
-        const actions = document.createElement('div');
-        actions.className = 'mr-import-card__actions';
-
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'btn btn-ghost btn-sm';
-        removeBtn.textContent = 'הסר';
-        removeBtn.addEventListener('click', () => this.dismissImportJob(uid, job, true));
-
-        const reviewBtn = document.createElement('a');
-        reviewBtn.className = 'btn btn-primary btn-sm';
-        reviewBtn.href = `/propose-recipe?importJobId=${encodeURIComponent(job.id)}`;
-        reviewBtn.textContent = 'סקירה ושמירה';
-
-        actions.append(removeBtn, reviewBtn);
-        card.append(actions);
-      } else if (isFailed) {
+      if (isFailed) {
         const actions = document.createElement('div');
         actions.className = 'mr-import-card__actions';
 
@@ -351,30 +356,13 @@ export default {
     }
   },
 
-  async dismissImportJob(uid, job, confirmFirst) {
-    const runDelete = async () => {
-      try {
-        await ImportJobsService.deleteJob(uid, job.id);
-        showToast('הייבוא הוסר', 'info');
-      } catch {
-        showToast('לא ניתן להסיר כרגע. נסו שוב.', 'error');
-      }
-    };
-
-    if (!confirmFirst) {
-      await runDelete();
-      return;
+  async dismissImportJob(uid, job) {
+    try {
+      await ImportJobsService.deleteJob(uid, job.id);
+      showToast('הייבוא הוסר', 'info');
+    } catch {
+      showToast('לא ניתן להסיר כרגע. נסו שוב.', 'error');
     }
-
-    const modal = this.container?.querySelector('#mr-discard-import-modal');
-    if (!modal || typeof modal.confirm !== 'function') {
-      await runDelete();
-      return;
-    }
-
-    const name = job.extractedData?.name || job.sourceDomain || 'המתכון המיובא';
-    modal.confirm(`להסיר את "${name}" מרשימת הייבוא?`, 'הסרת מתכון מיובא', 'הסר', 'ביטול');
-    modal.addEventListener('confirm-approved', () => void runDelete(), { once: true });
   },
 
   async setupPushOptInBanner(user) {

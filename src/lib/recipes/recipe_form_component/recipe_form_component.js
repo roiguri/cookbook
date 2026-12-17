@@ -805,19 +805,10 @@ class RecipeFormComponent extends HTMLElement {
    */
   handleAuthUpdate(_state) {}
 
-  async handleRecipeExtracted(extractedData, sourceUrl = null, { coverFile = null } = {}) {
+  async handleRecipeExtracted(extractedData, sourceUrl = null) {
     const mappedData = mapExtractedDataToForm(extractedData);
 
     await this.populateFromData(mappedData);
-
-    // Pre-fill extracted cover photo (e.g. Instagram/TikTok thumbnail) if form has no images yet
-    if (coverFile) {
-      const imageHandler = this.shadowRoot.getElementById('recipe-images');
-      const existing = imageHandler?.getValue?.()?.images || [];
-      if (imageHandler && existing.length === 0 && typeof imageHandler.handleFiles === 'function') {
-        await imageHandler.handleFiles([coverFile]);
-      }
-    }
 
     // If extracted from a URL and the attribution field is still empty, fill it in
     if (sourceUrl && this._attributionInput && !this._attributionInput.value.trim()) {

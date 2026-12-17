@@ -122,18 +122,8 @@ export interface RecipeFormCollectedData {
   directPublish?: boolean;
 }
 
-export interface PrefillCoverImage {
-  localUri: string;
-  fileName?: string;
-  contentType?: string;
-}
-
 export interface RecipeFormHandle {
-  populateFromExtracted: (
-    mapped: MappedRecipeFormData,
-    sourceUrl?: string | null,
-    options?: { coverImage?: PrefillCoverImage | null },
-  ) => void;
+  populateFromExtracted: (mapped: MappedRecipeFormData, sourceUrl?: string | null) => void;
   resetToEmpty: () => void;
   resetToInitial: () => void;
   submit: () => void;
@@ -1407,27 +1397,10 @@ export const RecipeForm = forwardRef<RecipeFormHandle, RecipeFormProps>(function
   useImperativeHandle(
     ref,
     () => ({
-      populateFromExtracted(
-        mapped: MappedRecipeFormData,
-        sourceUrl?: string | null,
-        options?: { coverImage?: PrefillCoverImage | null },
-      ) {
+      populateFromExtracted(mapped: MappedRecipeFormData, sourceUrl?: string | null) {
         const next = buildStateFromRecipe(mapped);
         if (sourceUrl && !next.attribution.trim()) {
           next.attribution = sourceUrl;
-        }
-        if (options?.coverImage?.localUri && next.images.length === 0) {
-          next.images = [
-            {
-              id: nextKey('img'),
-              source: 'new',
-              previewUri: options.coverImage.localUri,
-              localUri: options.coverImage.localUri,
-              fileName: options.coverImage.fileName || 'cover.jpg',
-              contentType: options.coverImage.contentType || 'image/jpeg',
-              isPrimary: true,
-            },
-          ];
         }
         setState(next);
         setOpenOptional(computePopulatedOptionalSections(next));

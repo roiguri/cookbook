@@ -1,4 +1,3 @@
-import * as FileSystem from 'expo-file-system';
 import {
   IMPORT_JOB_ERROR_CODE,
   IMPORT_JOB_MODE,
@@ -22,11 +21,7 @@ import {
   subscribeCollection,
   updateDocument,
 } from '../_firebase/firestore-adapter';
-import {
-  deleteStorageFile,
-  getStorageDownloadUrl,
-  uploadBlobWithOwner,
-} from '../_firebase/storage-adapter';
+import { deleteStorageFile, uploadBlobWithOwner } from '../_firebase/storage-adapter';
 import { captureError } from '../logger';
 import type { ExtractedRecipeData } from './recipe-import-service';
 
@@ -265,33 +260,6 @@ export const ImportJobsService = {
       'import_jobs',
       jobId,
     );
-  },
-
-  /**
-   * Downloads an extracted cover thumbnail from temp Storage into local cache
-   * so RecipeForm can preview and upload it alongside the saved recipe.
-   * Non-fatal: returns `null` if missing or download fails.
-   */
-  async downloadCoverImage(
-    coverImagePath: string | null | undefined,
-  ): Promise<{ localUri: string; fileName: string; contentType: string } | null> {
-    if (typeof coverImagePath !== 'string' || !coverImagePath.trim()) return null;
-    try {
-      const downloadUrl = await getStorageDownloadUrl(coverImagePath);
-      const cacheDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-      if (!cacheDir) return null;
-      const extMatch = coverImagePath.match(/\.([a-zA-Z0-9]+)$/);
-      const ext = (extMatch?.[1] || 'jpg').toLowerCase();
-      const contentType =
-        ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
-      const fileName = `import-cover-${Date.now()}.${ext}`;
-      const targetUri = `${cacheDir}${fileName}`;
-      const result = await FileSystem.downloadAsync(downloadUrl, targetUri);
-      if (result.status !== 200) return null;
-      return { localUri: result.uri, fileName, contentType };
-    } catch {
-      return null;
-    }
   },
 
   /**
