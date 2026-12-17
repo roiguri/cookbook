@@ -181,7 +181,7 @@ export default function ProposeRecipeScreen() {
     loadedImportJobKeyRef.current = loadKey;
 
     ImportJobsService.getJob(user.uid, importJobId)
-      .then((job) => {
+      .then(async (job) => {
         if (cancelled) return;
         if (!job) {
           showToast('המתכון המיובא כבר נשמר או הוסר.', 'info', 3500);
@@ -190,7 +190,11 @@ export default function ProposeRecipeScreen() {
 
         if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
           const mapped = mapExtractedDataToForm(job.extractedData);
-          formRef.current?.populateFromExtracted(mapped, job.sourceUrl);
+          const coverImage = job.coverImagePath
+            ? await ImportJobsService.downloadCoverImage(job.coverImagePath)
+            : null;
+          if (cancelled) return;
+          formRef.current?.populateFromExtracted(mapped, job.sourceUrl, { coverImage });
           activeImportJobIdRef.current = job.id;
           setActiveImportJobId(job.id);
           setIsImported(true);

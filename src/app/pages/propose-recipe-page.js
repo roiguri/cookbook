@@ -305,8 +305,12 @@ export default {
       }
 
       if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
+        const coverFile = job.coverImagePath
+          ? await ImportJobsService.fetchCoverFile(job.coverImagePath)
+          : null;
         this.proposeRecipeForm?.populateFromExtracted?.(job.extractedData, job.sourceUrl, {
           suppressAlert: true,
+          coverFile,
         });
         this.activeImportJobId = job.id;
         this.setImportBannerVisible(true);
