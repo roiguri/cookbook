@@ -543,71 +543,6 @@
   color: var(--primary-dark);
 }
 
-.spa-content .my-recipes-page .mr-drafts-strip {
-  max-width: var(--content-max);
-  width: calc(100% - 2 * var(--gutter));
-  margin: 0 auto var(--sp-md);
-  padding: 10px 16px;
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-  border: 1px solid var(--caution);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-md);
-  cursor: pointer;
-  box-sizing: border-box;
-}
-
-.spa-content .my-recipes-page .mr-drafts-strip__left {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-sm);
-  min-width: 0;
-}
-
-.spa-content .my-recipes-page .mr-drafts-strip__ico {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.spa-content .my-recipes-page .mr-drafts-strip__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.spa-content .my-recipes-page .mr-drafts-strip__text strong {
-  color: var(--caution);
-  font-size: 14px;
-}
-
-.spa-content .my-recipes-page .mr-drafts-strip__text span {
-  color: var(--ink-2);
-  font-size: 12.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.spa-content .my-recipes-page .mr-drafts-strip__pill {
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  background: var(--surface-1);
-  border: 1px solid var(--caution);
-  color: var(--caution);
-  font-size: 12.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 @media (max-width: 720px) {
   .spa-content .my-recipes-page .mr-head {
     padding: var(--sp-lg) var(--sp-md) var(--sp-md);
@@ -628,10 +563,5 @@
   .spa-content .my-recipes-page .mr-seg-toggle {
     min-width: 0;
     width: 100%;
-  }
-
-  .spa-content .my-recipes-page .mr-drafts-strip {
-    width: calc(100% - 2 * var(--sp-md));
-    padding: 10px 12px;
   }
 }

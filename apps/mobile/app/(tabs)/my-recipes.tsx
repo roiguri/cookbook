@@ -1,6 +1,7 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Pressable,
   RefreshControl,
@@ -43,6 +44,8 @@ import {
 } from '@/components/browse';
 import { ImportInboxStrip, StatusBadge } from '@/components/library';
 import { useSession } from '@/context/SessionContext';
+import { useImportJobs } from '@/context/ImportJobsContext';
+import { IMPORT_JOB_STATUS } from '@/services/recipes/import-jobs-service';
 import { captureError } from '@/services/logger';
 import { ActiveMealService } from '@/services/meals/active-meal-service';
 import { RecipeService, type RecipeDoc } from '@/services/recipes/recipe-service';
@@ -97,9 +100,7 @@ interface LibraryRecipeCardCellProps {
   isAddingMeal: boolean;
   isMarkingTested: boolean;
   canMarkTested: boolean;
-  isDraftMode: boolean;
   onPress: (recipe: RecipeDoc) => void;
-  onEditDraft: (recipeId: string) => void;
   onToggleFavorite: (recipe: RecipeDoc) => void;
   onAddToMeal: (recipe: RecipeDoc) => void;
   onMarkTested: (recipe: LibraryRecipe) => void;
@@ -113,9 +114,7 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
   isAddingMeal,
   isMarkingTested,
   canMarkTested,
-  isDraftMode,
   onPress,
-  onEditDraft,
   onToggleFavorite,
   onAddToMeal,
   onMarkTested,
@@ -126,26 +125,6 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
   );
 
   const footerSlot = useMemo(() => {
-    if (isDraftMode) {
-      return (
-        <PressableScale
-          testID={`card-edit-draft-${item.id}`}
-          hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            onEditDraft(item.id);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="המשך עריכה"
-          style={styles.editDraftBtn}
-        >
-          <Ionicons name="create-outline" size={14} color={statusColors.pendingText} />
-          <Text maxFontSizeMultiplier={1.2} style={styles.editDraftText}>
-            המשך עריכה
-          </Text>
-        </PressableScale>
-      );
-    }
     if (canMarkTested) {
       return (
         <PressableScale
@@ -174,15 +153,15 @@ const LibraryRecipeCardCell = React.memo(function LibraryRecipeCardCell({
       );
     }
     return undefined;
-  }, [isDraftMode, canMarkTested, isMarkingTested, item, onEditDraft, onMarkTested]);
+  }, [canMarkTested, isMarkingTested, item, onMarkTested]);
 
   return (
     <View style={styles.gridCell}>
       <RecipeCard
         recipe={item as RecipeDoc}
         isFavorite={isFavorite}
-        showFavorite={!isDraftMode}
-        showAddToMeal={!isDraftMode}
+        showFavorite
+        showAddToMeal
         addToMealBusy={isAddingMeal}
         statusBadge={statusBadge}
         onPress={onPress}
@@ -209,7 +188,6 @@ export default function MyRecipesScreen() {
   );
   const [selectedTab, setSelectedTab] = useState<LibraryTabId>(initialMapped.tab);
   const [activeTab, setActiveTab] = useState<LibraryTabId>(initialMapped.tab);
-  const [onlyDrafts, setOnlyDrafts] = useState<boolean>(hasOwnRecipes && initialMapped.onlyDrafts);
   const [selectedCategory, setSelectedCategory] = useState<string>(
     typeof params.category === 'string' && params.category ? params.category : 'all',
   );
@@ -240,6 +218,9 @@ export default function MyRecipesScreen() {
 
   const loadSeqRef = useRef(0);
   const hasLoadedOnceRef = useRef(false);
+  const isFocusedRef = useRef(false);
+  const prevActiveImportIdsRef = useRef<Set<string>>(new Set());
+  const { jobs: importJobs } = useImportJobs();
   const flatListRef = useRef<FlatList<LibraryRecipe>>(null);
   const scrollOffsetByTabRef = useRef<Record<LibraryTabId, number>>({ all: 0, 'to-try': 0 });
   const favoriteIdsRef = useRef<string[]>([]);
@@ -268,7 +249,6 @@ export default function MyRecipesScreen() {
     const mapped = mapLegacyLibraryView(rawView);
     setSelectedTab(mapped.tab);
     setActiveTab(mapped.tab);
-    setOnlyDrafts(hasOwnRecipes && mapped.onlyDrafts);
     if (hasOwnRecipes && mapped.source !== 'all') {
       setFilters((prev) => ({ ...prev, source: mapped.source }));
     }
@@ -386,10 +366,52 @@ export default function MyRecipesScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!isAuthenticated || !uid) return;
-      void loadLibrary({ silent: hasLoadedOnceRef.current });
+      isFocusedRef.current = true;
+      if (isAuthenticated && uid) {
+        void loadLibrary({ silent: hasLoadedOnceRef.current });
+      }
+      return () => {
+        isFocusedRef.current = false;
+      };
     }, [isAuthenticated, uid, loadLibrary]),
   );
+
+  // Refresh drafts silently when returning from background (e.g. after sharing from Instagram)
+  useEffect(() => {
+    if (!isAuthenticated || !uid) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && isFocusedRef.current) {
+        void loadLibrary({ silent: true });
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [isAuthenticated, uid, loadLibrary]);
+
+  // Refresh drafts immediately when a background import finishes and lands as a private draft
+  useEffect(() => {
+    const currentActive = new Set(
+      importJobs
+        .filter(
+          (j) => j.status === IMPORT_JOB_STATUS.QUEUED || j.status === IMPORT_JOB_STATUS.PROCESSING,
+        )
+        .map((j) => j.id),
+    );
+    const currentAll = new Set(importJobs.map((j) => j.id));
+    let anyCompleted = false;
+    for (const prevId of prevActiveImportIdsRef.current) {
+      if (!currentAll.has(prevId)) {
+        anyCompleted = true;
+        break;
+      }
+    }
+    prevActiveImportIdsRef.current = currentActive;
+
+    if (anyCompleted && isAuthenticated && uid && hasLoadedOnceRef.current) {
+      void loadLibrary({ silent: true });
+    }
+  }, [importJobs, isAuthenticated, uid, loadLibrary]);
 
   useEffect(() => {
     if (!isAuthenticated || !uid) return;
@@ -427,19 +449,7 @@ export default function MyRecipesScreen() {
     void loadLibrary({ silent: true });
   }, [loadLibrary]);
 
-  const draftsList = views.drafts || [];
-  // Exit drafts view automatically if all drafts were completed/deleted
-  useEffect(() => {
-    if (onlyDrafts && !initialLoading && draftsList.length === 0) {
-      setOnlyDrafts(false);
-    }
-  }, [onlyDrafts, initialLoading, draftsList.length]);
-
-  const recipesInView = onlyDrafts
-    ? draftsList
-    : activeTab === LIBRARY_VIEW.TO_TRY
-      ? views['to-try'] || []
-      : views.all || [];
+  const recipesInView = activeTab === LIBRARY_VIEW.TO_TRY ? views['to-try'] || [] : views.all || [];
 
   const availableCategories = useMemo(() => {
     const present = new Set<string>();
@@ -473,7 +483,6 @@ export default function MyRecipesScreen() {
   }, [recipesInView, selectedCategory, searchQuery]);
 
   const filteredRecipes = useMemo(() => {
-    if (onlyDrafts) return recipesInView;
     const sourced = hasOwnRecipes
       ? filterLibraryBySource(baseInView, filters.source || 'all', { savedIds: favoriteSet })
       : baseInView;
@@ -483,13 +492,12 @@ export default function MyRecipesScreen() {
       favoriteIds,
     ) as LibraryRecipe[];
     return sortLibraryRecipes(matched, filters.sort || 'newest');
-  }, [onlyDrafts, recipesInView, hasOwnRecipes, baseInView, filters, favoriteSet, favoriteIds]);
+  }, [hasOwnRecipes, baseInView, filters, favoriteSet, favoriteIds]);
 
   const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
 
   const handleSelectTab = useCallback((tab: LibraryTabId) => {
     setSelectedTab(tab);
-    setOnlyDrafts(false);
     startTransition(() => {
       setActiveTab(tab);
       setSelectedCategory((prev) => (prev === 'all' ? prev : 'all'));
@@ -568,14 +576,7 @@ export default function MyRecipesScreen() {
     router.push(`/recipe/${recipe.id}`);
   }, []);
 
-  const handleEditDraft = useCallback((recipeId: string) => {
-    router.push({
-      pathname: '/propose-recipe',
-      params: { editId: recipeId, highlightMissing: '1' },
-    });
-  }, []);
-
-  const showMarkTested = !onlyDrafts && activeTab === LIBRARY_VIEW.TO_TRY;
+  const showMarkTested = activeTab === LIBRARY_VIEW.TO_TRY;
 
   const renderRecipeCard = useCallback(
     ({ item }: { item: LibraryRecipe }) => (
@@ -585,9 +586,7 @@ export default function MyRecipesScreen() {
         isAddingMeal={addingMealId === item.id}
         isMarkingTested={markingId === item.id}
         canMarkTested={showMarkTested}
-        isDraftMode={onlyDrafts}
         onPress={handlePressRecipe}
-        onEditDraft={handleEditDraft}
         onToggleFavorite={handleToggleFavorite}
         onAddToMeal={handleAddToMeal}
         onMarkTested={handleMarkTested}
@@ -598,9 +597,7 @@ export default function MyRecipesScreen() {
       addingMealId,
       markingId,
       showMarkTested,
-      onlyDrafts,
       handlePressRecipe,
-      handleEditDraft,
       handleToggleFavorite,
       handleAddToMeal,
       handleMarkTested,
@@ -614,46 +611,6 @@ export default function MyRecipesScreen() {
   const allCount = views.all.length;
   const toTryCount = views['to-try'].length;
   const isToTryTab = activeTab === LIBRARY_VIEW.TO_TRY;
-
-  const draftsStripNode =
-    hasOwnRecipes && !initialLoading && draftsList.length > 0 && !isToTryTab ? (
-      <Pressable
-        testID={onlyDrafts ? 'library-drafts-exit-btn' : 'library-drafts-strip'}
-        accessibilityRole="button"
-        onPress={() => {
-          setOnlyDrafts((prev) => !prev);
-          requestAnimationFrame(() => {
-            flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
-          });
-        }}
-        style={({ pressed }) => [styles.draftsStrip, pressed && styles.draftsStripPressed]}
-      >
-        <View style={styles.draftsStripLeft}>
-          <View style={styles.draftsIconWrap}>
-            <Ionicons name="create-outline" size={16} color={statusColors.pendingText} />
-          </View>
-          <View style={styles.draftsTextCol}>
-            <Text style={styles.draftsTitle} numberOfLines={1}>
-              {onlyDrafts
-                ? `מציג טיוטות (${draftsList.length})`
-                : draftsList.length === 1
-                  ? 'טיוטה אחת בהכנה'
-                  : `${draftsList.length} טיוטות בהכנה`}
-            </Text>
-            <Text style={styles.draftsSubtitle} numberOfLines={1}>
-              {onlyDrafts
-                ? 'לחצו על מתכון לתצוגה או להמשך עריכה'
-                : draftsList.map((d) => d.name).join(', ')}
-            </Text>
-          </View>
-        </View>
-        <View style={styles.draftsPill}>
-          <Text style={styles.draftsPillText}>
-            {onlyDrafts ? 'חזרה להכל ✕' : `הצג (${draftsList.length})`}
-          </Text>
-        </View>
-      </Pressable>
-    ) : null;
 
   const listHeaderComponent = (
     <View style={styles.listHeader}>
@@ -673,7 +630,7 @@ export default function MyRecipesScreen() {
             <Skeleton width={76} height={30} radius={radii.pill} />
           </View>
         </View>
-      ) : !onlyDrafts && recipesInView.length > 0 ? (
+      ) : recipesInView.length > 0 ? (
         <View style={styles.controlsWrap}>
           <SearchFilterBar
             value={searchQuery}
@@ -713,8 +670,6 @@ export default function MyRecipesScreen() {
           />
         </View>
       ) : null}
-
-      {draftsStripNode}
     </View>
   );
 
@@ -850,9 +805,7 @@ export default function MyRecipesScreen() {
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={16}
         onScroll={(e) => {
-          if (!onlyDrafts) {
-            scrollOffsetByTabRef.current[activeTab] = Math.max(0, e.nativeEvent.contentOffset.y);
-          }
+          scrollOffsetByTabRef.current[activeTab] = Math.max(0, e.nativeEvent.contentOffset.y);
         }}
         initialNumToRender={6}
         maxToRenderPerBatch={6}
@@ -976,66 +929,6 @@ const styles = StyleSheet.create({
   activeFiltersScroll: {
     paddingHorizontal: 0,
   },
-  draftsStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingVertical: 10,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: statusColors.pendingBg,
-    borderWidth: 1,
-    borderColor: colors.caution,
-  },
-  draftsStripPressed: {
-    opacity: 0.86,
-  },
-  draftsStripLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minWidth: 0,
-  },
-  draftsIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  draftsTextCol: {
-    flex: 1,
-    gap: 2,
-    minWidth: 0,
-  },
-  draftsTitle: {
-    fontSize: 13,
-    ...fontStyles.bodyBold,
-    color: statusColors.pendingText,
-    textAlign: 'left',
-  },
-  draftsSubtitle: {
-    fontSize: 11.5,
-    ...fontStyles.body,
-    color: colors.ink2,
-    textAlign: 'left',
-  },
-  draftsPill: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface1,
-    borderWidth: 1,
-    borderColor: colors.caution,
-  },
-  draftsPillText: {
-    fontSize: 11.5,
-    ...fontStyles.bodyBold,
-    color: statusColors.pendingText,
-  },
   listContent: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.xs,
@@ -1075,26 +968,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     ...fontStyles.bodyBold,
     color: colors.primaryDark,
-    includeFontPadding: false,
-  },
-  editDraftBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    marginTop: spacing.xs,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    minHeight: 34,
-    borderRadius: radii.sm,
-    backgroundColor: statusColors.pendingBg,
-    borderWidth: 1,
-    borderColor: colors.caution,
-  },
-  editDraftText: {
-    fontSize: 12.5,
-    ...fontStyles.bodyBold,
-    color: statusColors.pendingText,
     includeFontPadding: false,
   },
   searchSkeletonRow: {

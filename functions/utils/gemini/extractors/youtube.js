@@ -63,21 +63,67 @@ ${DATA_FORMATTING_RULES}
 
 If the video does not contain a recognizable recipe (no ingredients OR no preparation steps), return a response with name set to null.`;
 
+const YOUTUBE_CLIP_OFFSET = '600s';
+const YOUTUBE_FPS = 0.5;
+const OEMBED_TIMEOUT_MS = 5000;
+
+/**
+ * Fetches public video title and channel name via YouTube's keyless oEmbed
+ * endpoint. Non-fatal: returns `null` on timeout, non-2xx, or network error.
+ *
+ * @param {string} normalizedUrl
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<{ title: string | null, authorName: string | null } | null>}
+ */
+async function fetchYouTubeOEmbed(normalizedUrl, fetchImpl = globalThis.fetch) {
+  if (typeof fetchImpl !== 'function') return null;
+  const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(normalizedUrl)}&format=json`;
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), OEMBED_TIMEOUT_MS) : null;
+
+  try {
+    const res = await fetchImpl(endpoint, controller ? { signal: controller.signal } : undefined);
+    if (!res || !res.ok) return null;
+    const json = await res.json();
+    const title = typeof json?.title === 'string' && json.title.trim() ? json.title.trim() : null;
+    const authorName =
+      typeof json?.author_name === 'string' && json.author_name.trim()
+        ? json.author_name.trim()
+        : null;
+    if (!title && !authorName) return null;
+    return { title, authorName };
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /**
  * Extracts recipe data from a YouTube video using Gemini's fileData input.
- * The model receives the video frames + audio + transcript; we ask for
- * structured JSON output against the shared RECIPE_SCHEMA.
+ * Caps analysis to the first 10 minutes at 0.5 fps (~40k token ceiling) and
+ * enriches attribution deterministically from YouTube oEmbed when available.
  *
  * @param {string} url - A YouTube watch / Shorts / youtu.be URL.
+ * @param {{ fetchImpl?: typeof fetch }} [options]
  * @returns {Promise<Object>} The extracted recipe data.
  */
-async function extractRecipeFromVideo(url) {
+async function extractRecipeFromVideo(url, options = {}) {
   const parsed = parseYouTubeUrl(url);
   if (!parsed) {
     throw new Error('Could not extract: input is not a valid YouTube URL');
   }
 
   const client = createClient();
+  const oembed = await fetchYouTubeOEmbed(parsed.normalizedUrl, options.fetchImpl);
+
+  const metadataLines = [];
+  if (oembed?.title) metadataLines.push(`Video title: ${oembed.title}`);
+  if (oembed?.authorName) metadataLines.push(`Channel: ${oembed.authorName}`);
+  const prompt =
+    metadataLines.length > 0
+      ? `${VIDEO_EXTRACTION_PROMPT}\n\nVIDEO METADATA:\n${metadataLines.join('\n')}`
+      : VIDEO_EXTRACTION_PROMPT;
 
   try {
     const response = await client.models.generateContent({
@@ -85,8 +131,11 @@ async function extractRecipeFromVideo(url) {
       contents: [
         {
           parts: [
-            { fileData: { fileUri: parsed.normalizedUrl, mimeType: 'video/mp4' } },
-            { text: VIDEO_EXTRACTION_PROMPT },
+            {
+              fileData: { fileUri: parsed.normalizedUrl, mimeType: 'video/mp4' },
+              videoMetadata: { endOffset: YOUTUBE_CLIP_OFFSET, fps: YOUTUBE_FPS },
+            },
+            { text: prompt },
           ],
         },
       ],
@@ -104,6 +153,10 @@ async function extractRecipeFromVideo(url) {
       );
     }
 
+    if (oembed?.authorName) {
+      data.attribution = `${oembed.authorName} · ${parsed.normalizedUrl}`;
+    }
+
     return data;
   } catch (error) {
     console.error('Error calling Gemini API for video:', error);
@@ -114,4 +167,10 @@ async function extractRecipeFromVideo(url) {
   }
 }
 
-module.exports = { extractRecipeFromVideo, parseYouTubeUrl };
+module.exports = {
+  YOUTUBE_CLIP_OFFSET,
+  YOUTUBE_FPS,
+  extractRecipeFromVideo,
+  fetchYouTubeOEmbed,
+  parseYouTubeUrl,
+};

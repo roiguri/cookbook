@@ -179,6 +179,7 @@ export const ImportJobsService = {
     if (!uid || !jobId) return;
     await FirestoreService.updateDocument(jobsCollectionPath(uid), jobId, {
       status: IMPORT_JOB_STATUS.QUEUED,
+      coverImagePath: null,
       errorCode: null,
       errorMessage: null,
       completedAt: null,

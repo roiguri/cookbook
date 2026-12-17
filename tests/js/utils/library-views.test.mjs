@@ -57,7 +57,7 @@ describe('buildLibraryViews', () => {
     expect(views[LIBRARY_VIEW.SAVED][1].ownView).toBe(true);
   });
 
-  it('keeps incomplete private drafts in "drafts" and out of "all" and "to-try"', () => {
+  it('includes incomplete private drafts in "drafts", "all", and "to-try" (when stage is to-try)', () => {
     const draft = {
       id: 'd1',
       name: 'עוגה חלקית',
@@ -68,8 +68,8 @@ describe('buildLibraryViews', () => {
     };
     const res = buildLibraryViews([...mine, draft], saved);
     expect(ids(res[LIBRARY_VIEW.DRAFTS])).toEqual(['d1']);
-    expect(ids(res[LIBRARY_VIEW.ALL])).not.toContain('d1');
-    expect(ids(res[LIBRARY_VIEW.TO_TRY])).not.toContain('d1');
+    expect(ids(res[LIBRARY_VIEW.ALL])).toContain('d1');
+    expect(ids(res[LIBRARY_VIEW.TO_TRY])).toContain('d1');
   });
 
   it('merges external universal to-try recipes into "to-try" and "all" without duplicates', () => {
@@ -127,6 +127,14 @@ describe('filterLibraryBySource & sortLibraryRecipes & mapLegacyLibraryView', ()
     expect(
       filterLibraryBySource(all, LIBRARY_SOURCE.SHARED, { savedIds }).map((r) => r.id),
     ).toEqual(['sh1']);
+
+    const withDraft = [
+      ...all,
+      { id: 'd1', name: 'עוגה חלקית', visibility: 'private', stage: 'to-try', ownView: true },
+    ];
+    expect(
+      filterLibraryBySource(withDraft, LIBRARY_SOURCE.DRAFTS, { savedIds }).map((r) => r.id),
+    ).toEqual(['d1']);
   });
 
   it('sorts by newest, fastest (missing time last), and Hebrew alphabetical', () => {
@@ -158,7 +166,11 @@ describe('filterLibraryBySource & sortLibraryRecipes & mapLegacyLibraryView', ()
       source: 'shared',
       onlyDrafts: false,
     });
-    expect(mapLegacyLibraryView('drafts')).toEqual({ tab: 'all', source: 'all', onlyDrafts: true });
+    expect(mapLegacyLibraryView('drafts')).toEqual({
+      tab: 'all',
+      source: 'drafts',
+      onlyDrafts: false,
+    });
     expect(mapLegacyLibraryView('to-try')).toEqual({
       tab: 'to-try',
       source: 'all',

@@ -3,21 +3,12 @@ import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from '
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontStyles, radii, shadows, spacing, statusColors, typeScale } from '@/theme';
-import {
-  Button,
-  ConfirmDialog,
-  HorizontalFadeScroll,
-  PressableScale,
-  useToast,
-} from '@/components/ui';
+import { Button, HorizontalFadeScroll, PressableScale, useToast } from '@/components/ui';
 import { useImportJobs } from '@/context/ImportJobsContext';
 import { IMPORT_JOB_STATUS, type ImportJob } from '@/services/recipes/import-jobs-service';
 import { captureError } from '@/services/logger';
 
 function getJobTitle(job: ImportJob): string {
-  if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData?.name) {
-    return job.extractedData.name;
-  }
   if (job.sourceDomain) {
     return job.sourceDomain;
   }
@@ -31,23 +22,19 @@ function getJobTitle(job: ImportJob): string {
 }
 
 function getJobSubtitle(job: ImportJob): string {
-  if (job.status === IMPORT_JOB_STATUS.READY) {
-    return job.sourceDomain ? `מוכן לסקירה · ${job.sourceDomain}` : 'מוכן לסקירה ושמירה';
-  }
   if (job.status === IMPORT_JOB_STATUS.PROCESSING) {
     return 'מחלץ מתכון ברקע...';
   }
   if (job.status === IMPORT_JOB_STATUS.QUEUED) {
     return 'ממתין לעיבוד ברקע...';
   }
-  return job.errorMessage || 'הייבוא נכשל — אפשר לנסות שוב או להזין ידנית.';
+  return job.errorMessage || 'הייבוא נכשל. אפשר לנסות שוב או להזין ידנית.';
 }
 
 const STATUS_PRIORITY: Record<string, number> = {
-  [IMPORT_JOB_STATUS.READY]: 0,
-  [IMPORT_JOB_STATUS.PROCESSING]: 1,
-  [IMPORT_JOB_STATUS.QUEUED]: 2,
-  [IMPORT_JOB_STATUS.FAILED]: 3,
+  [IMPORT_JOB_STATUS.PROCESSING]: 0,
+  [IMPORT_JOB_STATUS.QUEUED]: 1,
+  [IMPORT_JOB_STATUS.FAILED]: 2,
 };
 
 export function ImportInboxStrip() {
@@ -55,11 +42,12 @@ export function ImportInboxStrip() {
   const { showToast } = useToast();
   const { width: screenWidth } = useWindowDimensions();
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
-  const [confirmDiscardJob, setConfirmDiscardJob] = useState<ImportJob | null>(null);
 
   const sortedJobs = useMemo(
     () =>
-      [...jobs].sort((a, b) => (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9)),
+      jobs
+        .filter((j) => j.status !== IMPORT_JOB_STATUS.READY)
+        .sort((a, b) => (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9)),
     [jobs],
   );
 
@@ -69,13 +57,6 @@ export function ImportInboxStrip() {
 
   const isMulti = sortedJobs.length > 1;
   const carouselCardWidth = Math.min(310, Math.max(264, Math.round(screenWidth * 0.8)));
-
-  const handleOpenReady = (job: ImportJob) => {
-    router.push({
-      pathname: '/propose-recipe',
-      params: { importJobId: job.id },
-    });
-  };
 
   const handleManualFallback = (job: ImportJob) => {
     router.push({
@@ -107,7 +88,6 @@ export function ImportInboxStrip() {
     setBusyIds((prev) => ({ ...prev, [job.id]: true }));
     try {
       await deleteJob(job.id);
-      setConfirmDiscardJob(null);
       showToast('הייבוא הוסר', 'info');
     } catch (err) {
       captureError(err, { service: 'import-inbox', op: 'deleteJob', jobId: job.id });
@@ -121,16 +101,7 @@ export function ImportInboxStrip() {
     }
   };
 
-  const requestDismiss = (job: ImportJob) => {
-    if (job.status === IMPORT_JOB_STATUS.READY) {
-      setConfirmDiscardJob(job);
-      return;
-    }
-    void executeDismiss(job);
-  };
-
   const renderCard = (job: ImportJob) => {
-    const isReady = job.status === IMPORT_JOB_STATUS.READY;
     const isFailed = job.status === IMPORT_JOB_STATUS.FAILED;
     const isWorking =
       job.status === IMPORT_JOB_STATUS.QUEUED || job.status === IMPORT_JOB_STATUS.PROCESSING;
@@ -143,22 +114,13 @@ export function ImportInboxStrip() {
         style={[
           styles.card,
           isMulti && { width: carouselCardWidth },
-          isReady && styles.cardReady,
           isFailed && styles.cardFailed,
         ]}
       >
         <View style={styles.cardTopRow}>
-          <View
-            style={[
-              styles.iconWrap,
-              isReady && styles.iconWrapReady,
-              isFailed && styles.iconWrapFailed,
-            ]}
-          >
+          <View style={[styles.iconWrap, isFailed && styles.iconWrapFailed]}>
             {isWorking ? (
               <ActivityIndicator size="small" color={colors.primaryDark} />
-            ) : isReady ? (
-              <Ionicons name="checkmark-circle" size={20} color={colors.primaryDark} />
             ) : (
               <Ionicons name="alert-circle" size={20} color={colors.secondary} />
             )}
@@ -176,44 +138,21 @@ export function ImportInboxStrip() {
             </Text>
           </View>
 
-          {!isReady ? (
-            <PressableScale
-              testID={`import-job-dismiss-${job.id}`}
-              variant="icon"
-              disabled={isBusy}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel="הסר מהרשימה"
-              onPress={() => requestDismiss(job)}
-              style={styles.dismissBtn}
-            >
-              <Ionicons name="close" size={18} color={colors.ink3} />
-            </PressableScale>
-          ) : null}
+          <PressableScale
+            testID={`import-job-dismiss-${job.id}`}
+            variant="icon"
+            disabled={isBusy}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel="הסר מהרשימה"
+            onPress={() => {
+              void executeDismiss(job);
+            }}
+            style={styles.dismissBtn}
+          >
+            <Ionicons name="close" size={18} color={colors.ink3} />
+          </PressableScale>
         </View>
-
-        {isReady ? (
-          <View style={styles.actionsRow}>
-            <Button
-              testID={`import-job-dismiss-${job.id}`}
-              label="הסר"
-              variant="ghost"
-              size="sm"
-              disabled={isBusy}
-              onPress={() => requestDismiss(job)}
-              style={styles.discardBtn}
-            />
-            <Button
-              testID={`import-job-review-${job.id}`}
-              label="סקירה ושמירה"
-              variant="primary"
-              size="sm"
-              disabled={isBusy}
-              onPress={() => handleOpenReady(job)}
-              style={styles.primaryActionBtn}
-            />
-          </View>
-        ) : null}
 
         {isFailed ? (
           <View style={styles.actionsRow}>
@@ -253,31 +192,6 @@ export function ImportInboxStrip() {
       ) : (
         <View style={styles.cardsList}>{sortedJobs.map(renderCard)}</View>
       )}
-
-      <ConfirmDialog
-        visible={Boolean(confirmDiscardJob)}
-        testID="import-job-discard-dialog"
-        title="הסרת מתכון מיובא"
-        message={
-          confirmDiscardJob
-            ? `להסיר את "${getJobTitle(confirmDiscardJob)}" מרשימת הייבוא?`
-            : 'להסיר את המתכון המיובא?'
-        }
-        confirmLabel="הסר"
-        cancelLabel="ביטול"
-        destructive
-        loading={Boolean(confirmDiscardJob && busyIds[confirmDiscardJob.id])}
-        onConfirm={() => {
-          if (confirmDiscardJob) {
-            void executeDismiss(confirmDiscardJob);
-          }
-        }}
-        onCancel={() => {
-          if (!confirmDiscardJob || !busyIds[confirmDiscardJob.id]) {
-            setConfirmDiscardJob(null);
-          }
-        }}
-      />
     </View>
   );
 }
