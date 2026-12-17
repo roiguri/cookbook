@@ -57,7 +57,7 @@ describe('buildLibraryViews', () => {
     expect(views[LIBRARY_VIEW.SAVED][1].ownView).toBe(true);
   });
 
-  it('keeps incomplete private drafts in "drafts" and out of "all" and "to-try"', () => {
+  it('includes incomplete private drafts in "drafts", "all", and "to-try" (when stage is to-try)', () => {
     const draft = {
       id: 'd1',
       name: 'עוגה חלקית',
@@ -68,8 +68,8 @@ describe('buildLibraryViews', () => {
     };
     const res = buildLibraryViews([...mine, draft], saved);
     expect(ids(res[LIBRARY_VIEW.DRAFTS])).toEqual(['d1']);
-    expect(ids(res[LIBRARY_VIEW.ALL])).not.toContain('d1');
-    expect(ids(res[LIBRARY_VIEW.TO_TRY])).not.toContain('d1');
+    expect(ids(res[LIBRARY_VIEW.ALL])).toContain('d1');
+    expect(ids(res[LIBRARY_VIEW.TO_TRY])).toContain('d1');
   });
 
   it('merges external universal to-try recipes into "to-try" and "all" without duplicates', () => {

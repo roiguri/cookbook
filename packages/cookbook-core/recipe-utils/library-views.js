@@ -4,12 +4,12 @@ import { calculateTotalTime, isDraftRecipe } from './recipe-data-utils.js';
  * "הספרייה שלי" - shared pure view, source-filter, sort, and legacy-URL helpers
  * for both Mobile and Web (#489).
  *
- *   all     my non-draft recipes + saved + shared + universal to-try, once each, newest first
+ *   all     all my recipes (incl. drafts) + saved + shared + universal to-try, once each, newest first
  *   mine    the recipes I wrote (any stage or visibility)
- *   drafts  my private recipes missing required publish fields (shown via conditional strip)
+ *   drafts  my private recipes missing required publish fields (shown via conditional quick-filter strip)
  *   saved   what I saved - my own saved recipes keep their badges, shared ones their badge
  *   shared  private recipes family shared with me, newest share first
- *   to-try  my non-draft "to-try" recipes + any family recipes I flagged in users/{uid}.toTryIds
+ *   to-try  all my "to-try" recipes (incl. drafts) + any family recipes I flagged in users/{uid}.toTryIds
  */
 export const LIBRARY_VIEW = Object.freeze({
   ALL: 'all',
@@ -48,17 +48,15 @@ export function buildLibraryViews(mine = [], saved = [], shared = [], toTry = []
   const mineById = new Map(mine.map((r) => [r.id, r]));
   const sharedById = new Map(shared.map((r) => [r.id, r]));
   const drafts = mine.filter((r) => isDraftRecipe(r));
-  const draftIds = new Set(drafts.map((r) => r.id));
-  const nonDraftMine = mine.filter((r) => !draftIds.has(r.id));
 
   const enrich = (r) => mineById.get(r.id) || sharedById.get(r.id) || r;
   const savedList = saved.map(enrich);
 
-  const ownToTry = nonDraftMine.filter((r) => r.stage === 'to-try');
+  const ownToTry = mine.filter((r) => r.stage === 'to-try');
   const toTrySeen = new Set(ownToTry.map((r) => r.id));
   const externalToTry = [];
   for (const raw of toTry) {
-    if (!raw?.id || draftIds.has(raw.id) || toTrySeen.has(raw.id)) continue;
+    if (!raw?.id || toTrySeen.has(raw.id)) continue;
     toTrySeen.add(raw.id);
     externalToTry.push(enrich(raw));
   }
@@ -68,12 +66,12 @@ export function buildLibraryViews(mine = [], saved = [], shared = [], toTry = []
   const allList = [];
   const pushUnique = (list) => {
     for (const item of list) {
-      if (!item?.id || draftIds.has(item.id) || allSeen.has(item.id)) continue;
+      if (!item?.id || allSeen.has(item.id)) continue;
       allSeen.add(item.id);
       allList.push(item);
     }
   };
-  pushUnique(nonDraftMine);
+  pushUnique(mine);
   pushUnique(savedList);
   pushUnique(shared);
   pushUnique(externalToTry);

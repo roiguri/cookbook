@@ -437,15 +437,13 @@ export default {
 
     this.viewTotal = inView.length;
 
-    if (!this.onlyDrafts) {
-      if (this.hasOwnRecipes) {
-        inView = filterLibraryBySource(inView, this.source, { savedIds: this.savedIds });
-      }
-      if (category && category !== 'all') {
-        inView = inView.filter((r) => r.category === category);
-      }
-      inView = sortLibraryRecipes(inView, this.sort);
+    if (!this.onlyDrafts && this.hasOwnRecipes) {
+      inView = filterLibraryBySource(inView, this.source, { savedIds: this.savedIds });
     }
+    if (category && category !== 'all') {
+      inView = inView.filter((r) => r.category === category);
+    }
+    inView = sortLibraryRecipes(inView, this.sort);
     return inView;
   },
 
@@ -547,7 +545,7 @@ export default {
     });
 
     const filterEl = $('#unified-filter');
-    if (filterEl) filterEl.hidden = this.onlyDrafts;
+    if (filterEl) filterEl.hidden = false;
 
     $('#mr-lede').textContent = config.lede;
     $('#mr-empty-title').textContent = config.emptyTitle;

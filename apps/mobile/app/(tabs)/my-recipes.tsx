@@ -521,17 +521,17 @@ export default function MyRecipesScreen() {
   }, [recipesInView, selectedCategory, searchQuery]);
 
   const filteredRecipes = useMemo(() => {
-    if (onlyDrafts) return recipesInView;
-    const sourced = hasOwnRecipes
-      ? filterLibraryBySource(baseInView, filters.source || 'all', { savedIds: favoriteSet })
-      : baseInView;
+    const sourced =
+      hasOwnRecipes && !onlyDrafts
+        ? filterLibraryBySource(baseInView, filters.source || 'all', { savedIds: favoriteSet })
+        : baseInView;
     const matched = (FilterUtils as any).applyFilters(
       sourced,
       filters,
       favoriteIds,
     ) as LibraryRecipe[];
     return sortLibraryRecipes(matched, filters.sort || 'newest');
-  }, [onlyDrafts, recipesInView, hasOwnRecipes, baseInView, filters, favoriteSet, favoriteIds]);
+  }, [onlyDrafts, hasOwnRecipes, baseInView, filters, favoriteSet, favoriteIds]);
 
   const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
 
@@ -721,12 +721,18 @@ export default function MyRecipesScreen() {
             <Skeleton width={76} height={30} radius={radii.pill} />
           </View>
         </View>
-      ) : !onlyDrafts && recipesInView.length > 0 ? (
+      ) : recipesInView.length > 0 ? (
         <View style={styles.controlsWrap}>
           <SearchFilterBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder={isToTryTab ? 'חיפוש ב״לנסות״...' : 'חיפוש בספרייה...'}
+            placeholder={
+              onlyDrafts
+                ? 'חיפוש בטיוטות...'
+                : isToTryTab
+                  ? 'חיפוש ב״לנסות״...'
+                  : 'חיפוש בספרייה...'
+            }
             activeFilterCount={activeFilterCount}
             onOpenFilters={() => setFilterSheetVisible(true)}
             searchTestID="library-search-input"
