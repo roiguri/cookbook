@@ -21,16 +21,15 @@ function getGeminiService() {
 
 const MAX_TEMP_IMAGES = 5;
 
-const WALLED_SOCIAL_HOSTS = new Set([
+const SOCIAL_WORKER_HOSTS = new Set([
   'instagram.com',
   'instagr.am',
   'tiktok.com',
   'vm.tiktok.com',
   'vt.tiktok.com',
-  'facebook.com',
-  'fb.watch',
-  'fb.com',
 ]);
+
+const WALLED_SOCIAL_HOSTS = new Set([...SOCIAL_WORKER_HOSTS, 'facebook.com', 'fb.watch', 'fb.com']);
 
 const ERROR_MESSAGES = {
   invalid_url: 'לא נמצא קישור תקין לייבוא.',
@@ -40,6 +39,22 @@ const ERROR_MESSAGES = {
   worker_offline: 'שרת החילוץ לא זמין כרגע. אפשר לנסות שוב בעוד כמה דקות או לשתף צילום מסך במקום.',
   unknown: 'הייבוא נכשל. אפשר לנסות שוב או להזין ידנית.',
 };
+
+function isSocialWorkerUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase().replace(/^www\.|^m\.|^mobile\./, '');
+    if (SOCIAL_WORKER_HOSTS.has(host)) return true;
+    for (const social of SOCIAL_WORKER_HOSTS) {
+      if (host.endsWith(`.${social}`)) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 function isWalledSocialUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
@@ -194,6 +209,11 @@ async function processImportJob(uid, jobId, deps = {}) {
     let extractedData;
     if (mode === 'url') {
       if (!sourceUrl) throw new Error('Invalid URL format provided.');
+      if (isSocialWorkerUrl(sourceUrl)) {
+        const enqueueSocial =
+          deps.enqueueSocialImportJob || require('./social-import').enqueueSocialImportJob;
+        return await enqueueSocial({ uid, jobId, sourceUrl }, { db, now: nowFn });
+      }
       extractedData = await runUrl(sourceUrl);
     } else if (mode === 'video') {
       if (!sourceUrl) throw new Error('Invalid URL format provided.');
@@ -282,6 +302,7 @@ module.exports = {
   classifyImportError,
   cleanupTempImages,
   isOwnedTempPath,
+  isSocialWorkerUrl,
   isWalledSocialUrl,
   processImportJob,
 };

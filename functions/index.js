@@ -1,4 +1,5 @@
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const {
   onDocumentCreated,
@@ -28,6 +29,13 @@ const {
   interpolateNotificationTemplate,
 } = require('./notifications');
 const { processImportJob, cleanupTempImages } = require('./import-jobs');
+const {
+  SOCIAL_QUEUE_COLLECTION,
+  claimNextSocialJob,
+  submitSocialImportResult,
+  sweepSocialImportQueue,
+  verifyWorkerToken,
+} = require('./social-import');
 const { syncRecipeStepTimers } = require('./step-timers');
 
 // Initialize Firebase Admin
@@ -39,6 +47,16 @@ const db = getFirestore();
 // would otherwise fail to load functions in the emulator).
 const IN_EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
 const GEMINI_SECRETS = IN_EMULATOR ? [] : ['GEMINI_API_KEY'];
+const socialWorkerTokenSecret = defineSecret('SOCIAL_WORKER_TOKEN');
+const SOCIAL_WORKER_SECRETS = IN_EMULATOR ? [] : [socialWorkerTokenSecret];
+const SOCIAL_SUBMIT_SECRETS = IN_EMULATOR ? [] : [socialWorkerTokenSecret, 'GEMINI_API_KEY'];
+
+function getExpectedSocialWorkerToken() {
+  if (IN_EMULATOR) {
+    return process.env.SOCIAL_WORKER_TOKEN || 'dev-social-worker-token';
+  }
+  return socialWorkerTokenSecret.value();
+}
 
 async function logFailedUrlExtraction(url, error, userId, kind = 'url') {
   try {
@@ -718,10 +736,101 @@ exports.onImportJobRetried = onDocumentUpdated(
 
 exports.onImportJobDeleted = onDocumentDeleted('users/{uid}/import_jobs/{jobId}', async (event) => {
   const deleted = event.data?.data() || {};
-  const tempImagePaths = Array.isArray(deleted.tempImagePaths) ? deleted.tempImagePaths : [];
-  if (tempImagePaths.length === 0) return;
-  await cleanupTempImages(event.params.uid, event.params.jobId, tempImagePaths);
+  const { uid, jobId } = event.params;
+  const tempImagePaths = Array.isArray(deleted.tempImagePaths) ? [...deleted.tempImagePaths] : [];
+  if (typeof deleted.coverImagePath === 'string' && deleted.coverImagePath) {
+    tempImagePaths.push(deleted.coverImagePath);
+  }
+  if (tempImagePaths.length > 0) {
+    await cleanupTempImages(uid, jobId, tempImagePaths);
+  }
+  await db
+    .collection(SOCIAL_QUEUE_COLLECTION)
+    .doc(jobId)
+    .delete()
+    .catch(() => {});
 });
+
+// ---------------------------------------------------------------------------
+// Homelab Social Import Pull Worker Endpoints (Instagram / TikTok)
+// ---------------------------------------------------------------------------
+
+exports.socialImportPoll = onRequest(
+  {
+    secrets: SOCIAL_WORKER_SECRETS,
+    timeoutSeconds: 30,
+    memory: '256MiB',
+  },
+  async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+    if (!verifyWorkerToken(req, getExpectedSocialWorkerToken())) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    try {
+      const claimed = await claimNextSocialJob({ db });
+      if (!claimed) {
+        res.status(204).end();
+        return;
+      }
+      res.status(200).json(claimed);
+    } catch (error) {
+      console.error('[social-import] poll failed:', error);
+      res.status(500).json({ error: 'Internal error' });
+    }
+  },
+);
+
+exports.socialImportSubmit = onRequest(
+  {
+    secrets: SOCIAL_SUBMIT_SECRETS,
+    timeoutSeconds: 300,
+    memory: '512MiB',
+  },
+  async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+    if (!verifyWorkerToken(req, getExpectedSocialWorkerToken())) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    try {
+      const result = await submitSocialImportResult(req.body, {
+        db,
+        logFailedUrlExtraction,
+      });
+      res.status(200).json(result);
+    } catch (error) {
+      if (error.message === 'Invalid social import submission payload') {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      console.error('[social-import] submit failed:', error);
+      res.status(500).json({ error: 'Internal error' });
+    }
+  },
+);
+
+exports.sweepSocialImportQueue = onSchedule(
+  {
+    schedule: 'every 2 minutes',
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
+  async () => {
+    const summary = await sweepSocialImportQueue({ db });
+    if (summary.timedOutOffline || summary.requeued || summary.failedLease) {
+      console.log('[social-import] sweep summary:', JSON.stringify(summary));
+    }
+  },
+);
 
 exports.onRecipeStepTimersSync = onDocumentWritten(
   {

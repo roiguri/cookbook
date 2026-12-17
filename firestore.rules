@@ -115,6 +115,7 @@ service cloud.firestore {
                 'sourceUrl',
                 'sourceDomain',
                 'tempImagePaths',
+                'coverImagePath',
                 'extractedData',
                 'errorCode',
                 'errorMessage',
@@ -139,6 +140,7 @@ service cloud.firestore {
               && data.userId == userId
               && data.mode in ['url', 'video', 'image']
               && data.status == 'queued'
+              && (!('coverImagePath' in data) || data.coverImagePath == null)
               && data.extractedData == null
               && data.errorCode == null
               && data.errorMessage == null
@@ -409,6 +411,15 @@ service cloud.firestore {
     // Hashed personal API tokens (functions/utils/api-tokens.js). Only Cloud
     // Functions read or write them — no client, managers included.
     match /api_tokens/{tokenId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // SOCIAL IMPORT QUEUE
+    // =========================================================================
+    // Internal queue for Instagram/TikTok pull worker jobs (functions/social-import.js).
+    // Only Cloud Functions (Admin SDK) read or write here; no client access.
+    match /social_import_queue/{jobId} {
       allow read, write: if false;
     }
 
