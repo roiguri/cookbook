@@ -5,12 +5,18 @@
 const { extractRecipeFromImage } = require('./gemini/extractors/image');
 const { extractRecipeFromUrl } = require('./gemini/extractors/url');
 const { extractRecipeFromVideo } = require('./gemini/extractors/youtube');
+const {
+  extractRecipeFromCaption,
+  extractRecipeFromUploadedVideo,
+} = require('./gemini/extractors/social');
 const { enhanceFoodImage, PARAMETER_TAXONOMY } = require('./gemini/enhancement/food-image');
 
 module.exports = {
   extractRecipeFromImage,
   extractRecipeFromUrl,
   extractRecipeFromVideo,
+  extractRecipeFromCaption,
+  extractRecipeFromUploadedVideo,
   enhanceFoodImage,
   PARAMETER_TAXONOMY,
 };
