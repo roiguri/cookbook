@@ -11,6 +11,7 @@ const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { sendNotificationToUsers } = require('./notifications');
 const { ERROR_MESSAGES, cleanupTempImages, isOwnedTempPath } = require('./import-jobs');
+const { saveImportedDraftAndNotify } = require('./import-draft');
 
 const SOCIAL_QUEUE_COLLECTION = 'social_import_queue';
 const LEASE_MS = 120 * 1000;
@@ -232,50 +233,33 @@ async function failImportJob({
 }
 
 async function completeImportJob({
+  db,
+  bucket,
   jobRef,
   queueRef,
   uid,
   jobId,
   extractedData,
+  sourceUrl,
   coverImagePath,
   nowFn,
   sendPush,
 }) {
-  const completedAt = nowFn();
-  await jobRef.update({
-    status: 'ready',
+  const result = await saveImportedDraftAndNotify({
+    db,
+    bucket,
+    uid,
+    jobId,
+    jobRef,
+    queueRef,
     extractedData,
-    coverImagePath: coverImagePath || null,
-    errorCode: null,
-    errorMessage: null,
-    updatedAt: completedAt,
-    completedAt,
+    sourceUrl,
+    coverImagePath,
+    nowFn,
+    sendPush,
   });
 
-  if (queueRef) {
-    await queueRef.delete().catch(() => {});
-  }
-
-  const recipeName =
-    (typeof extractedData?.name === 'string' && extractedData.name.trim()) || 'מתכון מיובא';
-
-  try {
-    await sendPush([uid], {
-      title: 'המתכון מוכן בספרייה שלך!',
-      body: recipeName,
-      collapseKey: `import-job-${jobId}`,
-      url: `/propose-recipe?importJobId=${encodeURIComponent(jobId)}`,
-      category: 'imports',
-      data: {
-        type: 'import-job-ready',
-        importJobId: jobId,
-      },
-    });
-  } catch (pushError) {
-    console.error(`[social-import] ready push failed for ${uid}/${jobId}:`, pushError);
-  }
-
-  return { status: 'done', recipeName };
+  return { status: 'done', recipeId: result.recipeId, recipeName: result.recipeName };
 }
 
 /**
@@ -370,11 +354,14 @@ async function submitSocialImportResult(payload, deps = {}) {
           await cleanupTempImages(uid, jobId, [validVideoPath], { bucket });
         }
         return completeImportJob({
+          db,
+          bucket,
           jobRef,
           queueRef,
           uid,
           jobId,
           extractedData: extracted,
+          sourceUrl: effectiveUrl,
           coverImagePath: validCoverPath,
           nowFn,
           sendPush,
@@ -466,11 +453,14 @@ async function submitSocialImportResult(payload, deps = {}) {
     });
 
     return await completeImportJob({
+      db,
+      bucket,
       jobRef,
       queueRef,
       uid,
       jobId,
       extractedData: extracted,
+      sourceUrl: effectiveUrl,
       coverImagePath: validCoverPath,
       nowFn,
       sendPush,

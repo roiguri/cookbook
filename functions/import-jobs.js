@@ -10,6 +10,7 @@
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { sendNotificationToUsers } = require('./notifications');
+const { saveImportedDraftAndNotify } = require('./import-draft');
 
 let cachedGeminiService = null;
 function getGeminiService() {
@@ -225,40 +226,21 @@ async function processImportJob(uid, jobId, deps = {}) {
       throw new Error(`Unsupported import job mode: ${String(mode)}`);
     }
 
-    const completedAt = nowFn();
-    await jobRef.update({
-      status: 'ready',
-      extractedData,
-      errorCode: null,
-      errorMessage: null,
-      updatedAt: completedAt,
-      completedAt,
-    });
-
     if (mode === 'image' && tempImagePaths.length > 0) {
       await cleanupTempImages(uid, jobId, tempImagePaths, deps);
     }
 
-    const recipeName =
-      (typeof extractedData?.name === 'string' && extractedData.name.trim()) || 'מתכון מיובא';
-
-    try {
-      await sendPush([uid], {
-        title: 'המתכון מוכן בספרייה שלך!',
-        body: recipeName,
-        collapseKey: `import-job-${jobId}`,
-        url: `/propose-recipe?importJobId=${encodeURIComponent(jobId)}`,
-        category: 'imports',
-        data: {
-          type: 'import-job-ready',
-          importJobId: jobId,
-        },
-      });
-    } catch (pushError) {
-      console.error(`[import-jobs] ready push failed for ${uid}/${jobId}:`, pushError);
-    }
-
-    return { status: 'ready', recipeName };
+    return await saveImportedDraftAndNotify({
+      db,
+      bucket: deps.bucket || null,
+      uid,
+      jobId,
+      jobRef,
+      extractedData,
+      sourceUrl,
+      nowFn,
+      sendPush,
+    });
   } catch (error) {
     console.error(`[import-jobs] extraction failed for ${uid}/${jobId} (${mode}):`, error);
     const { errorCode, errorMessage } = classifyImportError(error, mode, sourceUrl);

@@ -22,6 +22,8 @@ const FIXED_NOW = makeTs(BASE_MS);
 function makeMockStore({ jobs = {}, queue = {} } = {}) {
   const jobStore = new Map(Object.entries(jobs).map(([k, v]) => [k, { ...v }]));
   const queueStore = new Map(Object.entries(queue).map(([k, v]) => [k, { ...v }]));
+  const recipeStore = new Map();
+  let recipeSeq = 0;
 
   function makeDocRef(storeMap, key) {
     return {
@@ -105,6 +107,14 @@ function makeMockStore({ jobs = {}, queue = {} } = {}) {
           }),
         };
       }
+      if (name === 'recipes') {
+        return {
+          doc: (explicitId) => {
+            const id = explicitId || `draft-${++recipeSeq}`;
+            return makeDocRef(recipeStore, id);
+          },
+        };
+      }
       throw new Error(`Unexpected collection ${name}`);
     },
     async runTransaction(fn) {
@@ -116,19 +126,27 @@ function makeMockStore({ jobs = {}, queue = {} } = {}) {
     },
   };
 
-  return { db, jobStore, queueStore };
+  return { db, jobStore, queueStore, recipeStore };
 }
 
 function makeMockBucket(files = {}) {
   const deleted = [];
+  const saved = new Map();
   return {
     deleted,
+    saved,
     file(filePath) {
       return {
         async download() {
           const entry = files[filePath];
           if (!entry) throw new Error(`404 ${filePath}`);
           return [Buffer.from(entry)];
+        },
+        async getMetadata() {
+          return [{ contentType: filePath.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4' }];
+        },
+        async save(buffer, opts) {
+          saved.set(filePath, { buffer, opts });
         },
         async delete() {
           deleted.push(filePath);
@@ -234,8 +252,9 @@ describe('functions/social-import', () => {
   });
 
   describe('submitSocialImportResult', () => {
-    it('completes immediately on caption-complete post without needing video upload', async () => {
-      const { db, jobStore, queueStore } = makeMockStore({
+    it('creates private to-try draft with promoted cover on caption-complete post without video upload', async () => {
+      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
+      const { db, jobStore, queueStore, recipeStore } = makeMockStore({
         jobs: {
           'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
         },
@@ -243,7 +262,7 @@ describe('functions/social-import', () => {
           j1: { uid: 'u1', jobId: 'j1', status: 'claimed', attempt: 1 },
         },
       });
-      const bucket = makeMockBucket();
+      const bucket = makeMockBucket({ [coverPath]: 'fake-jpg-bytes' });
       const sendNotificationToUsers = jest.fn(async () => ({ sent: 1 }));
       const extractRecipeFromCaption = jest.fn(async () => ({
         name: 'פסטה רוזה',
@@ -258,19 +277,34 @@ describe('functions/social-import', () => {
           canonicalUrl: 'https://www.instagram.com/reel/XYZ/',
           poster: '@chef',
           caption: 'Full recipe here...',
-          coverPath: 'users/u1/import-temp/j1/cover.jpg',
+          coverPath,
           hasVideo: true,
         },
         { db, bucket, now: () => FIXED_NOW, extractRecipeFromCaption, sendNotificationToUsers },
       );
 
-      expect(res).toEqual({ status: 'done', recipeName: 'פסטה רוזה' });
-      expect(jobStore.get('u1/j1')).toMatchObject({
-        status: 'ready',
-        coverImagePath: 'users/u1/import-temp/j1/cover.jpg',
-      });
+      expect(res).toEqual({ status: 'done', recipeId: 'draft-1', recipeName: 'פסטה רוזה' });
+      expect(jobStore.has('u1/j1')).toBe(false);
       expect(queueStore.has('j1')).toBe(false);
-      expect(sendNotificationToUsers).toHaveBeenCalledTimes(1);
+      const savedDraft = recipeStore.get('draft-1');
+      expect(savedDraft).toMatchObject({
+        name: 'פסטה רוזה',
+        attribution: '@chef · https://www.instagram.com/reel/XYZ/',
+        authorId: 'u1',
+        visibility: 'private',
+        stage: 'to-try',
+      });
+      expect(savedDraft.images).toHaveLength(1);
+      expect(savedDraft.images[0].full).toMatch(/^recipes\/draft-1\/images\/img-.*\.jpg$/);
+      expect(bucket.saved.has(savedDraft.images[0].full)).toBe(true);
+      expect(bucket.deleted).toContain(coverPath);
+      expect(sendNotificationToUsers).toHaveBeenCalledWith(
+        ['u1'],
+        expect.objectContaining({
+          url: '/recipe/draft-1',
+          data: { type: 'import-job-ready', importJobId: 'j1', recipeId: 'draft-1' },
+        }),
+      );
     });
 
     it('requests video upload and extends lease when caption lacks a full recipe', async () => {
@@ -299,10 +333,10 @@ describe('functions/social-import', () => {
       expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + LEASE_MS);
     });
 
-    it('processes uploaded MP4, retains cover image, and deletes temporary MP4', async () => {
+    it('processes uploaded MP4, promotes cover into private draft, and deletes temporary MP4 and cover', async () => {
       const videoPath = 'users/u1/import-temp/j1/video.mp4';
       const coverPath = 'users/u1/import-temp/j1/cover.jpg';
-      const { db, jobStore, queueStore } = makeMockStore({
+      const { db, jobStore, queueStore, recipeStore } = makeMockStore({
         jobs: {
           'u1/j1': { status: 'processing', sourceUrl: 'https://www.tiktok.com/@c/video/1' },
         },
@@ -310,7 +344,10 @@ describe('functions/social-import', () => {
           j1: { uid: 'u1', jobId: 'j1', status: 'claimed', attempt: 1 },
         },
       });
-      const bucket = makeMockBucket({ [videoPath]: 'fake-mp4-bytes' });
+      const bucket = makeMockBucket({
+        [videoPath]: 'fake-mp4-bytes',
+        [coverPath]: 'fake-jpg-bytes',
+      });
       const extractRecipeFromUploadedVideo = jest.fn(async () => ({
         name: 'עוגיות שוקולד ציפס',
         attribution: '@c · https://www.tiktok.com/@c/video/1',
@@ -337,13 +374,22 @@ describe('functions/social-import', () => {
         },
       );
 
-      expect(res).toEqual({ status: 'done', recipeName: 'עוגיות שוקולד ציפס' });
-      expect(jobStore.get('u1/j1')).toMatchObject({
-        status: 'ready',
-        coverImagePath: coverPath,
+      expect(res).toEqual({
+        status: 'done',
+        recipeId: 'draft-1',
+        recipeName: 'עוגיות שוקולד ציפס',
       });
-      expect(bucket.deleted).toEqual([videoPath]);
+      expect(jobStore.has('u1/j1')).toBe(false);
       expect(queueStore.has('j1')).toBe(false);
+      const savedDraft = recipeStore.get('draft-1');
+      expect(savedDraft).toMatchObject({
+        name: 'עוגיות שוקולד ציפס',
+        authorId: 'u1',
+        visibility: 'private',
+        stage: 'to-try',
+      });
+      expect(savedDraft.images).toHaveLength(1);
+      expect(bucket.deleted).toEqual(expect.arrayContaining([coverPath, videoPath]));
     });
 
     it('maps login_required worker error to unsupported_site and cleans up temp files', async () => {
