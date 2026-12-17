@@ -80,6 +80,9 @@ export default function ProposeRecipeScreen() {
   // Edit mode state
   const [editingRecipe, setEditingRecipe] = useState<RecipeDoc | null>(null);
   const [loadingEditRecipe, setLoadingEditRecipe] = useState(false);
+  const [loadingImportJob, setLoadingImportJob] = useState(() =>
+    Boolean(importJobId && !isEditMode),
+  );
   const [editLoadError, setEditLoadError] = useState<string | null>(null);
 
   // Form / Modal state
@@ -164,21 +167,32 @@ export default function ProposeRecipeScreen() {
 
   // Load background import job when opened via ?importJobId=<id> (from Library Inbox or Push tap)
   useEffect(() => {
-    if (!importJobId || isEditMode || sessionLoading || !isAuthenticated || !user?.uid) {
+    if (!importJobId || isEditMode) {
+      setLoadingImportJob(false);
+      return;
+    }
+    if (sessionLoading) {
+      return;
+    }
+    if (!isAuthenticated || !user?.uid) {
+      setLoadingImportJob(false);
       return;
     }
     const loadKey = `${importJobId}:${isManualFallback ? '1' : '0'}`;
     if (loadedImportJobKeyRef.current === loadKey) {
+      setLoadingImportJob(false);
       return;
     }
     if (!isApproved) {
       loadedImportJobKeyRef.current = loadKey;
+      setLoadingImportJob(false);
       showToast('ייבוא מתכון אוטומטי זמין למשתמשים מאושרים בלבד', 'info', 4000);
       return;
     }
 
     let cancelled = false;
     loadedImportJobKeyRef.current = loadKey;
+    setLoadingImportJob(true);
 
     ImportJobsService.getJob(user.uid, importJobId)
       .then(async (job) => {
@@ -220,6 +234,9 @@ export default function ProposeRecipeScreen() {
         if (cancelled) return;
         captureError(err, { service: 'propose-recipe', op: 'loadImportJob', importJobId });
         showToast('לא הצלחנו לטעון את המתכון המיובא. נסו שוב.', 'error', 4000);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingImportJob(false);
       });
 
     return () => {
@@ -681,6 +698,12 @@ export default function ProposeRecipeScreen() {
               onDirtyChange={setIsDirty}
               onPreviewChange={setIsPreview}
             />
+            {loadingImportJob ? (
+              <View testID="propose-import-loading-overlay" style={styles.importLoadingOverlay}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={styles.loadingText}>טוען את המתכון המיובא...</Text>
+              </View>
+            ) : null}
           </View>
         )}
       </KeyboardAvoidingView>
@@ -782,6 +805,13 @@ const styles = StyleSheet.create({
     fontSize: typeScale.step0,
     ...fontStyles.bodyMedium,
     color: colors.ink3,
+  },
+  importLoadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.surface0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
   },
   guestGateWrap: {
     flex: 1,

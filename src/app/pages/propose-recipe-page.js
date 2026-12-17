@@ -297,6 +297,7 @@ export default {
       return;
     }
 
+    this.proposeRecipeForm?.setLoading?.(true);
     try {
       const job = await ImportJobsService.getJob(uid, jobId);
       if (!job) {
@@ -333,6 +334,8 @@ export default {
     } catch (error) {
       console.error('Error loading background import job:', error);
       showToast('לא הצלחנו לטעון את המתכון המיובא. נסו שוב.', 'error');
+    } finally {
+      this.proposeRecipeForm?.setLoading?.(false);
     }
   },
 

@@ -51,6 +51,12 @@ class ProposeRecipeComponent extends HTMLElement {
     if (alert) alert.hidden = !imported || this._suppressImportAlert || !authService.isApproved();
   }
 
+  /** Shows or hides the overlay loading spinner while hydrating an import job. */
+  setLoading(loading) {
+    const spinner = this.shadowRoot.querySelector('loading-spinner');
+    if (spinner) spinner.active = Boolean(loading);
+  }
+
   /** Pre-fills the inner recipe-form-component from a background import job. */
   populateFromExtracted(data, sourceUrl = null, { suppressAlert = false, coverFile = null } = {}) {
     this._suppressImportAlert = Boolean(suppressAlert);
