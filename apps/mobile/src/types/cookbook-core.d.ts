@@ -78,8 +78,28 @@ declare module '@cookbook/core' {
   export function isBuiltAvatarUrl(url?: string | null): boolean;
 
   // recipe-utils/library-views.js
+  export type LibrarySource = 'all' | 'mine' | 'drafts' | 'saved' | 'shared';
+  export type LibrarySort = 'newest' | 'fastest' | 'alpha';
   export const LIBRARY_VIEW: Record<string, string>;
-  export function buildLibraryViews(params: any): any;
+  export const LIBRARY_SOURCE: Record<string, LibrarySource>;
+  export const LIBRARY_SORT: Record<string, LibrarySort>;
+  export function buildLibraryViews(
+    mine?: any[],
+    saved?: any[],
+    shared?: any[],
+    toTry?: any[],
+  ): Record<string, any[]>;
+  export function filterLibraryBySource<T = any>(
+    recipes: T[],
+    source?: LibrarySource | string,
+    options?: { savedIds?: Set<string> | string[] },
+  ): T[];
+  export function sortLibraryRecipes<T = any>(recipes: T[], sort?: LibrarySort | string): T[];
+  export function mapLegacyLibraryView(rawView?: string | null): {
+    tab: 'all' | 'to-try';
+    source: LibrarySource;
+    onlyDrafts: boolean;
+  };
 
   // recipe-utils/recipe-data-utils.js
   export interface RecipeCompletenessField {
@@ -262,7 +282,16 @@ declare module '@cookbook/core/avatar/chef-avatar' {
 }
 
 declare module '@cookbook/core/recipe-utils/library-views' {
-  export { LIBRARY_VIEW, buildLibraryViews } from '@cookbook/core';
+  export type { LibrarySort, LibrarySource } from '@cookbook/core';
+  export {
+    LIBRARY_SORT,
+    LIBRARY_SOURCE,
+    LIBRARY_VIEW,
+    buildLibraryViews,
+    filterLibraryBySource,
+    mapLegacyLibraryView,
+    sortLibraryRecipes,
+  } from '@cookbook/core';
 }
 
 declare module '@cookbook/core/recipe-utils/recipe-data-utils' {

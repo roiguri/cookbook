@@ -5,6 +5,7 @@ import { ActiveMealService } from '../../js/services/meals/active-meal-service.j
 import { RecipeService, STAGE, VISIBILITY } from '../../js/services/recipes/recipe-service.js';
 import { RecipeShareService } from '../../js/services/recipes/recipe-share-service.js';
 import { RecipeSubmissionService } from '../../js/services/recipes/recipe-submission-service.js';
+import toTryService from '../../js/services/users/to-try-service.js';
 import { getRecipeCompleteness } from '../../js/utils/recipes/recipe-data-utils.js';
 import { getRecipeStatus, RECIPE_STATUS } from '../../js/utils/recipes/recipe-status.js';
 import { recipeShareText } from '../../js/utils/recipes/recipe-text.js';
@@ -127,6 +128,8 @@ export default {
     const addToMealBtn = container.querySelector('#add-to-meal-btn');
     const markTestedBtn = container.querySelector('#mark-tested-btn');
     const markToTryBtn = container.querySelector('#mark-to-try-btn');
+    const toggleUserToTryBtn = container.querySelector('#toggle-user-to-try-btn');
+    const toggleUserToTryLabel = container.querySelector('#toggle-user-to-try-label');
     const deleteBtn = container.querySelector('#delete-recipe-btn');
     const editBtn = container.querySelector('#edit-recipe-btn');
     const submitBtn = container.querySelector('#submit-recipe-btn');
@@ -153,6 +156,8 @@ export default {
       addToMealBtn,
       markTestedBtn,
       markToTryBtn,
+      toggleUserToTryBtn,
+      toggleUserToTryLabel,
       deleteBtn,
       editBtn,
       submitBtn,
@@ -248,6 +253,21 @@ export default {
       } catch (error) {
         console.error('Error moving recipe back to try:', error);
         showToast('לא הצלחנו להחזיר את המתכון ל״לנסות״. נסו שוב.', 'error');
+      }
+    });
+
+    // Any signed-in non-owner: toggle universal personal "לנסות"
+    toggleUserToTryBtn?.addEventListener('click', async () => {
+      this.closeMenu();
+      try {
+        const added = await toTryService.toggleToTry(currentId());
+        if (toggleUserToTryLabel) {
+          toggleUserToTryLabel.textContent = added ? 'הסרה מ״לנסות״' : 'הוספה ל״לנסות״';
+        }
+        showToast(added ? 'נוסף לרשימת ״לנסות״' : 'הוסר מרשימת ״לנסות״', 'success');
+      } catch (error) {
+        console.error('Error toggling user toTry:', error);
+        showToast('לא הצלחנו לעדכן את ״לנסות״. נסו שוב.', 'error');
       }
     });
 
@@ -675,6 +695,20 @@ export default {
     };
     show(els.markTestedBtn, isMine && toTry);
     show(els.markToTryBtn, isMine && !toTry);
+    const isSignedIn = Boolean(authService.getCurrentUser());
+    show(els.toggleUserToTryBtn, isSignedIn && !isMine);
+    if (isSignedIn && !isMine && els.toggleUserToTryLabel && recipe?.id) {
+      toTryService
+        .getUserToTryIds()
+        .then((ids) => {
+          if (els.toggleUserToTryLabel) {
+            els.toggleUserToTryLabel.textContent = ids.includes(recipe.id)
+              ? 'הסרה מ״לנסות״'
+              : 'הוספה ל״לנסות״';
+          }
+        })
+        .catch(() => {});
+    }
     // "Send" waits until we know there's no submission yet.
     show(els.submitBtn, isMine && isPrivate && submission === null);
     show(els.editBtn, isMine && isPrivate && submissionStatus !== 'rejected');

@@ -10,6 +10,7 @@
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { sendNotificationToUsers } = require('./notifications');
+const { saveImportedDraftAndNotify } = require('./import-draft');
 
 let cachedGeminiService = null;
 function getGeminiService() {
@@ -21,24 +22,40 @@ function getGeminiService() {
 
 const MAX_TEMP_IMAGES = 5;
 
-const WALLED_SOCIAL_HOSTS = new Set([
+const SOCIAL_WORKER_HOSTS = new Set([
   'instagram.com',
   'instagr.am',
   'tiktok.com',
   'vm.tiktok.com',
   'vt.tiktok.com',
-  'facebook.com',
-  'fb.watch',
-  'fb.com',
 ]);
+
+const WALLED_SOCIAL_HOSTS = new Set([...SOCIAL_WORKER_HOSTS, 'facebook.com', 'fb.watch', 'fb.com']);
 
 const ERROR_MESSAGES = {
   invalid_url: 'לא נמצא קישור תקין לייבוא.',
   unsupported_site: 'האתר חוסם חילוץ אוטומטי — צלמו מסך ושתפו את התמונה במקום, או הזינו ידנית.',
   no_recipe: 'לא נמצא מתכון ברור בקישור או בתמונות — ניתן להזין את המתכון ידנית.',
   fetch_failed: 'לא הצלחנו לטעון את התוכן מהקישור. אפשר לנסות שוב או להזין ידנית.',
+  worker_offline: 'שרת החילוץ לא זמין כרגע. אפשר לנסות שוב בעוד כמה דקות או לשתף צילום מסך במקום.',
   unknown: 'הייבוא נכשל. אפשר לנסות שוב או להזין ידנית.',
 };
+
+function isSocialWorkerUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase().replace(/^www\.|^m\.|^mobile\./, '');
+    if (SOCIAL_WORKER_HOSTS.has(host)) return true;
+    for (const social of SOCIAL_WORKER_HOSTS) {
+      if (host.endsWith(`.${social}`)) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 function isWalledSocialUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
@@ -193,6 +210,11 @@ async function processImportJob(uid, jobId, deps = {}) {
     let extractedData;
     if (mode === 'url') {
       if (!sourceUrl) throw new Error('Invalid URL format provided.');
+      if (isSocialWorkerUrl(sourceUrl)) {
+        const enqueueSocial =
+          deps.enqueueSocialImportJob || require('./social-import').enqueueSocialImportJob;
+        return await enqueueSocial({ uid, jobId, sourceUrl }, { db, now: nowFn });
+      }
       extractedData = await runUrl(sourceUrl);
     } else if (mode === 'video') {
       if (!sourceUrl) throw new Error('Invalid URL format provided.');
@@ -204,40 +226,21 @@ async function processImportJob(uid, jobId, deps = {}) {
       throw new Error(`Unsupported import job mode: ${String(mode)}`);
     }
 
-    const completedAt = nowFn();
-    await jobRef.update({
-      status: 'ready',
-      extractedData,
-      errorCode: null,
-      errorMessage: null,
-      updatedAt: completedAt,
-      completedAt,
-    });
-
     if (mode === 'image' && tempImagePaths.length > 0) {
       await cleanupTempImages(uid, jobId, tempImagePaths, deps);
     }
 
-    const recipeName =
-      (typeof extractedData?.name === 'string' && extractedData.name.trim()) || 'מתכון מיובא';
-
-    try {
-      await sendPush([uid], {
-        title: 'המתכון מוכן בספרייה שלך!',
-        body: recipeName,
-        collapseKey: `import-job-${jobId}`,
-        url: `/propose-recipe?importJobId=${encodeURIComponent(jobId)}`,
-        category: 'imports',
-        data: {
-          type: 'import-job-ready',
-          importJobId: jobId,
-        },
-      });
-    } catch (pushError) {
-      console.error(`[import-jobs] ready push failed for ${uid}/${jobId}:`, pushError);
-    }
-
-    return { status: 'ready', recipeName };
+    return await saveImportedDraftAndNotify({
+      db,
+      bucket: deps.bucket || null,
+      uid,
+      jobId,
+      jobRef,
+      extractedData,
+      sourceUrl,
+      nowFn,
+      sendPush,
+    });
   } catch (error) {
     console.error(`[import-jobs] extraction failed for ${uid}/${jobId} (${mode}):`, error);
     const { errorCode, errorMessage } = classifyImportError(error, mode, sourceUrl);
@@ -281,6 +284,7 @@ module.exports = {
   classifyImportError,
   cleanupTempImages,
   isOwnedTempPath,
+  isSocialWorkerUrl,
   isWalledSocialUrl,
   processImportJob,
 };

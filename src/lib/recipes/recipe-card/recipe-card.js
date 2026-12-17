@@ -683,11 +683,9 @@ class RecipeCard extends HTMLElement {
       photo.appendChild(draftPill);
     }
 
-    // "Mark tested" on the reader's own to-try recipe, where the list asks for it
-    // (the library) — whatever its badge (a pending recipe can still be to try).
+    // "Mark tested" on any card in the Library's "לנסות" tab (own or universal saved to-try).
     const content = clone.querySelector('.recipe-content');
-    const ownToTry = this._recipeData?.ownView && this._recipeData?.stage === 'to-try';
-    if (ownToTry && this.hasAttribute('show-mark-tested') && content) {
+    if (this.hasAttribute('show-mark-tested') && content) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-ghost btn-sm mark-tested-btn';

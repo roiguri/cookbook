@@ -162,7 +162,7 @@ export default function ProposeRecipeScreen() {
     };
   }, [editId, isEditMode, isAuthenticated]);
 
-  // Load background import job when opened via ?importJobId=<id> (from Library Inbox or Push tap)
+  // Load failed import job for manual fallback (?importJobId=<id>&manual=1)
   useEffect(() => {
     if (!importJobId || isEditMode || sessionLoading || !isAuthenticated || !user?.uid) {
       return;
@@ -188,34 +188,24 @@ export default function ProposeRecipeScreen() {
           return;
         }
 
-        if (job.status === IMPORT_JOB_STATUS.READY && job.extractedData) {
-          const mapped = mapExtractedDataToForm(job.extractedData);
-          formRef.current?.populateFromExtracted(mapped, job.sourceUrl);
-          activeImportJobIdRef.current = job.id;
-          setActiveImportJobId(job.id);
-          setIsImported(true);
-          showToast('המתכון מוכן! עברו על הפרטים ושמרו.', 'success');
-          return;
-        }
-
         if (isManualFallback || job.status === IMPORT_JOB_STATUS.FAILED) {
           if (job.sourceUrl) {
             formRef.current?.populateFromExtracted(mapExtractedDataToForm({}), job.sourceUrl);
           }
           activeImportJobIdRef.current = job.id;
           setActiveImportJobId(job.id);
-          showToast('מלאו את פרטי המתכון ידנית — הקישור כבר נשמר בטופס.', 'info', 4000);
+          showToast('מלאו את פרטי המתכון ידנית. הקישור כבר נשמר בטופס.', 'info', 4000);
           return;
         }
 
         // Still queued or processing
-        showToast('המתכון עדיין בעיבוד — הוא יחכה לך בספרייה כשיהיה מוכן.', 'info', 4000);
+        showToast('המתכון עדיין בעיבוד ויישמר אצלך בטיוטות כשיהיה מוכן.', 'info', 4000);
         router.replace('/(tabs)/my-recipes');
       })
       .catch((err) => {
         if (cancelled) return;
         captureError(err, { service: 'propose-recipe', op: 'loadImportJob', importJobId });
-        showToast('לא הצלחנו לטעון את המתכון המיובא. נסו שוב.', 'error', 4000);
+        showToast('לא הצלחנו לטעון את הייבוא. נסו שוב.', 'error', 4000);
       });
 
     return () => {

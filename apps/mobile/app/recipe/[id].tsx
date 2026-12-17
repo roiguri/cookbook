@@ -57,6 +57,7 @@ import {
   type RecipeSubmission,
 } from '@/services/recipes/recipe-submission-service';
 import { FavoritesService } from '@/services/users/favorites-service';
+import { ToTryService } from '@/services/users/to-try-service';
 
 function normalizeLoadedRecipe(raw: RecipeDoc, fallbackId: string): RecipeDoc | null {
   const formatted = formatRecipeData(raw);
@@ -97,6 +98,7 @@ export default function RecipeDetailScreen() {
   const [relatedRecipes, setRelatedRecipes] = useState<RecipeDoc[]>([]);
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [toTryIds, setToTryIds] = useState<string[]>([]);
   const [servings, setServings] = useState(1);
   const [checkedIngredients, setCheckedIngredients] = useState<Record<number, boolean>>({});
   const [activeStepIndex, setActiveStepIndex] = useState<number>(-1);
@@ -201,8 +203,12 @@ export default function RecipeDetailScreen() {
       return;
     }
     try {
-      const ids = await FavoritesService.getFavoriteIds(uid);
+      const [ids, nextToTry] = await Promise.all([
+        FavoritesService.getFavoriteIds(uid),
+        ToTryService.getToTryIds(uid),
+      ]);
       setFavoriteIds(ids);
+      setToTryIds(nextToTry);
     } catch {
       // Non-blocking
     }
@@ -211,6 +217,18 @@ export default function RecipeDetailScreen() {
   useEffect(() => {
     void loadFavorites();
   }, [loadFavorites]);
+
+  useEffect(() => {
+    return ToTryService.subscribeToTryChanges(({ recipeId: changedId, isToTry, userId }) => {
+      if (!uid || userId !== uid) return;
+      setToTryIds((prev) => {
+        const next = new Set(prev);
+        if (isToTry) next.add(changedId);
+        else next.delete(changedId);
+        return Array.from(next);
+      });
+    });
+  }, [uid]);
 
   useEffect(() => {
     return FavoritesService.subscribeFavoriteChanges(
@@ -546,6 +564,20 @@ export default function RecipeDetailScreen() {
     }
   }, [recipe?.id, showToast, loadRecipe]);
 
+  const handleToggleUserToTry = useCallback(async () => {
+    if (!uid || !recipe?.id) return;
+    setActionsSheetOpen(false);
+    setBusyAction('toTry');
+    try {
+      const added = await ToTryService.toggleToTry(uid, recipe.id, toTryIds);
+      showToast(added ? 'נוסף לרשימת ״לנסות״' : 'הוסר מרשימת ״לנסות״', 'success');
+    } catch {
+      showToast('לא ניתן לעדכן את ״לנסות״ כרגע. נסו שוב.', 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  }, [uid, recipe?.id, toTryIds, showToast]);
+
   const handleOpenEdit = useCallback(
     (withResubmit = false) => {
       if (!recipe?.id) return;
@@ -698,9 +730,7 @@ export default function RecipeDetailScreen() {
       setBusyAction(null);
     }
   }, [isAuthenticated, uid, recipe?.id, isInMeal, servings, showToast]);
-  const showActionsMenuBtn = Boolean(
-    recipe && !notFound && isAuthenticated && (isOwner || isPublished),
-  );
+  const showActionsMenuBtn = Boolean(recipe && !notFound && isAuthenticated);
   const anyOverlayOpen =
     actionsSheetOpen ||
     shareSheetOpen ||
@@ -1084,6 +1114,7 @@ export default function RecipeDetailScreen() {
         submission={submission}
         isOwner={isOwner}
         isAuthenticated={isAuthenticated}
+        isUserToTry={Boolean(recipe?.id && toTryIds.includes(recipe.id))}
         busyAction={busyAction}
         onClose={() => setActionsSheetOpen(false)}
         onMarkTested={() => {
@@ -1091,6 +1122,9 @@ export default function RecipeDetailScreen() {
         }}
         onMarkToTry={() => {
           void handleMarkToTry();
+        }}
+        onToggleUserToTry={() => {
+          void handleToggleUserToTry();
         }}
         onEdit={() => handleOpenEdit(false)}
         onShareFamily={() => {

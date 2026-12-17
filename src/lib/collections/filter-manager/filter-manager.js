@@ -144,6 +144,12 @@ class FilterManager extends HTMLElement {
       if (this.getAttribute('favorites-filter') === 'false') {
         this.shadowRoot.querySelector('.filter-modal')?.setAttribute('favorites-filter', 'false');
       }
+      if (this.getAttribute('source-filter') === 'true') {
+        this.shadowRoot.querySelector('.filter-modal')?.setAttribute('source-filter', 'true');
+      }
+      if (this.getAttribute('sort-filter') === 'true') {
+        this.shadowRoot.querySelector('.filter-modal')?.setAttribute('sort-filter', 'true');
+      }
 
       this.updateUI();
     } catch (error) {
@@ -308,6 +314,8 @@ class FilterManager extends HTMLElement {
     if (this.activeFilters.mainIngredient) count++;
     if (this.activeFilters.tags && this.activeFilters.tags.length > 0) count++;
     if (this.activeFilters.favoritesOnly) count++;
+    if (this.activeFilters.source && this.activeFilters.source !== 'all') count++;
+    if (this.activeFilters.sort && this.activeFilters.sort !== 'newest') count++;
     return count;
   }
 

@@ -4,11 +4,14 @@ import {
   IMPORT_JOB_STATUS,
   classifyImportUrl,
   extractFirstHttpUrl,
+  formatSocialAttribution,
   getImportErrorMessage,
   importTempFilePath,
   importTempFolder,
   isActiveImportJob,
   isKnownWalledSocialHost,
+  isSocialWorkerHost,
+  isSocialWorkerUrl,
   normalizeImportUrl,
 } from '../../../packages/cookbook-core/import-jobs.js';
 
@@ -85,6 +88,39 @@ describe('@cookbook/core/import-jobs', () => {
     it('builds scoped import-temp storage paths', () => {
       expect(importTempFolder('u1', 'j1')).toBe('users/u1/import-temp/j1');
       expect(importTempFilePath('u1', 'j1', '0.jpg')).toBe('users/u1/import-temp/j1/0.jpg');
+    });
+
+    it('detects social worker hosts (Instagram & TikTok only, not Facebook)', () => {
+      expect(isSocialWorkerHost('www.instagram.com')).toBe(true);
+      expect(isSocialWorkerHost('instagr.am')).toBe(true);
+      expect(isSocialWorkerHost('tiktok.com')).toBe(true);
+      expect(isSocialWorkerHost('vm.tiktok.com')).toBe(true);
+      expect(isSocialWorkerHost('m.facebook.com')).toBe(false);
+      expect(isSocialWorkerHost('youtube.com')).toBe(false);
+      expect(isSocialWorkerHost('mako.co.il')).toBe(false);
+
+      expect(isSocialWorkerUrl('https://www.instagram.com/reel/ABC123/')).toBe(true);
+      expect(isSocialWorkerUrl('https://vm.tiktok.com/ZM12345/')).toBe(true);
+      expect(isSocialWorkerUrl('https://www.facebook.com/reel/123')).toBe(false);
+      expect(isSocialWorkerUrl('ftp://instagram.com/reel/123')).toBe(false);
+      expect(isSocialWorkerUrl('not a url')).toBe(false);
+    });
+
+    it('formats deterministic social attribution with handle and URL', () => {
+      expect(formatSocialAttribution('@chef_dan', 'https://www.instagram.com/reel/ABC123/')).toBe(
+        '@chef_dan · https://www.instagram.com/reel/ABC123/',
+      );
+      expect(formatSocialAttribution('', 'https://www.instagram.com/reel/ABC123/')).toBe(
+        'https://www.instagram.com/reel/ABC123/',
+      );
+      expect(formatSocialAttribution('@chef_dan', '')).toBe('@chef_dan');
+      expect(formatSocialAttribution(null, null)).toBe('');
+    });
+
+    it('returns Hebrew copy without em dashes for worker_offline', () => {
+      const msg = getImportErrorMessage(IMPORT_JOB_ERROR_CODE.WORKER_OFFLINE);
+      expect(msg).toContain('שרת החילוץ');
+      expect(msg).not.toContain('—');
     });
 
     it('identifies active jobs accurately', () => {
