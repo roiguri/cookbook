@@ -22,6 +22,7 @@ export const IMPORT_JOB_ERROR_CODE = Object.freeze({
   UNSUPPORTED_SITE: 'unsupported_site',
   NO_RECIPE: 'no_recipe',
   FETCH_FAILED: 'fetch_failed',
+  WORKER_OFFLINE: 'worker_offline',
   UNKNOWN: 'unknown',
 });
 
@@ -46,16 +47,15 @@ const TRACKING_QUERY_PARAMS = new Set([
   'feature',
 ]);
 
-const WALLED_SOCIAL_HOSTS = new Set([
+const SOCIAL_WORKER_HOSTS = new Set([
   'instagram.com',
   'instagr.am',
   'tiktok.com',
   'vm.tiktok.com',
   'vt.tiktok.com',
-  'facebook.com',
-  'fb.watch',
-  'fb.com',
 ]);
+
+const WALLED_SOCIAL_HOSTS = new Set([...SOCIAL_WORKER_HOSTS, 'facebook.com', 'fb.watch', 'fb.com']);
 
 export const IMPORT_ERROR_MESSAGES = Object.freeze({
   [IMPORT_JOB_ERROR_CODE.INVALID_URL]: 'לא נמצא קישור תקין לייבוא.',
@@ -65,6 +65,8 @@ export const IMPORT_ERROR_MESSAGES = Object.freeze({
     'לא נמצא מתכון ברור בקישור או בתמונות — ניתן להזין את המתכון ידנית.',
   [IMPORT_JOB_ERROR_CODE.FETCH_FAILED]:
     'לא הצלחנו לטעון את התוכן מהקישור. אפשר לנסות שוב או להזין ידנית.',
+  [IMPORT_JOB_ERROR_CODE.WORKER_OFFLINE]:
+    'שרת החילוץ לא זמין כרגע. אפשר לנסות שוב בעוד כמה דקות או לשתף צילום מסך במקום.',
   [IMPORT_JOB_ERROR_CODE.UNKNOWN]: 'הייבוא נכשל. אפשר לנסות שוב או להזין ידנית.',
 });
 
@@ -97,6 +99,27 @@ function stripHostPrefix(hostname) {
     .replace(/^www\.|^m\.|^mobile\./, '');
 }
 
+export function isSocialWorkerHost(hostname) {
+  const clean = stripHostPrefix(hostname);
+  if (!clean) return false;
+  if (SOCIAL_WORKER_HOSTS.has(clean)) return true;
+  for (const host of SOCIAL_WORKER_HOSTS) {
+    if (clean.endsWith(`.${host}`)) return true;
+  }
+  return false;
+}
+
+export function isSocialWorkerUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return isSocialWorkerHost(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function isKnownWalledSocialHost(hostname) {
   const clean = stripHostPrefix(hostname);
   if (!clean) return false;
@@ -105,6 +128,17 @@ export function isKnownWalledSocialHost(hostname) {
     if (clean.endsWith(`.${host}`)) return true;
   }
   return false;
+}
+
+/**
+ * Formats deterministic creator attribution combining a poster/channel handle
+ * and canonical URL for the recipe `attribution` field.
+ */
+export function formatSocialAttribution(poster, url) {
+  const cleanPoster = typeof poster === 'string' ? poster.trim() : '';
+  const cleanUrl = typeof url === 'string' ? url.trim() : '';
+  if (cleanPoster && cleanUrl) return `${cleanPoster} · ${cleanUrl}`;
+  return cleanUrl || cleanPoster;
 }
 
 /**

@@ -176,12 +176,40 @@ describe('Gemini recipe extraction — empty response handling', () => {
   });
 
   describe('extractRecipeFromVideo', () => {
-    it('parses a valid JSON response for a YouTube URL', async () => {
+    it('parses a valid JSON response for a YouTube URL with 600s/0.5fps videoMetadata cap', async () => {
       generateContentMock.mockResolvedValue({ text: JSON.stringify(VALID_RECIPE) });
+      const fetchImpl = jest.fn().mockRejectedValue(new Error('offline'));
 
       await expect(
-        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { fetchImpl }),
       ).resolves.toEqual(VALID_RECIPE);
+
+      const callArg = generateContentMock.mock.calls[0][0];
+      expect(callArg.contents[0].parts[0]).toEqual({
+        fileData: {
+          fileUri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          mimeType: 'video/mp4',
+        },
+        videoMetadata: { endOffset: '600s', fps: 0.5 },
+      });
+    });
+
+    it('enriches prompt and sets deterministic attribution from YouTube oEmbed', async () => {
+      generateContentMock.mockResolvedValue({ text: JSON.stringify(VALID_RECIPE) });
+      const fetchImpl = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          title: 'השקשוקה הכי טובה בעולם',
+          author_name: 'המטבח של דני',
+        }),
+      });
+
+      const result = await extractRecipeFromVideo('https://youtu.be/dQw4w9WgXcQ', { fetchImpl });
+
+      expect(result.attribution).toBe('המטבח של דני · https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+      const promptPart = generateContentMock.mock.calls[0][0].contents[0].parts[1].text;
+      expect(promptPart).toContain('Video title: השקשוקה הכי טובה בעולם');
+      expect(promptPart).toContain('Channel: המטבח של דני');
     });
 
     it('throws with the stop reason when Gemini returns no text', async () => {
@@ -189,9 +217,10 @@ describe('Gemini recipe extraction — empty response handling', () => {
         text: '',
         promptFeedback: { blockReason: 'SAFETY' },
       });
+      const fetchImpl = jest.fn().mockResolvedValue({ ok: false });
 
       await expect(
-        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { fetchImpl }),
       ).rejects.toThrow('Could not extract valid recipe data - Gemini returned no text (SAFETY)');
       expect(warnSpy).toHaveBeenCalledWith(
         '[gemini] video: empty response',
