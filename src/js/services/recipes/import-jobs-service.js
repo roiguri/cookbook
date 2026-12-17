@@ -179,6 +179,7 @@ export const ImportJobsService = {
     if (!uid || !jobId) return;
     await FirestoreService.updateDocument(jobsCollectionPath(uid), jobId, {
       status: IMPORT_JOB_STATUS.QUEUED,
+      coverImagePath: null,
       errorCode: null,
       errorMessage: null,
       completedAt: null,
@@ -204,6 +205,26 @@ export const ImportJobsService = {
     await Promise.allSettled(
       jobs.map((j) => FirestoreService.deleteDocument(jobsCollectionPath(uid), j.id)),
     );
+  },
+
+  /**
+   * Fetches an extracted cover thumbnail from temp Storage as a File so the
+   * recipe form can preview and upload it alongside the saved recipe.
+   * Non-fatal: returns `null` if missing or unreadable.
+   */
+  async fetchCoverFile(coverImagePath) {
+    if (typeof coverImagePath !== 'string' || !coverImagePath.trim()) return null;
+    try {
+      const url = await StorageService.getFileUrl(coverImagePath, { optional: true });
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const mimeType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+      const ext = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+      return new File([blob], `cover.${ext}`, { type: mimeType });
+    } catch {
+      return null;
+    }
   },
 
   /**

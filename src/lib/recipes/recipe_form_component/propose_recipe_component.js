@@ -52,11 +52,11 @@ class ProposeRecipeComponent extends HTMLElement {
   }
 
   /** Pre-fills the inner recipe-form-component from a background import job. */
-  populateFromExtracted(data, sourceUrl = null, { suppressAlert = false } = {}) {
+  populateFromExtracted(data, sourceUrl = null, { suppressAlert = false, coverFile = null } = {}) {
     this._suppressImportAlert = Boolean(suppressAlert);
     const formComponent = this.shadowRoot.querySelector('recipe-form-component');
     if (formComponent && typeof formComponent.handleRecipeExtracted === 'function') {
-      formComponent.handleRecipeExtracted(data || {}, sourceUrl || null);
+      formComponent.handleRecipeExtracted(data || {}, sourceUrl || null, { coverFile });
     }
     if (suppressAlert) {
       const alert = this.shadowRoot.querySelector('.import-alert');
