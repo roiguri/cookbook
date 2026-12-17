@@ -15,10 +15,12 @@ export interface OwnerActionsSheetProps {
   submission: RecipeSubmission | null | undefined;
   isOwner: boolean;
   isAuthenticated: boolean;
+  isUserToTry?: boolean;
   busyAction: string | null;
   onClose: () => void;
   onMarkTested: () => void;
   onMarkToTry: () => void;
+  onToggleUserToTry?: () => void;
   onEdit: () => void;
   onShareFamily: () => void;
   onSubmitForApproval: () => void;
@@ -139,10 +141,12 @@ export function OwnerActionsSheet({
   submission,
   isOwner,
   isAuthenticated,
+  isUserToTry = false,
   busyAction,
   onClose,
   onMarkTested,
   onMarkToTry,
+  onToggleUserToTry,
   onEdit,
   onShareFamily,
   onSubmitForApproval,
@@ -204,6 +208,17 @@ export function OwnerActionsSheet({
             />
           ) : null}
 
+          {!isOwner && onToggleUserToTry ? (
+            <ActionRow
+              testID="recipe-toggle-user-to-try-btn"
+              label={isUserToTry ? 'הסרה מ״לנסות״' : 'הוספה ל״לנסות״'}
+              icon={isUserToTry ? 'bookmark' : 'bookmark-outline'}
+              tone={isUserToTry ? 'default' : 'primary'}
+              busy={busyAction === 'toTry'}
+              onPress={onToggleUserToTry}
+            />
+          ) : null}
+
           {isOwner && isPrivate ? (
             <ActionRow
               testID="recipe-share-family-btn"
@@ -224,6 +239,17 @@ export function OwnerActionsSheet({
             />
           ) : null}
 
+          {!isOwner && onToggleUserToTry ? (
+            <ActionRow
+              testID="recipe-toggle-user-to-try-btn"
+              label={isUserToTry ? 'הסרה מ״לנסות״' : 'הוספה ל״לנסות״'}
+              icon={isUserToTry ? 'bookmark' : 'bookmark-outline'}
+              tone={isUserToTry ? 'default' : 'primary'}
+              busy={busyAction === 'toTry'}
+              onPress={onToggleUserToTry}
+            />
+          ) : null}
+
           {isOwner && isPrivate ? (
             <ActionRow
               testID="recipe-edit-btn"
@@ -239,6 +265,17 @@ export function OwnerActionsSheet({
               label="הצע עריכה"
               icon="create-outline"
               onPress={onSuggestEdit}
+            />
+          ) : null}
+
+          {!isOwner && onToggleUserToTry ? (
+            <ActionRow
+              testID="recipe-toggle-user-to-try-btn"
+              label={isUserToTry ? 'הסרה מ״לנסות״' : 'הוספה ל״לנסות״'}
+              icon={isUserToTry ? 'bookmark' : 'bookmark-outline'}
+              tone={isUserToTry ? 'default' : 'primary'}
+              busy={busyAction === 'toTry'}
+              onPress={onToggleUserToTry}
             />
           ) : null}
 

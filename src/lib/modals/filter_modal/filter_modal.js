@@ -57,6 +57,10 @@
 import authService from '../../../js/services/auth/auth-service.js';
 import favoritesService from '../../../js/services/users/favorites-service.js';
 import { FilterUtils } from '../../../js/utils/filter-utils.js';
+import {
+  filterLibraryBySource,
+  sortLibraryRecipes,
+} from '../../../js/utils/recipes/library-views.js';
 
 class RecipeFilterComponent extends HTMLElement {
   constructor() {
@@ -79,6 +83,8 @@ class RecipeFilterComponent extends HTMLElement {
       'ingredient-filter',
       'tags-filter',
       'favorites-filter',
+      'source-filter',
+      'sort-filter',
       'current-filters',
       'recipes',
     ];
@@ -134,12 +140,20 @@ class RecipeFilterComponent extends HTMLElement {
         if (newValue) {
           try {
             const filters = JSON.parse(newValue);
-            this.filters = FilterUtils.validateFilters(filters);
+            this.filters = {
+              ...FilterUtils.validateFilters(filters),
+              source: filters?.source || 'all',
+              sort: filters?.sort || 'newest',
+            };
             this.updateUI();
           } catch (error) {
             console.warn('Error parsing current-filters attribute:', error);
           }
         }
+        break;
+      case 'source-filter':
+      case 'sort-filter':
+        this.updateUI();
         break;
       case 'recipes':
         if (newValue) {
@@ -473,11 +487,46 @@ class RecipeFilterComponent extends HTMLElement {
     const user = authService.getCurrentUser();
     return `
       <div class="filter-grid">
+        ${this.getAttribute('source-filter') === 'true' ? this.renderSourceFilter() : ''}
+        ${this.getAttribute('sort-filter') === 'true' ? this.renderSortFilter() : ''}
         ${this.getAttribute('cooking-time-filter') !== 'false' ? this.renderCookingTimeFilter() : ''}
         ${this.getAttribute('difficulty-filter') !== 'false' ? this.renderDifficultyFilter() : ''}
         ${this.getAttribute('ingredient-filter') !== 'false' ? this.renderIngredientFilter() : ''}
         ${this.getAttribute('tags-filter') !== 'false' ? this.renderTagsFilter() : ''}
         ${user && this.getAttribute('favorites-filter') !== 'false' ? this.renderFavoritesFilter() : ''}
+      </div>
+    `;
+  }
+
+  renderSourceFilter() {
+    const current = this.filters.source || 'all';
+    return `
+      <div class="filter-section">
+        <h3>מקור המתכון</h3>
+        <div class="filter-content">
+          <select id="library-source">
+            <option value="all" ${current === 'all' ? 'selected' : ''}>הכל</option>
+            <option value="mine" ${current === 'mine' ? 'selected' : ''}>שלי</option>
+            <option value="saved" ${current === 'saved' ? 'selected' : ''}>שמרתי</option>
+            <option value="shared" ${current === 'shared' ? 'selected' : ''}>שותפו איתי</option>
+          </select>
+        </div>
+      </div>
+    `;
+  }
+
+  renderSortFilter() {
+    const current = this.filters.sort || 'newest';
+    return `
+      <div class="filter-section">
+        <h3>מיון</h3>
+        <div class="filter-content">
+          <select id="library-sort">
+            <option value="newest" ${current === 'newest' ? 'selected' : ''}>חדש ביותר</option>
+            <option value="fastest" ${current === 'fastest' ? 'selected' : ''}>זמן הכנה</option>
+            <option value="alpha" ${current === 'alpha' ? 'selected' : ''}>א-ת</option>
+          </select>
+        </div>
       </div>
     `;
   }
@@ -607,12 +656,14 @@ class RecipeFilterComponent extends HTMLElement {
     const modal = this.shadowRoot.querySelector('custom-modal');
 
     // Filter change listeners
-    ['cooking-time', 'difficulty', 'main-ingredient'].forEach((id) => {
-      const select = this.shadowRoot.getElementById(id);
-      if (select) {
-        select.addEventListener('change', () => this.handleFilterChange());
-      }
-    });
+    ['library-source', 'library-sort', 'cooking-time', 'difficulty', 'main-ingredient'].forEach(
+      (id) => {
+        const select = this.shadowRoot.getElementById(id);
+        if (select) {
+          select.addEventListener('change', () => this.handleFilterChange());
+        }
+      },
+    );
 
     // Favorites checkbox listener
     const favoritesCheckbox = this.shadowRoot.getElementById('favorites-only');
@@ -706,8 +757,11 @@ class RecipeFilterComponent extends HTMLElement {
     }
 
     this._filterChangeTimeout = setTimeout(async () => {
-      // If favorites filter is enabled, ensure we have favorites data
-      if (this.filters.favoritesOnly && this.favoriteRecipeIds.length === 0) {
+      // Ensure favorites are loaded if filtering by favorites or "saved" source
+      if (
+        (this.filters.favoritesOnly || this.filters.source === 'saved') &&
+        this.favoriteRecipeIds.length === 0
+      ) {
         this.favoriteRecipeIds = await favoritesService.getUserFavorites();
       }
       this.updateCounter();
@@ -715,6 +769,8 @@ class RecipeFilterComponent extends HTMLElement {
   }
 
   updateFilterState() {
+    const source = this.shadowRoot.getElementById('library-source')?.value || 'all';
+    const sort = this.shadowRoot.getElementById('library-sort')?.value || 'newest';
     const cookingTime = this.shadowRoot.getElementById('cooking-time')?.value || '';
     const difficulty = this.shadowRoot.getElementById('difficulty')?.value || '';
     const mainIngredient = this.shadowRoot.getElementById('main-ingredient')?.value || '';
@@ -722,6 +778,8 @@ class RecipeFilterComponent extends HTMLElement {
 
     this.filters = {
       ...this.filters,
+      source,
+      sort,
       cookingTime,
       difficulty,
       mainIngredient,
@@ -734,12 +792,25 @@ class RecipeFilterComponent extends HTMLElement {
     if (!this.recipes || this.recipes.length === 0) {
       return 0;
     }
-    return FilterUtils.applyFilters(this.recipes, this.filters, this.favoriteRecipeIds).length;
+    return this.applyCurrentFilters().length;
   }
 
-  // Simplified: Use FilterUtils for filtering
+  // Simplified: Use FilterUtils + library source/sort helpers
   applyCurrentFilters() {
-    return FilterUtils.applyFilters(this.recipes, this.filters, this.favoriteRecipeIds);
+    const sourced =
+      this.getAttribute('source-filter') === 'true' &&
+      this.filters.source &&
+      this.filters.source !== 'all'
+        ? filterLibraryBySource(this.recipes, this.filters.source, {
+            savedIds: this.favoriteRecipeIds,
+          })
+        : this.recipes;
+    const matched = FilterUtils.applyFilters(sourced, this.filters, this.favoriteRecipeIds);
+    return this.getAttribute('sort-filter') === 'true' &&
+      this.filters.sort &&
+      this.filters.sort !== 'newest'
+      ? sortLibraryRecipes(matched, this.filters.sort)
+      : matched;
   }
 
   applyFilters() {
@@ -761,9 +832,17 @@ class RecipeFilterComponent extends HTMLElement {
 
   clearFilters() {
     // Reset filter state
-    this.filters = FilterUtils.createEmptyFilters();
+    this.filters = {
+      ...FilterUtils.createEmptyFilters(),
+      source: 'all',
+      sort: 'newest',
+    };
 
     // Reset UI elements
+    const sourceSel = this.shadowRoot.getElementById('library-source');
+    if (sourceSel) sourceSel.value = 'all';
+    const sortSel = this.shadowRoot.getElementById('library-sort');
+    if (sortSel) sortSel.value = 'newest';
     const selects = ['cooking-time', 'difficulty', 'main-ingredient'];
     selects.forEach((id) => {
       const select = this.shadowRoot.getElementById(id);
@@ -839,7 +918,11 @@ class RecipeFilterComponent extends HTMLElement {
 
   // Public API methods for external control
   setCurrentFilters(filters) {
-    this.filters = FilterUtils.validateFilters(filters);
+    this.filters = {
+      ...FilterUtils.validateFilters(filters),
+      source: filters?.source || 'all',
+      sort: filters?.sort || 'newest',
+    };
     this.updateUI();
   }
 
@@ -857,10 +940,10 @@ class RecipeFilterComponent extends HTMLElement {
 
   // Public methods
   async open() {
-    // If favorites filter is enabled, ensure we have favorites data
-    if (this.filters.favoritesOnly) {
+    // Ensure favorites are loaded when filtering by favorites or library source
+    if (this.filters.favoritesOnly || this.getAttribute('source-filter') === 'true') {
       this.favoriteRecipeIds = await favoritesService.getUserFavorites();
-      this.updateUI(); // Update counter after loading favorites
+      this.updateUI();
     }
 
     const modal = this.shadowRoot.querySelector('custom-modal');
