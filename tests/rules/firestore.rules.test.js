@@ -904,10 +904,11 @@ describe('user import jobs (users/{uid}/import_jobs/{jobId})', () => {
       );
     });
 
-    // Valid retry: failed -> queued clearing error fields
+    // Valid retry: failed -> queued clearing error fields and coverImagePath
     await assertSucceeds(
       updateDoc(jobRef(AUTHOR, AUTHOR, 'failed-job'), {
         status: 'queued',
+        coverImagePath: null,
         errorCode: null,
         errorMessage: null,
         completedAt: null,
@@ -929,6 +930,17 @@ describe('user import jobs (users/{uid}/import_jobs/{jobId})', () => {
       updateDoc(jobRef(AUTHOR, AUTHOR, 'failed-job-2'), {
         status: 'queued',
         sourceUrl: 'https://evil.example/other',
+        errorCode: null,
+        errorMessage: null,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Cannot inject a non-null coverImagePath from the client
+    await assertFails(
+      updateDoc(jobRef(AUTHOR, AUTHOR, 'failed-job-2'), {
+        status: 'queued',
+        coverImagePath: `users/${AUTHOR}/import-temp/failed-job-2/cover.jpg`,
         errorCode: null,
         errorMessage: null,
         updatedAt: serverTimestamp(),
@@ -983,5 +995,30 @@ describe('user notification preferences (users/{uid}.notificationPrefs)', () => 
         notificationPrefs: ['imports'],
       }),
     );
+  });
+});
+
+describe('social import queue (social_import_queue/{jobId})', () => {
+  test('denies all client read/write access including managers', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'social_import_queue', 'q1'), {
+        uid: AUTHOR,
+        jobId: 'q1',
+        sourceUrl: 'https://www.instagram.com/reel/ABC/',
+        status: 'pending',
+        attempt: 1,
+      }),
+    );
+
+    for (const caller of [null, USER, AUTHOR, MANAGER]) {
+      const ref = doc(db(caller), 'social_import_queue', 'q1');
+      await assertFails(getDoc(ref));
+      await assertFails(getDocs(collection(db(caller), 'social_import_queue')));
+      await assertFails(
+        setDoc(doc(db(caller), 'social_import_queue', 'q2'), { status: 'pending' }),
+      );
+      await assertFails(updateDoc(ref, { status: 'claimed' }));
+      await assertFails(deleteDoc(ref));
+    }
   });
 });

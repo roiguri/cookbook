@@ -127,6 +127,10 @@ async function claimNextSocialJob(deps = {}) {
   const signUpload =
     deps.signUploadUrl ||
     (async (filePath) => {
+      if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
+        const encoded = encodeURIComponent(filePath);
+        return `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}/v0/b/${bucket.name}/o?uploadType=media&name=${encoded}`;
+      }
       const [url] = await bucket.file(filePath).getSignedUrl({
         version: 'v4',
         action: 'write',
