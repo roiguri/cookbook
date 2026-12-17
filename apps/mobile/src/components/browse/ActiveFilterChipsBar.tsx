@@ -21,6 +21,7 @@ function getCookingTimeLabel(cookingTime: string): string {
 
 function getSourceLabel(source?: string): string {
   if (source === 'mine') return 'שלי';
+  if (source === 'drafts') return 'טיוטות';
   if (source === 'saved') return 'שמרתי';
   if (source === 'shared') return 'שותפו איתי';
   return '';

@@ -507,6 +507,7 @@ class RecipeFilterComponent extends HTMLElement {
           <select id="library-source">
             <option value="all" ${current === 'all' ? 'selected' : ''}>הכל</option>
             <option value="mine" ${current === 'mine' ? 'selected' : ''}>שלי</option>
+            <option value="drafts" ${current === 'drafts' ? 'selected' : ''}>טיוטות</option>
             <option value="saved" ${current === 'saved' ? 'selected' : ''}>שמרתי</option>
             <option value="shared" ${current === 'shared' ? 'selected' : ''}>שותפו איתי</option>
           </select>

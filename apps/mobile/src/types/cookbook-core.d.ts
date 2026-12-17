@@ -78,7 +78,7 @@ declare module '@cookbook/core' {
   export function isBuiltAvatarUrl(url?: string | null): boolean;
 
   // recipe-utils/library-views.js
-  export type LibrarySource = 'all' | 'mine' | 'saved' | 'shared';
+  export type LibrarySource = 'all' | 'mine' | 'drafts' | 'saved' | 'shared';
   export type LibrarySort = 'newest' | 'fastest' | 'alpha';
   export const LIBRARY_VIEW: Record<string, string>;
   export const LIBRARY_SOURCE: Record<string, LibrarySource>;

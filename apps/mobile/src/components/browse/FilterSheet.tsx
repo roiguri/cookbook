@@ -56,6 +56,7 @@ export function countActiveFilters(filters: RecipeFilters): number {
 const SOURCE_OPTIONS: ReadonlyArray<{ value: LibrarySource; label: string }> = [
   { value: 'all', label: 'הכל' },
   { value: 'mine', label: 'שלי' },
+  { value: 'drafts', label: 'טיוטות' },
   { value: 'saved', label: 'שמרתי' },
   { value: 'shared', label: 'שותפו איתי' },
 ];

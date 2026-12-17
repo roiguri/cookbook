@@ -23,6 +23,7 @@ export const LIBRARY_VIEW = Object.freeze({
 export const LIBRARY_SOURCE = Object.freeze({
   ALL: 'all',
   MINE: 'mine',
+  DRAFTS: 'drafts',
   SAVED: 'saved',
   SHARED: 'shared',
 });
@@ -100,6 +101,9 @@ export function filterLibraryBySource(recipes = [], source = LIBRARY_SOURCE.ALL,
   if (source === LIBRARY_SOURCE.MINE) {
     return recipes.filter((r) => Boolean(r?.ownView));
   }
+  if (source === LIBRARY_SOURCE.DRAFTS) {
+    return recipes.filter((r) => Boolean(r?.ownView) && isDraftRecipe(r));
+  }
   if (source === LIBRARY_SOURCE.SHARED) {
     return recipes.filter((r) => Boolean(r?.sharedBy));
   }
@@ -158,7 +162,7 @@ export function mapLegacyLibraryView(rawView) {
     case LIBRARY_VIEW.SHARED:
       return { tab: 'all', source: LIBRARY_SOURCE.SHARED, onlyDrafts: false };
     case LIBRARY_VIEW.DRAFTS:
-      return { tab: 'all', source: LIBRARY_SOURCE.ALL, onlyDrafts: true };
+      return { tab: 'all', source: LIBRARY_SOURCE.DRAFTS, onlyDrafts: false };
     case LIBRARY_VIEW.ALL:
     default:
       return { tab: 'all', source: LIBRARY_SOURCE.ALL, onlyDrafts: false };

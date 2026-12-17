@@ -127,6 +127,14 @@ describe('filterLibraryBySource & sortLibraryRecipes & mapLegacyLibraryView', ()
     expect(
       filterLibraryBySource(all, LIBRARY_SOURCE.SHARED, { savedIds }).map((r) => r.id),
     ).toEqual(['sh1']);
+
+    const withDraft = [
+      ...all,
+      { id: 'd1', name: 'עוגה חלקית', visibility: 'private', stage: 'to-try', ownView: true },
+    ];
+    expect(
+      filterLibraryBySource(withDraft, LIBRARY_SOURCE.DRAFTS, { savedIds }).map((r) => r.id),
+    ).toEqual(['d1']);
   });
 
   it('sorts by newest, fastest (missing time last), and Hebrew alphabetical', () => {
@@ -158,7 +166,11 @@ describe('filterLibraryBySource & sortLibraryRecipes & mapLegacyLibraryView', ()
       source: 'shared',
       onlyDrafts: false,
     });
-    expect(mapLegacyLibraryView('drafts')).toEqual({ tab: 'all', source: 'all', onlyDrafts: true });
+    expect(mapLegacyLibraryView('drafts')).toEqual({
+      tab: 'all',
+      source: 'drafts',
+      onlyDrafts: false,
+    });
     expect(mapLegacyLibraryView('to-try')).toEqual({
       tab: 'to-try',
       source: 'all',
