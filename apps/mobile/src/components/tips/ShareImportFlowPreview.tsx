@@ -1,20 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontStyles, radii, shadows, spacing, statusColors } from '@/theme';
+import { colors, fontStyles, radii, spacing, statusColors } from '@/theme';
 
 const PREVIEW_SHARE_SHEET = require('../../../assets/tips/preview_share_sheet.jpg');
-const WELCOME_ART = require('../../../assets/onboarding/welcome.jpg');
+const PREVIEW_IMPORT_PROCESSING = require('../../../assets/tips/preview_import_processing.jpg');
+const PREVIEW_IMPORT_DRAFT = require('../../../assets/tips/preview_import_draft.jpg');
 
-const STEP_DURATION_MS = 3200;
+const STEP_DURATION_MS = 3400;
 
 const FLOW_STEPS: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'share', label: '1. שיתוף' },
@@ -31,9 +24,10 @@ const SOURCE_CHIPS: ReadonlyArray<{ icon: keyof typeof Ionicons.glyphMap; label:
 ];
 
 /**
- * Auto-advancing 3-step animated storyboard for the "ייבוא חכם מכל מקום"
- * tip card. Cycles smoothly like an animated GIF (zero extra bundle weight,
- * theme-tokenized, RTL-native) while allowing users to tap any step pill.
+ * Auto-advancing 3-step animated preview for the "ייבוא חכם מכל מקום" tip card.
+ * Cycles through three real app screenshots of the same recipe ("שקשוקה של שבת"
+ * from Instagram): Android Share Sheet -> background extraction strip ->
+ * saved private draft in "לנסות". Users can also tap any step pill directly.
  */
 export function ShareImportFlowPreview() {
   const [step, setStep] = useState(0);
@@ -43,7 +37,7 @@ export function ShareImportFlowPreview() {
 
   useEffect(() => {
     fadeAnim.setValue(0);
-    slideAnim.setValue(8);
+    slideAnim.setValue(6);
     progressAnim.setValue(0);
 
     Animated.parallel([
@@ -81,7 +75,7 @@ export function ShareImportFlowPreview() {
 
   return (
     <View testID="share-import-flow-preview" style={styles.root}>
-      {/* Fixed-height animated stage (zero layout shift across frames) */}
+      {/* Fixed-aspect animated stage (zero layout shift across all 3 real screenshots) */}
       <View style={styles.stage}>
         <Animated.View
           style={[
@@ -97,75 +91,19 @@ export function ShareImportFlowPreview() {
               <View style={styles.sourceRow}>
                 {SOURCE_CHIPS.map((chip) => (
                   <View key={chip.label} style={styles.sourceChip}>
-                    <Ionicons name={chip.icon} size={12} color={colors.primaryDark} />
+                    <Ionicons name={chip.icon} size={11} color={colors.primaryDark} />
                     <Text style={styles.sourceChipText}>{chip.label}</Text>
                   </View>
                 ))}
               </View>
               <View style={styles.shareImageWrap}>
-                <Image source={PREVIEW_SHARE_SHEET} style={styles.shareImage} resizeMode="cover" />
+                <Image source={PREVIEW_SHARE_SHEET} style={styles.fullImage} resizeMode="contain" />
               </View>
             </View>
           ) : step === 1 ? (
-            <View style={styles.centerFrame}>
-              <View style={styles.mockInboxCard}>
-                <View style={styles.mockInboxIcon}>
-                  <ActivityIndicator size="small" color={colors.primaryDark} />
-                </View>
-                <View style={styles.mockInboxTextCol}>
-                  <Text style={styles.mockInboxTitle} numberOfLines={1}>
-                    instagram.com
-                  </Text>
-                  <Text style={styles.mockInboxSub} numberOfLines={1}>
-                    מחלץ מתכון ברקע...
-                  </Text>
-                </View>
-                <Ionicons name="sparkles" size={16} color={colors.primary} />
-              </View>
-
-              <View style={styles.captionPill}>
-                <Ionicons name="phone-portrait-outline" size={14} color={colors.ink2} />
-                <Text style={styles.captionPillText}>
-                  ממשיכים לגלול כרגיל, אנחנו מטפלים בהכל ברקע
-                </Text>
-              </View>
-            </View>
+            <Image source={PREVIEW_IMPORT_PROCESSING} style={styles.fullImage} resizeMode="cover" />
           ) : (
-            <View style={styles.centerFrame}>
-              <View style={styles.mockPushBanner}>
-                <View style={styles.mockPushIcon}>
-                  <Ionicons name="notifications" size={14} color={colors.primaryDark} />
-                </View>
-                <View style={styles.mockPushTextCol}>
-                  <Text style={styles.mockPushTitle} numberOfLines={1}>
-                    המתכון נשמר אצלך בטיוטות!
-                  </Text>
-                  <Text style={styles.mockPushBody} numberOfLines={1}>
-                    פסטה רוזה קרמית · לחצו לפתיחה
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.mockDraftCard}>
-                <Image source={WELCOME_ART} style={styles.mockDraftThumb} resizeMode="cover" />
-                <View style={styles.mockDraftMeta}>
-                  <View style={styles.mockDraftBadgeRow}>
-                    <View style={styles.draftBadge}>
-                      <Text style={styles.draftBadgeText}>טיוטה</Text>
-                    </View>
-                    <View style={styles.toTryBadge}>
-                      <Text style={styles.toTryBadgeText}>לנסות</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.mockDraftTitle} numberOfLines={1}>
-                    פסטה רוזה קרמית
-                  </Text>
-                  <Text style={styles.mockDraftCredit} numberOfLines={1}>
-                    @chef · instagram.com
-                  </Text>
-                </View>
-              </View>
-            </View>
+            <Image source={PREVIEW_IMPORT_DRAFT} style={styles.fullImage} resizeMode="cover" />
           )}
         </Animated.View>
       </View>
@@ -208,7 +146,7 @@ const styles = StyleSheet.create({
   },
   stage: {
     width: '100%',
-    height: 224,
+    aspectRatio: 720 / 767,
     borderRadius: radii.lg,
     backgroundColor: colors.surface1,
     borderWidth: 1,
@@ -221,29 +159,30 @@ const styles = StyleSheet.create({
   },
   shareFrame: {
     flex: 1,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
     gap: spacing.xs,
+    backgroundColor: colors.surface1,
   },
   sourceRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.sm,
+    gap: 5,
+    paddingHorizontal: spacing.xs,
   },
   sourceChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: radii.pill,
     backgroundColor: statusColors.approvedBg,
     borderWidth: 1,
     borderColor: colors.primary,
   },
   sourceChipText: {
-    fontSize: 11,
+    fontSize: 10.5,
     ...fontStyles.bodyBold,
     color: colors.primaryDark,
   },
@@ -252,161 +191,9 @@ const styles = StyleSheet.create({
     width: '100%',
     overflow: 'hidden',
   },
-  shareImage: {
+  fullImage: {
     width: '100%',
     height: '100%',
-  },
-  centerFrame: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    gap: spacing.md,
-  },
-  mockInboxCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface0,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    ...shadows.level1,
-  },
-  mockInboxIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.md,
-    backgroundColor: statusColors.approvedBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mockInboxTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  mockInboxTitle: {
-    fontSize: 14,
-    ...fontStyles.bodyBold,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  mockInboxSub: {
-    fontSize: 12,
-    ...fontStyles.body,
-    color: colors.ink3,
-    textAlign: 'left',
-  },
-  captionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-  },
-  captionPillText: {
-    fontSize: 12,
-    ...fontStyles.bodyMedium,
-    color: colors.ink2,
-    textAlign: 'center',
-  },
-  mockPushBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: 10,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: statusColors.approvedBg,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  mockPushIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mockPushTextCol: {
-    flex: 1,
-    gap: 1,
-  },
-  mockPushTitle: {
-    fontSize: 12.5,
-    ...fontStyles.bodyBold,
-    color: colors.primaryDark,
-    textAlign: 'left',
-  },
-  mockPushBody: {
-    fontSize: 11.5,
-    ...fontStyles.body,
-    color: colors.ink2,
-    textAlign: 'left',
-  },
-  mockDraftCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface0,
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    ...shadows.level1,
-  },
-  mockDraftThumb: {
-    width: 68,
-    height: 68,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface2,
-  },
-  mockDraftMeta: {
-    flex: 1,
-    gap: 4,
-  },
-  mockDraftBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  draftBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-    backgroundColor: statusColors.pendingBg,
-  },
-  draftBadgeText: {
-    fontSize: 10.5,
-    ...fontStyles.bodyBold,
-    color: statusColors.pendingText,
-  },
-  toTryBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-    backgroundColor: statusColors.approvedBg,
-  },
-  toTryBadgeText: {
-    fontSize: 10.5,
-    ...fontStyles.bodyBold,
-    color: colors.primaryDark,
-  },
-  mockDraftTitle: {
-    fontSize: 14,
-    ...fontStyles.bodyBold,
-    color: colors.ink,
-    textAlign: 'left',
-  },
-  mockDraftCredit: {
-    fontSize: 11.5,
-    ...fontStyles.body,
-    color: colors.ink3,
-    textAlign: 'left',
   },
   pillsRow: {
     flexDirection: 'row',
