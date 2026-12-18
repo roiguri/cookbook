@@ -384,6 +384,9 @@ class AuthService {
         this._currentAvatarUrl = profileData.avatarUrl;
         if (this._userData) this._userData.avatarUrl = profileData.avatarUrl;
       }
+      if (profileData.customAvatarUrl !== undefined && this._userData) {
+        this._userData.customAvatarUrl = profileData.customAvatarUrl;
+      }
 
       // Dispatch profile updated event
       const event = new CustomEvent('profile-updated', {

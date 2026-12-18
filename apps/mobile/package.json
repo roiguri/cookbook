@@ -15,8 +15,6 @@
   "dependencies": {
     "@cookbook/core": "file:../../packages/cookbook-core",
     "@cookbook/tokens": "file:../../packages/cookbook-tokens",
-    "@dicebear/avataaars": "^9.4.3",
-    "@dicebear/core": "^9.4.3",
     "@expo/vector-icons": "^14.1.0",
     "@lodev09/react-native-true-sheet": "3.11.18",
     "@react-native-async-storage/async-storage": "2.1.2",
@@ -53,7 +51,6 @@
     "react-native-safe-area-context": "5.4.0",
     "react-native-screens": "~4.11.0",
     "react-native-svg": "15.11.2",
-    "react-native-view-shot": "4.0.3",
     "react-native-webview": "13.13.5"
   },
   "devDependencies": {

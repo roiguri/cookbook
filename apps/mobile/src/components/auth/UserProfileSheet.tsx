@@ -9,7 +9,7 @@ import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/t
 import { Button, Card, ConfirmDialog, useToast } from '@/components/ui';
 import { useSession } from '@/context/SessionContext';
 import { AuthService } from '@/services/auth/auth-service';
-import { AvatarBuilder, AvatarUnsavedDialog } from './avatar-builder';
+import { AvatarBuilder, AvatarUnsavedDialog, resolveAvatarImageSource } from './avatar-builder';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 export type AvatarTabRenderer = (props: {
@@ -90,6 +90,7 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
   const email = user?.email || profile?.email || '';
   const initial = displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : 'ש';
   const avatarUrl = profile?.avatarUrl || null;
+  const avatarSource = resolveAvatarImageSource(avatarUrl);
   const builtAvatar = isBuiltAvatarUrl(avatarUrl);
 
   const handleSaveProfile = async () => {
@@ -225,9 +226,9 @@ export function UserProfileSheet({ onRequestClose, onAvatarDirtyChange }: UserPr
               style={({ pressed }) => [styles.avatarRow, pressed && styles.avatarRowPressed]}
             >
               <View style={[styles.avatarWrap, builtAvatar && styles.avatarBuiltRing]}>
-                {avatarUrl ? (
+                {avatarSource ? (
                   <Image
-                    source={{ uri: avatarUrl }}
+                    source={avatarSource}
                     style={styles.avatarImage}
                     contentFit={builtAvatar ? 'contain' : 'cover'}
                     cachePolicy="memory-disk"
