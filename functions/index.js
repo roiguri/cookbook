@@ -17,6 +17,7 @@ const {
   extractRecipeFromVideo,
   enhanceFoodImage,
   PARAMETER_TAXONOMY,
+  generateStyledAvatar,
 } = require('./utils/gemini-service');
 const { withAuthAndRole } = require('./utils/guards');
 const { FAMILY_ROLES, familyMembers } = require('./utils/family');
@@ -164,6 +165,58 @@ exports.enhanceFoodImage = onCall(
       console.error('Error enhancing image:', error);
       if (error instanceof HttpsError) throw error;
       throw new HttpsError('internal', 'Image enhancement failed');
+    }
+  }),
+);
+
+const AVATAR_GEN_DAILY_LIMIT = 10;
+
+exports.generateStyledAvatar = onCall(
+  { secrets: GEMINI_SECRETS, timeoutSeconds: 120, memory: '512MiB' },
+  withAuthAndRole(['approved', 'manager'], async (request, { uid }) => {
+    const { image, options } = request.data || {};
+    if (!image || typeof image !== 'object' || typeof image.base64 !== 'string' || !image.base64) {
+      throw new HttpsError(
+        'invalid-argument',
+        'image must be an object of shape { base64, mimeType? }.',
+      );
+    }
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const quotaRef = getFirestore().doc(`users/${uid}/private/avatar_quota`);
+    const quotaSnap = await quotaRef.get();
+    const quotaData = quotaSnap.exists ? quotaSnap.data() : null;
+    const usedToday = quotaData && quotaData.date === todayKey ? Number(quotaData.count) || 0 : 0;
+
+    if (usedToday >= AVATAR_GEN_DAILY_LIMIT) {
+      throw new HttpsError(
+        'resource-exhausted',
+        `הגעתם למגבלה היומית של ${AVATAR_GEN_DAILY_LIMIT} יצירות אווטאר. נסו שוב מחר.`,
+      );
+    }
+
+    try {
+      const result = await generateStyledAvatar({ image, options });
+      const nextCount = usedToday + 1;
+      await quotaRef.set(
+        { date: todayKey, count: nextCount, updatedAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+      return {
+        ...result,
+        remainingToday: Math.max(0, AVATAR_GEN_DAILY_LIMIT - nextCount),
+        dailyLimit: AVATAR_GEN_DAILY_LIMIT,
+      };
+    } catch (error) {
+      console.error('Error generating styled avatar:', error);
+      if (error instanceof HttpsError) throw error;
+      if (error && typeof error.message === 'string' && error.message.includes('too large')) {
+        throw new HttpsError('invalid-argument', error.message);
+      }
+      throw new HttpsError(
+        'internal',
+        'לא הצלחנו ליצור אווטאר מהתמונה הזו. נסו תמונה ברורה יותר של הפנים בתאורה טובה.',
+      );
     }
   }),
 );

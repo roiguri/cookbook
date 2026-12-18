@@ -12,6 +12,7 @@ import { useSession } from '@/context/SessionContext';
 import { AuthService } from '@/services/auth/auth-service';
 import { captureError } from '@/services/logger';
 import { CURATED_AVATAR_SOURCES, resolveAvatarImageSource } from './avatarAssets';
+import { PhotoAvatarCreator } from './PhotoAvatarCreator';
 
 export interface AvatarBuilderProps {
   onDirtyChange: (dirty: boolean) => void;
@@ -31,23 +32,20 @@ const ANIMAL_AVATARS = CURATED_AVATARS.filter((item) => item.category === 'anima
  * - Clean circles under "דמויות"; short Hebrew names under "אוכל עם אופי" and "חיות מטבח".
  */
 export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
-  const { user, profile, refreshProfile } = useSession();
+  const { user, profile, role, refreshProfile } = useSession();
   const { showToast } = useToast();
 
+  const canGenerateFromPhoto = role === 'approved' || role === 'manager';
   const savedAvatarUrl = profile?.avatarUrl || null;
   const savedCustomUrl = profile?.customAvatarUrl || null;
 
   const [activeUrl, setActiveUrl] = useState<string | null>(savedAvatarUrl);
   const [savingUrl, setSavingUrl] = useState<string | null>(null);
+  const [removingCustom, setRemovingCustom] = useState(false);
 
   useEffect(() => {
     setActiveUrl(savedAvatarUrl);
   }, [savedAvatarUrl]);
-
-  // Instant-save presets never leave unsaved dirty state
-  useEffect(() => {
-    onDirtyChange(false);
-  }, [onDirtyChange]);
 
   const activeCurated = useMemo(() => {
     const id = getCuratedAvatarIdFromUrl(activeUrl);
@@ -75,6 +73,38 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
       showToast(err?.message || 'שמירת האווטאר נכשלה', 'error');
     } finally {
       setSavingUrl(null);
+    }
+  };
+
+  const handleSaveCustomAvatar = async (downloadUrl: string) => {
+    await AuthService.updateProfile({
+      avatarUrl: downloadUrl,
+      customAvatarUrl: downloadUrl,
+    });
+    setActiveUrl(downloadUrl);
+    await refreshProfile();
+    showToast('האווטאר האישי נשמר', 'success');
+    onSaved();
+  };
+
+  const handleRemoveCustomAvatar = async () => {
+    if (!savedCustomUrl || removingCustom) return;
+    setRemovingCustom(true);
+    try {
+      const updates: { customAvatarUrl: null; avatarUrl?: null } = { customAvatarUrl: null };
+      if (activeUrl === savedCustomUrl) {
+        updates.avatarUrl = null;
+      }
+      await AuthService.updateProfile(updates);
+      if (updates.avatarUrl === null) setActiveUrl(null);
+      await refreshProfile();
+      showToast('האווטאר האישי הוסר', 'info');
+      onSaved();
+    } catch (err: any) {
+      captureError(err, { service: 'avatar-builder', op: 'removeCustomAvatar', uid: user?.uid });
+      showToast(err?.message || 'הסרת האווטאר נכשלה', 'error');
+    } finally {
+      setRemovingCustom(false);
     }
   };
 
@@ -154,38 +184,62 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
         </View>
       </View>
 
-      {/* Pinned personal custom/generated avatar (never disappears when switching presets) */}
+      {/* Approved & manager users: Create matching clay avatar from photo */}
+      {canGenerateFromPhoto && user?.uid ? (
+        <PhotoAvatarCreator
+          uid={user.uid}
+          hasExistingCustomAvatar={Boolean(savedCustomUrl)}
+          onDirtyChange={onDirtyChange}
+          onSavedCustomAvatar={handleSaveCustomAvatar}
+        />
+      ) : null}
+
+      {/* Pinned personal AI-generated avatar (never disappears when switching presets) */}
       {savedCustomUrl && customSource ? (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>האווטאר האישי שלי</Text>
-          <Pressable
-            testID="avatar-option-custom"
-            accessibilityRole="button"
-            accessibilityLabel="האווטאר האישי שלי"
-            accessibilityState={{ selected: isCustomActive }}
-            disabled={Boolean(savingUrl)}
-            onPress={() => {
-              void handleSelectUrl(savedCustomUrl);
-            }}
-            style={({ pressed }) => [
-              styles.customRow,
-              isCustomActive && styles.customRowSelected,
-              pressed && styles.tilePressed,
-            ]}
-          >
-            <View style={[styles.customThumb, isCustomActive && styles.tileCircleSelected]}>
-              <Image source={customSource} style={styles.tileImage} resizeMode="cover" />
-            </View>
-            <View style={styles.customMeta}>
-              <Text style={styles.customTitle}>האווטאר השמור שלך</Text>
-              <Text style={styles.customSub}>
-                {isCustomActive ? 'פעיל כרגע' : 'לחצו כדי לחזור אליו בכל רגע'}
-              </Text>
-            </View>
-            {isCustomActive ? (
-              <Ionicons name="checkmark-circle" size={22} color={colors.primary} />
-            ) : null}
-          </Pressable>
+          <View style={[styles.customRow, isCustomActive && styles.customRowSelected]}>
+            <Pressable
+              testID="avatar-option-custom"
+              accessibilityRole="button"
+              accessibilityLabel="האווטאר האישי שלי"
+              accessibilityState={{ selected: isCustomActive }}
+              disabled={Boolean(savingUrl) || removingCustom}
+              onPress={() => {
+                void handleSelectUrl(savedCustomUrl);
+              }}
+              style={({ pressed }) => [styles.customSelectHit, pressed && styles.tilePressed]}
+            >
+              <View style={[styles.customThumb, isCustomActive && styles.tileCircleSelected]}>
+                <Image source={customSource} style={styles.tileImage} resizeMode="cover" />
+              </View>
+              <View style={styles.customMeta}>
+                <Text style={styles.customTitle}>האווטאר השמור שלך</Text>
+                <Text style={styles.customSub}>
+                  {isCustomActive ? 'פעיל כרגע' : 'לחצו כדי לחזור אליו בכל רגע'}
+                </Text>
+              </View>
+              {isCustomActive ? (
+                <Ionicons name="checkmark-circle" size={22} color={colors.primary} />
+              ) : null}
+            </Pressable>
+            <Pressable
+              testID="avatar-remove-custom-btn"
+              accessibilityRole="button"
+              accessibilityLabel="הסר אווטאר אישי"
+              disabled={Boolean(savingUrl) || removingCustom}
+              onPress={() => {
+                void handleRemoveCustomAvatar();
+              }}
+              style={styles.removeBtn}
+            >
+              {removingCustom ? (
+                <ActivityIndicator size="small" color={colors.ink3} />
+              ) : (
+                <Ionicons name="trash-outline" size={18} color={colors.ink3} />
+              )}
+            </Pressable>
+          </View>
         </View>
       ) : null}
 
@@ -265,6 +319,18 @@ const styles = StyleSheet.create({
   customRowSelected: {
     borderColor: colors.primary,
     backgroundColor: statusColors.approvedBg,
+  },
+  customSelectHit: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  removeBtn: {
+    padding: 8,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   customThumb: {
     width: 52,
