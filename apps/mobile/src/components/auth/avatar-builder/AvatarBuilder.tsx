@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import {
   CURATED_AVATARS,
+  getAbsoluteCuratedAvatarUrl,
   getCuratedAvatarIdFromUrl,
   type CuratedAvatar,
 } from '@cookbook/core/avatar/avatar-catalog';
@@ -51,6 +53,11 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
     const id = getCuratedAvatarIdFromUrl(activeUrl);
     return id ? CURATED_AVATARS.find((item) => item.id === id) || null : null;
   }, [activeUrl]);
+
+  const curatedOrigin = useMemo(() => {
+    const extra = (Constants.expoConfig?.extra || {}) as Record<string, any>;
+    return typeof extra.canonicalUrl === 'string' ? extra.canonicalUrl : undefined;
+  }, []);
 
   const previewSource = useMemo(() => resolveAvatarImageSource(activeUrl), [activeUrl]);
   const customSource = useMemo(() => resolveAvatarImageSource(savedCustomUrl), [savedCustomUrl]);
@@ -113,8 +120,9 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
       <Text style={styles.sectionTitle}>{title}</Text>
       <View style={styles.grid}>
         {items.map((item) => {
+          const targetUrl = getAbsoluteCuratedAvatarUrl(item.id, curatedOrigin) || item.url;
           const isSelected = activeCurated?.id === item.id;
-          const isSavingThis = savingUrl === item.url;
+          const isSavingThis = savingUrl === targetUrl;
           return (
             <Pressable
               key={item.id}
@@ -124,7 +132,8 @@ export function AvatarBuilder({ onDirtyChange, onSaved }: AvatarBuilderProps) {
               accessibilityState={{ selected: isSelected }}
               disabled={Boolean(savingUrl)}
               onPress={() => {
-                void handleSelectUrl(item.url);
+                if (isSelected) return;
+                void handleSelectUrl(targetUrl);
               }}
               style={({ pressed }) => [styles.tileWrap, pressed && styles.tilePressed]}
             >

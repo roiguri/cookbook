@@ -12,6 +12,7 @@
  */
 
 export const CURATED_AVATAR_URL_PREFIX = '/assets/avatars/';
+export const DEFAULT_CURATED_AVATAR_ORIGIN = 'https://cookbook.roiguri.com';
 
 /**
  * @typedef {'people' | 'food' | 'animals'} CuratedAvatarCategory
@@ -205,13 +206,32 @@ export const CURATED_AVATARS = Object.freeze([
 export const CURATED_AVATAR_BY_ID = new Map(CURATED_AVATARS.map((item) => [item.id, item]));
 
 /**
- * Returns the canonical avatar URL for a curated avatar ID, or null if unknown.
+ * Returns the canonical relative avatar path (`/assets/avatars/<id>.jpg`) for a curated
+ * avatar ID, or null if unknown.
  * @param {string | null | undefined} id
  * @returns {string | null}
  */
 export function getCuratedAvatarUrl(id) {
   if (typeof id !== 'string') return null;
   return CURATED_AVATAR_BY_ID.get(id.trim())?.url ?? null;
+}
+
+/**
+ * Returns an absolute HTTPS URL (`https://<origin>/assets/avatars/<id>.jpg`) for saving
+ * a curated avatar to Firestore so older mobile clients (e.g. v0.9.0) that cannot resolve
+ * relative `/assets/...` paths can still load the image over HTTPS.
+ * @param {string | null | undefined} id
+ * @param {string | null | undefined} [origin]
+ * @returns {string | null}
+ */
+export function getAbsoluteCuratedAvatarUrl(id, origin = DEFAULT_CURATED_AVATAR_ORIGIN) {
+  const path = getCuratedAvatarUrl(id);
+  if (!path) return null;
+  const trimmed = typeof origin === 'string' ? origin.trim().replace(/\/+$/, '') : '';
+  const baseOrigin = /^https?:\/\/[^/\s]+$/i.test(trimmed)
+    ? trimmed
+    : DEFAULT_CURATED_AVATAR_ORIGIN;
+  return `${baseOrigin}${path}`;
 }
 
 /**

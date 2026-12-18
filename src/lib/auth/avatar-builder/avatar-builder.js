@@ -24,8 +24,8 @@ import {
   AVATAR_HELD_ITEM_OPTIONS,
   AVATAR_OUTFIT_OPTIONS,
   CURATED_AVATARS,
+  getAbsoluteCuratedAvatarUrl,
   getCuratedAvatarIdFromUrl,
-  getCuratedAvatarUrl,
 } from '../../../js/utils/avatar/avatar-catalog.js';
 
 const PEOPLE_AVATARS = CURATED_AVATARS.filter((item) => item.category === 'people');
@@ -674,8 +674,14 @@ class AvatarBuilder extends HTMLElement {
       const tile = e.target.closest?.('.tile[data-avatar-id]');
       if (tile) {
         const id = tile.dataset.avatarId || null;
-        const nextUrl = getCuratedAvatarUrl(id);
-        if (!nextUrl || nextUrl === this._activeUrl) return;
+        const activeId = getCuratedAvatarIdFromUrl(this._activeUrl);
+        if (!id || id === activeId) return;
+        const origin =
+          typeof window !== 'undefined' && window.location?.protocol === 'https:'
+            ? window.location.origin
+            : undefined;
+        const nextUrl = getAbsoluteCuratedAvatarUrl(id, origin);
+        if (!nextUrl) return;
         this._triggerSelect(id, nextUrl);
       }
     });
@@ -700,9 +706,10 @@ class AvatarBuilder extends HTMLElement {
 
     const previewCircle = this.shadowRoot.getElementById('preview-circle');
     const previewTitle = this.shadowRoot.getElementById('preview-title');
+    const previewImgSrc = activeItem?.url || this._activeUrl;
     if (previewCircle) {
-      previewCircle.innerHTML = this._activeUrl
-        ? `<img src="${this._activeUrl}" alt="${activeItem?.label || 'אווטאר'}" />`
+      previewCircle.innerHTML = previewImgSrc
+        ? `<img src="${previewImgSrc}" alt="${activeItem?.label || 'אווטאר'}" />`
         : `<span class="hero-placeholder" aria-hidden="true">👤</span>`;
     }
     if (previewTitle) {
