@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import {
   CURATED_AVATARS,
+  getAbsoluteCuratedAvatarUrl,
   getCuratedAvatarIdFromUrl,
   getCuratedAvatarUrl,
   isCuratedAvatarUrl,
@@ -45,12 +46,19 @@ describe('curated clay avatar catalog', () => {
   it('resolves curated avatar URLs and treats them as full-bleed built avatars', () => {
     const url = getCuratedAvatarUrl('lemon-grumpy');
     expect(url).toBe('/assets/avatars/lemon-grumpy.jpg');
+    expect(getAbsoluteCuratedAvatarUrl('lemon-grumpy')).toBe(
+      'https://cookbook.roiguri.com/assets/avatars/lemon-grumpy.jpg',
+    );
+    expect(
+      getAbsoluteCuratedAvatarUrl('lemon-grumpy', 'https://our-kitchen-chronicles.netlify.app/'),
+    ).toBe('https://our-kitchen-chronicles.netlify.app/assets/avatars/lemon-grumpy.jpg');
     expect(getCuratedAvatarIdFromUrl(url)).toBe('lemon-grumpy');
     expect(
       getCuratedAvatarIdFromUrl('https://example.com/assets/avatars/puppy-chef.jpg?v=123'),
     ).toBe('puppy-chef');
     expect(isCuratedAvatarUrl(url)).toBe(true);
     expect(isBuiltAvatarUrl(url)).toBe(true);
+    expect(isBuiltAvatarUrl(getAbsoluteCuratedAvatarUrl('lemon-grumpy'))).toBe(true);
     expect(getCuratedAvatarIdFromUrl('https://example.com/unknown.jpg')).toBeNull();
   });
 });
@@ -72,11 +80,11 @@ describe('<avatar-builder>', () => {
 
     expect(onSave).toHaveBeenCalledWith({
       avatarId: 'lemon-grumpy',
-      avatarUrl: '/assets/avatars/lemon-grumpy.jpg',
+      avatarUrl: 'https://cookbook.roiguri.com/assets/avatars/lemon-grumpy.jpg',
     });
     expect($('#preview-title').textContent).toBe('לימון חמוץ');
 
-    el.markSaved('/assets/avatars/lemon-grumpy.jpg');
+    el.markSaved('https://cookbook.roiguri.com/assets/avatars/lemon-grumpy.jpg');
     expect($('.tile[data-avatar-id="lemon-grumpy"]').classList.contains('selected')).toBe(true);
   });
 
