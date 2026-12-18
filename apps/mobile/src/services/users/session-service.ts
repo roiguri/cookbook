@@ -18,6 +18,7 @@ export interface UserProfileDoc {
   avatarUrl?: string | null;
   avatarConfig?: Record<string, any> | null;
   favorites?: string[];
+  toTryIds?: string[];
   notificationPrefs?: Record<string, boolean>;
   createdAt?: any;
   updatedAt?: any;

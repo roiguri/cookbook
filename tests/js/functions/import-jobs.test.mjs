@@ -15,22 +15,42 @@ const {
 function makeMockDb(initialJob) {
   let current = initialJob ? { ...initialJob } : null;
   const updates = [];
+  const createdRecipes = new Map();
+  let recipeSeq = 0;
 
   const docRef = {
     update: jest.fn(async (patch) => {
       updates.push(patch);
       current = current ? { ...current, ...patch } : { ...patch };
     }),
+    delete: jest.fn(async () => {
+      current = null;
+    }),
   };
 
   const db = {
-    collection: jest.fn(() => ({
-      doc: jest.fn(() => ({
-        collection: jest.fn(() => ({
-          doc: jest.fn(() => docRef),
+    collection: jest.fn((name) => {
+      if (name === 'recipes') {
+        return {
+          doc: jest.fn((explicitId) => {
+            const id = explicitId || `draft-${++recipeSeq}`;
+            return {
+              id,
+              set: jest.fn(async (data) => {
+                createdRecipes.set(id, { ...data });
+              }),
+            };
+          }),
+        };
+      }
+      return {
+        doc: jest.fn(() => ({
+          collection: jest.fn(() => ({
+            doc: jest.fn(() => docRef),
+          })),
         })),
-      })),
-    })),
+      };
+    }),
     runTransaction: jest.fn(async (fn) => {
       const tx = {
         get: jest.fn(async () => ({
@@ -46,7 +66,7 @@ function makeMockDb(initialJob) {
     }),
   };
 
-  return { db, docRef, updates, getCurrent: () => current };
+  return { db, docRef, updates, createdRecipes, getCurrent: () => current };
 }
 
 function makeMockBucket(filesByPath = {}) {
@@ -123,8 +143,8 @@ describe('functions/import-jobs — background AI recipe extraction', () => {
       expect(extractRecipeFromUrl).not.toHaveBeenCalled();
     });
 
-    it('processes a URL job to ready and sends a deep-link push notification', async () => {
-      const { db, getCurrent } = makeMockDb({
+    it('processes a URL job directly into a private to-try draft and sends a push to /recipe/:id', async () => {
+      const { db, createdRecipes, getCurrent } = makeMockDb({
         userId: 'u1',
         mode: 'url',
         status: 'queued',
@@ -142,31 +162,34 @@ describe('functions/import-jobs — background AI recipe extraction', () => {
         sendNotificationToUsers,
       });
 
-      expect(res).toEqual({ status: 'ready', recipeName: 'שקשוקה ביתית' });
+      expect(res).toEqual({ status: 'ready', recipeId: 'draft-1', recipeName: 'שקשוקה ביתית' });
       expect(extractRecipeFromUrl).toHaveBeenCalledWith('https://recipes.example.test/shakshuka');
-      expect(getCurrent()).toMatchObject({
-        status: 'ready',
-        extractedData: extracted,
-        errorCode: null,
-        errorMessage: null,
-        completedAt: FIXED_NOW,
+      expect(getCurrent()).toBeNull();
+      expect(createdRecipes.get('draft-1')).toMatchObject({
+        name: 'שקשוקה ביתית',
+        category: 'breakfast-brunch',
+        attribution: 'https://recipes.example.test/shakshuka',
+        authorId: 'u1',
+        visibility: 'private',
+        stage: 'to-try',
       });
       expect(sendNotificationToUsers).toHaveBeenCalledWith(['u1'], {
-        title: 'המתכון מוכן בספרייה שלך!',
+        title: 'המתכון נשמר אצלך בטיוטות!',
         body: 'שקשוקה ביתית',
         collapseKey: 'import-job-j1',
-        url: '/propose-recipe?importJobId=j1',
+        url: '/recipe/draft-1',
         category: 'imports',
         data: {
           type: 'import-job-ready',
           importJobId: 'j1',
+          recipeId: 'draft-1',
         },
       });
     });
 
-    it('downloads temp images for image mode, runs extractor, and cleans up temp storage on success', async () => {
+    it('downloads temp images for image mode, saves private draft, and cleans up temp storage', async () => {
       const imgPath = 'users/u1/import-temp/j2/0.jpg';
-      const { db, getCurrent } = makeMockDb({
+      const { db, createdRecipes, getCurrent } = makeMockDb({
         userId: 'u1',
         mode: 'image',
         status: 'queued',
@@ -187,12 +210,18 @@ describe('functions/import-jobs — background AI recipe extraction', () => {
         sendNotificationToUsers,
       });
 
-      expect(res).toEqual({ status: 'ready', recipeName: 'עוגת שוקולד' });
+      expect(res).toEqual({ status: 'ready', recipeId: 'draft-1', recipeName: 'עוגת שוקולד' });
       expect(extractRecipeFromImage).toHaveBeenCalledWith([
         { base64: Buffer.from('fake-jpg-bytes').toString('base64'), mimeType: 'image/jpeg' },
       ]);
       expect(bucket.deleted).toEqual([imgPath]);
-      expect(getCurrent().status).toBe('ready');
+      expect(getCurrent()).toBeNull();
+      expect(createdRecipes.get('draft-1')).toMatchObject({
+        name: 'עוגת שוקולד',
+        authorId: 'u1',
+        visibility: 'private',
+        stage: 'to-try',
+      });
     });
 
     it('marks failed, logs to failed_url_extractions, and notifies user on extraction error', async () => {

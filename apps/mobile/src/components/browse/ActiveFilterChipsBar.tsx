@@ -19,6 +19,20 @@ function getCookingTimeLabel(cookingTime: string): string {
   return 'מעל שעה';
 }
 
+function getSourceLabel(source?: string): string {
+  if (source === 'mine') return 'שלי';
+  if (source === 'drafts') return 'טיוטות';
+  if (source === 'saved') return 'שמרתי';
+  if (source === 'shared') return 'שותפו איתי';
+  return '';
+}
+
+function getSortLabel(sort?: string): string {
+  if (sort === 'fastest') return 'מיון: זמן הכנה';
+  if (sort === 'alpha') return 'מיון: א-ת';
+  return '';
+}
+
 /**
  * Horizontal RTL strip of removable active filter pills + `"נקה הכל"`,
  * shared by `CategoriesScreen` and `MyRecipesScreen`.
@@ -31,9 +45,13 @@ export function ActiveFilterChipsBar({
   contentContainerStyle,
 }: ActiveFilterChipsBarProps) {
   const hasFavorites = Boolean(showFavoritesPill && filters.favoritesOnly);
+  const hasSource = Boolean(filters.source && filters.source !== 'all');
+  const hasSort = Boolean(filters.sort && filters.sort !== 'newest');
   const tags = Array.isArray(filters.tags) ? filters.tags : [];
   const hasAny =
     hasFavorites ||
+    hasSource ||
+    hasSort ||
     Boolean(filters.cookingTime) ||
     Boolean(filters.difficulty) ||
     Boolean(filters.mainIngredient) ||
@@ -46,6 +64,40 @@ export function ActiveFilterChipsBar({
       fadeWidth={24}
       contentContainerStyle={[styles.row, contentContainerStyle]}
     >
+      {hasSource ? (
+        <PressableScale
+          variant="button"
+          testID="active-filter-source"
+          onPress={() => onChangeFilters((prev) => ({ ...prev, source: 'all' }))}
+          accessibilityRole="button"
+          accessibilityLabel="הסר סינון מקור"
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          style={styles.pill}
+        >
+          <Text maxFontSizeMultiplier={1.2} style={styles.pillText}>
+            {getSourceLabel(filters.source)}
+          </Text>
+          <Ionicons name="close" size={14} color={colors.primaryDark} />
+        </PressableScale>
+      ) : null}
+
+      {hasSort ? (
+        <PressableScale
+          variant="button"
+          testID="active-filter-sort"
+          onPress={() => onChangeFilters((prev) => ({ ...prev, sort: 'newest' }))}
+          accessibilityRole="button"
+          accessibilityLabel="הסר מיון"
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          style={styles.pill}
+        >
+          <Text maxFontSizeMultiplier={1.2} style={styles.pillText}>
+            {getSortLabel(filters.sort)}
+          </Text>
+          <Ionicons name="close" size={14} color={colors.primaryDark} />
+        </PressableScale>
+      ) : null}
+
       {hasFavorites ? (
         <PressableScale
           variant="button"

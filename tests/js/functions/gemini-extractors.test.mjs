@@ -19,6 +19,10 @@ client.createClient = () => ({
 const { extractRecipeFromUrl } = require('../../../functions/utils/gemini/extractors/url.js');
 const { extractRecipeFromImage } = require('../../../functions/utils/gemini/extractors/image.js');
 const { extractRecipeFromVideo } = require('../../../functions/utils/gemini/extractors/youtube.js');
+const {
+  extractRecipeFromCaption,
+  extractRecipeFromUploadedVideo,
+} = require('../../../functions/utils/gemini/extractors/social.js');
 
 const VALID_RECIPE = {
   name: 'שקשוקה',
@@ -176,12 +180,40 @@ describe('Gemini recipe extraction — empty response handling', () => {
   });
 
   describe('extractRecipeFromVideo', () => {
-    it('parses a valid JSON response for a YouTube URL', async () => {
+    it('parses a valid JSON response for a YouTube URL with 600s/0.5fps videoMetadata cap', async () => {
       generateContentMock.mockResolvedValue({ text: JSON.stringify(VALID_RECIPE) });
+      const fetchImpl = jest.fn().mockRejectedValue(new Error('offline'));
 
       await expect(
-        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { fetchImpl }),
       ).resolves.toEqual(VALID_RECIPE);
+
+      const callArg = generateContentMock.mock.calls[0][0];
+      expect(callArg.contents[0].parts[0]).toEqual({
+        fileData: {
+          fileUri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          mimeType: 'video/mp4',
+        },
+        videoMetadata: { endOffset: '600s', fps: 0.5 },
+      });
+    });
+
+    it('enriches prompt and sets deterministic attribution from YouTube oEmbed', async () => {
+      generateContentMock.mockResolvedValue({ text: JSON.stringify(VALID_RECIPE) });
+      const fetchImpl = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          title: 'השקשוקה הכי טובה בעולם',
+          author_name: 'המטבח של דני',
+        }),
+      });
+
+      const result = await extractRecipeFromVideo('https://youtu.be/dQw4w9WgXcQ', { fetchImpl });
+
+      expect(result.attribution).toBe('המטבח של דני · https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+      const promptPart = generateContentMock.mock.calls[0][0].contents[0].parts[1].text;
+      expect(promptPart).toContain('Video title: השקשוקה הכי טובה בעולם');
+      expect(promptPart).toContain('Channel: המטבח של דני');
     });
 
     it('throws with the stop reason when Gemini returns no text', async () => {
@@ -189,14 +221,64 @@ describe('Gemini recipe extraction — empty response handling', () => {
         text: '',
         promptFeedback: { blockReason: 'SAFETY' },
       });
+      const fetchImpl = jest.fn().mockResolvedValue({ ok: false });
 
       await expect(
-        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+        extractRecipeFromVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { fetchImpl }),
       ).rejects.toThrow('Could not extract valid recipe data - Gemini returned no text (SAFETY)');
       expect(warnSpy).toHaveBeenCalledWith(
         '[gemini] video: empty response',
         JSON.stringify({ blockReason: 'SAFETY' }),
       );
+    });
+  });
+
+  describe('social extractors (caption & uploaded video)', () => {
+    it('returns null for short teaser captions without calling Gemini', async () => {
+      await expect(
+        extractRecipeFromCaption({
+          caption: 'Recipe in video!',
+          poster: '@chef',
+          url: 'https://www.instagram.com/reel/ABC/',
+        }),
+      ).resolves.toBeNull();
+      expect(generateContentMock).not.toHaveBeenCalled();
+    });
+
+    it('extracts recipe from a complete caption and attaches deterministic attribution', async () => {
+      generateContentMock.mockResolvedValue({ text: JSON.stringify(VALID_RECIPE) });
+
+      const result = await extractRecipeFromCaption({
+        caption: 'מצרכים: 4 ביצים, עגבניות, תבלינים. אופן הכנה: מבשלים את העגבניות ומוסיפים ביצים.',
+        poster: '@chef_dan (Dan)',
+        url: 'https://www.instagram.com/reel/ABC/',
+      });
+
+      expect(result).toEqual({
+        ...VALID_RECIPE,
+        attribution: '@chef_dan (Dan) · https://www.instagram.com/reel/ABC/',
+      });
+    });
+
+    it('extracts recipe from an uploaded MP4 buffer via inlineData and sets attribution', async () => {
+      generateContentMock.mockResolvedValue({ text: JSON.stringify(VALID_RECIPE) });
+
+      const result = await extractRecipeFromUploadedVideo({
+        buffer: Buffer.from('fake-mp4-video'),
+        mimeType: 'video/mp4',
+        caption: 'שקשוקה מהירה',
+        poster: '@chef_dan',
+        url: 'https://www.tiktok.com/@chef_dan/video/123',
+      });
+
+      expect(result.attribution).toBe('@chef_dan · https://www.tiktok.com/@chef_dan/video/123');
+      const mediaPart = generateContentMock.mock.calls[0][0].contents[0].parts[0];
+      expect(mediaPart).toEqual({
+        inlineData: {
+          mimeType: 'video/mp4',
+          data: Buffer.from('fake-mp4-video').toString('base64'),
+        },
+      });
     });
   });
 });

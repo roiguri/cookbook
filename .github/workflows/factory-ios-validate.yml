@@ -205,11 +205,11 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Setup Java 21 (for Firebase Local Emulators)
-        uses: actions/setup-java@v4
+      - name: Setup Java 25 (for Firebase Local Emulators)
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Install root & functions dependencies for hermetic DTU
         run: |

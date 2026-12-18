@@ -38,6 +38,7 @@ export interface ImportJob {
   sourceUrl: string | null;
   sourceDomain: string | null;
   tempImagePaths: string[];
+  coverImagePath?: string | null;
   extractedData: ExtractedRecipeData | null;
   errorCode: ImportJobErrorCode | null;
   errorMessage: string | null;
@@ -248,6 +249,7 @@ export const ImportJobsService = {
       'users',
       {
         status: IMPORT_JOB_STATUS.QUEUED,
+        coverImagePath: null,
         errorCode: null,
         errorMessage: null,
         completedAt: null,

@@ -7,12 +7,12 @@ import {
   WidgetPreviewCard,
   type PreviewableWidgetKey,
 } from '@/components/onboarding/WidgetPreviewCard';
+import { ShareImportFlowPreview } from './ShareImportFlowPreview';
 
 const WELCOME_ART = require('../../../assets/onboarding/welcome.jpg');
 const SCREEN_MY_MEAL = require('../../../assets/onboarding/screen_my_meal.jpg');
 const PREVIEW_COOK_MODE = require('../../../assets/tips/preview_cook_mode.jpg');
 const PREVIEW_COOK_TIMERS = require('../../../assets/tips/preview_cook_timers.jpg');
-const PREVIEW_SHARE_SHEET = require('../../../assets/tips/preview_share_sheet.jpg');
 const PREVIEW_PRIVATE_SHARE = require('../../../assets/tips/preview_private_share.jpg');
 const PREVIEW_SUGGEST_EDIT = require('../../../assets/tips/preview_suggest_edit.jpg');
 const PREVIEW_NOTIFICATIONS = require('../../../assets/tips/preview_notifications.jpg');
@@ -93,13 +93,9 @@ export function TipPreviewCard({
         </View>
       );
 
-    // Real Android Material 3 Share Sheet screenshot from emulator
+    // Auto-advancing 3-step animated flow (Share -> Background -> Auto-saved Draft)
     case 'share-import':
-      return (
-        <View style={[styles.screenshotStage, { aspectRatio: 720 / 663 }]}>
-          <Image source={PREVIEW_SHARE_SHEET} style={styles.screenshotImage} resizeMode="cover" />
-        </View>
-      );
+      return <ShareImportFlowPreview />;
 
     // Larger, clearly legible My Meal preview
     case 'my-meal':
