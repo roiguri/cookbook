@@ -278,9 +278,14 @@ declare module '@cookbook/core/avatar/avatar-catalog' {
     url: string;
   }
   export const CURATED_AVATAR_URL_PREFIX: string;
+  export const DEFAULT_CURATED_AVATAR_ORIGIN: string;
   export const CURATED_AVATARS: readonly CuratedAvatar[];
   export const CURATED_AVATAR_BY_ID: ReadonlyMap<string, CuratedAvatar>;
   export function getCuratedAvatarUrl(id?: string | null): string | null;
+  export function getAbsoluteCuratedAvatarUrl(
+    id?: string | null,
+    origin?: string | null,
+  ): string | null;
   export function getCuratedAvatarIdFromUrl(url?: unknown): string | null;
   export function isCuratedAvatarUrl(url?: unknown): boolean;
   export interface AvatarStyleOption {
