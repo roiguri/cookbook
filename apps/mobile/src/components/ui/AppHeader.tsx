@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
+import { resolveAvatarImageSource } from '@/components/auth/avatar-builder';
 import { colors, fontStyles, radii, spacing, statusColors, typeScale } from '@/theme';
 import { useSession } from '@/context/SessionContext';
 import { useEasterEgg } from '@/context/EasterEggContext';
@@ -35,6 +36,7 @@ export function AppHeader() {
   const displayName = profile?.fullName || user?.displayName || '';
   const initial = displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : '';
   const avatarUrl = profile?.avatarUrl || null;
+  const avatarSource = resolveAvatarImageSource(avatarUrl);
   const builtAvatar = isBuiltAvatarUrl(avatarUrl);
 
   return (
@@ -102,12 +104,8 @@ export function AppHeader() {
                   builtAvatar && styles.avatarBuiltRing,
                 ]}
               >
-                {avatarUrl ? (
-                  <Image
-                    source={{ uri: avatarUrl }}
-                    style={styles.avatarImage}
-                    contentFit={builtAvatar ? 'contain' : 'cover'}
-                  />
+                {avatarSource ? (
+                  <Image source={avatarSource} style={styles.avatarImage} contentFit="cover" />
                 ) : (
                   <Text style={styles.avatarInitial} allowFontScaling={false}>
                     {initial || 'ש'}

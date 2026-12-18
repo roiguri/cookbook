@@ -8,6 +8,7 @@ import {
   type PreviewableWidgetKey,
 } from '@/components/onboarding/WidgetPreviewCard';
 import { ShareImportFlowPreview } from './ShareImportFlowPreview';
+import { ClayAvatarTipPreview } from './ClayAvatarTipPreview';
 
 const WELCOME_ART = require('../../../assets/onboarding/welcome.jpg');
 const SCREEN_MY_MEAL = require('../../../assets/onboarding/screen_my_meal.jpg');
@@ -25,6 +26,7 @@ export const TIP_WIDGET_CHOICES: ReadonlyArray<{ key: PreviewableWidgetKey; labe
 
 export interface TipPreviewCardProps {
   tip: CookbookTip;
+  isApproved?: boolean;
   selectedWidget: PreviewableWidgetKey;
   pinnedWidgets: PreviewableWidgetKey[];
   widgetFeedback: string | null;
@@ -33,6 +35,7 @@ export interface TipPreviewCardProps {
 
 export function TipPreviewCard({
   tip,
+  isApproved = false,
   selectedWidget,
   pinnedWidgets,
   widgetFeedback,
@@ -96,6 +99,9 @@ export function TipPreviewCard({
     // Auto-advancing 3-step animated flow (Share -> Background -> Auto-saved Draft)
     case 'share-import':
       return <ShareImportFlowPreview />;
+
+    case 'clay-avatars':
+      return <ClayAvatarTipPreview showPhotoStep={isApproved} />;
 
     // Larger, clearly legible My Meal preview
     case 'my-meal':

@@ -1,9 +1,5 @@
 /**
  * @cookbook/core — Pure domain logic shared across Web SPA, Cloud Functions, and Native Mobile.
- *
- * Intentionally excludes `./avatar/chef-avatar` (which pulls @dicebear/avataaars) so callers
- * importing the root barrel never bloat their main shell bundle; import
- * `@cookbook/core/avatar/chef-avatar` lazily when opening the avatar builder.
  */
 export * from './recipe-model.js';
 export * from './cookbook-tips.js';
