@@ -283,6 +283,15 @@ declare module '@cookbook/core/avatar/avatar-catalog' {
   export function getCuratedAvatarUrl(id?: string | null): string | null;
   export function getCuratedAvatarIdFromUrl(url?: unknown): string | null;
   export function isCuratedAvatarUrl(url?: unknown): boolean;
+  export interface AvatarStyleOption {
+    id: string;
+    label: string;
+  }
+  export const AVATAR_GEN_DAILY_LIMIT: number;
+  export const AVATAR_HEADWEAR_OPTIONS: readonly AvatarStyleOption[];
+  export const AVATAR_OUTFIT_OPTIONS: readonly AvatarStyleOption[];
+  export const AVATAR_COLOR_OPTIONS: readonly AvatarStyleOption[];
+  export const AVATAR_HELD_ITEM_OPTIONS: readonly AvatarStyleOption[];
 }
 
 declare module '@cookbook/core/recipe-utils/library-views' {

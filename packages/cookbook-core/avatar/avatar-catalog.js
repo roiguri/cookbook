@@ -238,3 +238,53 @@ export function getCuratedAvatarIdFromUrl(url) {
 export function isCuratedAvatarUrl(url) {
   return getCuratedAvatarIdFromUrl(url) !== null;
 }
+
+/**
+ * Daily generation quota for Phase 2 AI "Create from Photo" (approved & manager users).
+ */
+export const AVATAR_GEN_DAILY_LIMIT = 10;
+
+/**
+ * Shared headwear choices for AI clay avatar generation.
+ * @type {ReadonlyArray<{ id: string, label: string }>}
+ */
+export const AVATAR_HEADWEAR_OPTIONS = Object.freeze([
+  { id: 'none', label: 'ללא' },
+  { id: 'chef-hat', label: 'כובע שף' },
+  { id: 'bandana', label: 'בנדנה' },
+]);
+
+/**
+ * Shared outfit choices for AI clay avatar generation.
+ * @type {ReadonlyArray<{ id: string, label: string }>}
+ */
+export const AVATAR_OUTFIT_OPTIONS = Object.freeze([
+  { id: 'apron', label: 'סינר' },
+  { id: 'chef-jacket', label: 'מעיל שף' },
+  { id: 'shirt', label: 'חולצה' },
+]);
+
+/**
+ * Shared color palette choices for AI clay avatar outfit/bandana accents.
+ * @type {ReadonlyArray<{ id: string, label: string }>}
+ */
+export const AVATAR_COLOR_OPTIONS = Object.freeze([
+  { id: 'sage', label: 'מרווה' },
+  { id: 'terracotta', label: 'טרקוטה' },
+  { id: 'cream', label: 'קרם' },
+  { id: 'navy', label: 'כחול' },
+  { id: 'ochre', label: 'חרדל' },
+]);
+
+/**
+ * Shared optional held kitchen prop choices for AI clay avatar generation.
+ * @type {ReadonlyArray<{ id: string, label: string }>}
+ */
+export const AVATAR_HELD_ITEM_OPTIONS = Object.freeze([
+  { id: 'none', label: 'ללא' },
+  { id: 'spoon', label: 'כף עץ' },
+  { id: 'whisk', label: 'מטרפה' },
+  { id: 'rolling-pin', label: 'מערוך' },
+  { id: 'herbs', label: 'רוזמרין' },
+  { id: 'coffee', label: 'ספל קפה' },
+]);

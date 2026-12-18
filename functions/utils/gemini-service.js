@@ -10,6 +10,7 @@ const {
   extractRecipeFromUploadedVideo,
 } = require('./gemini/extractors/social');
 const { enhanceFoodImage, PARAMETER_TAXONOMY } = require('./gemini/enhancement/food-image');
+const { generateStyledAvatar } = require('./gemini/enhancement/styled-avatar');
 
 module.exports = {
   extractRecipeFromImage,
@@ -19,4 +20,5 @@ module.exports = {
   extractRecipeFromUploadedVideo,
   enhanceFoodImage,
   PARAMETER_TAXONOMY,
+  generateStyledAvatar,
 };
