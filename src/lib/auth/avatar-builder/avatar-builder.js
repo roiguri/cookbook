@@ -1,481 +1,437 @@
 /**
- * AvatarBuilder Component
+ * AvatarBuilder Component (Curated Soft Minimal Clay Avatar Picker — Instant Save)
  * @class
  * @extends HTMLElement
  *
- * @description
- * Build a chef avatar part by part: a live preview, one tab per part (face, hair, eyes…)
- * with a thumbnail per option, colour swatches for the part's palette, "surprise me"
- * and "undo changes". Drawing and the part catalogue live in
- * `src/js/utils/avatar/chef-avatar.js`.
+ * Pure UI picker for Cookbook's 24 curated illustrated clay avatars (shared with Mobile):
+ *   - דמויות (12): clean circles, accessible labels only
+ *   - אוכל עם אופי (8): playful food mascots with short Hebrew names
+ *   - חיות מטבח (4): rhyming kitchen animals with short Hebrew names
  *
- * The component does not save. Save fires `avatar-builder-save` ({ config }); the parent
- * uploads and then calls `markSaved(config)` (or `setBusy(false)` on failure).
+ * Tapping any avatar immediately fires `avatar-builder-save` with `{ avatarId, avatarUrl }`
+ * (Option B: instant save, no Save button or unsaved-changes dialog). If the user has a
+ * personal uploaded/generated `customAvatarUrl`, it stays pinned at the top so switching
+ * to a curated preset never causes it to disappear.
  *
- * @property {Object} config - the avatar config being edited (set before or after connect)
- * @property {boolean} active - whether the saved config is the avatar in use (false while the
- *   user is still on an old stock avatar); when false, Save stays enabled to apply it
- *
- * @fires avatar-builder-save - detail: { config }
+ * @fires avatar-builder-save - detail: { avatarId: string | null, avatarUrl: string }
  */
-
-import { icons } from '../../../js/icons.js';
 import {
-  AVATAR_COLORS,
-  AVATAR_PARTS,
-  DEFAULT_AVATAR_CONFIG,
-  normalizeAvatarConfig,
-  randomAvatarConfig,
-  renderAvatarSvg,
-} from '../../../js/utils/avatar/chef-avatar.js';
+  CURATED_AVATARS,
+  getCuratedAvatarIdFromUrl,
+  getCuratedAvatarUrl,
+} from '../../../js/utils/avatar/avatar-catalog.js';
 
-// Which palette each part's tab shows under its options.
-const PALETTE_FOR = {
-  hair: 'hair',
-  facialHair: 'hair',
-  hat: 'outfit',
-  outfit: 'outfit',
-};
-
-// Skin and background are colour-only tabs, at the start and end.
-const TABS = [
-  { key: 'skin', label: AVATAR_COLORS.skin.label, palette: 'skin' },
-  ...Object.entries(AVATAR_PARTS).map(([key, part]) => ({
-    key,
-    label: part.label,
-    part: key,
-    palette: PALETTE_FOR[key],
-  })),
-  { key: 'background', label: AVATAR_COLORS.background.label, palette: 'background' },
-];
-
-const sameConfig = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const PEOPLE_AVATARS = CURATED_AVATARS.filter((item) => item.category === 'people');
+const FOOD_AVATARS = CURATED_AVATARS.filter((item) => item.category === 'food');
+const ANIMAL_AVATARS = CURATED_AVATARS.filter((item) => item.category === 'animals');
 
 class AvatarBuilder extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
-    this._config = normalizeAvatarConfig(DEFAULT_AVATAR_CONFIG);
-    this._saved = null;
-    this._initial = this._config; // what editing started from (undo/discard target)
-    this._tab = TABS[0].key;
+    this._activeUrl = null;
+    this._customUrl = null;
     this._busy = false;
-    this._active = false;
-  }
-
-  get active() {
-    return this._active;
-  }
-
-  set active(value) {
-    this._active = Boolean(value);
-    this._updateActions();
-  }
-
-  get config() {
-    return this._config;
-  }
-
-  /** The config to edit; also becomes the "saved" state that undo returns to. */
-  set config(value) {
-    this._config = normalizeAvatarConfig(value);
-    this._saved = value ? this._config : null;
-    this._initial = this._config;
-    if (this.isConnected) this._update();
-  }
-
-  /** True when the avatar differs from what was last saved (or what editing started from). */
-  get hasUnsavedChanges() {
-    return !sameConfig(this._config, this._saved || this._initial);
-  }
-
-  /** Drop unsaved edits: back to the last saved (or starting) avatar. */
-  discardChanges() {
-    this._config = this._saved || this._initial;
-    if (this.isConnected) this._update();
+    this._rendered = false;
   }
 
   connectedCallback() {
-    if (!this.shadowRoot.firstChild) {
+    if (!this._rendered) {
       this._render();
-      this._bind();
+      this._bindEvents();
+      this._rendered = true;
     }
-    this._onResize ??= () => this._updateAllFades();
-    window.addEventListener('resize', this._onResize);
-    this._update();
+    this._syncUI();
   }
 
-  /** After a successful save: this config is now the saved one. */
-  markSaved(config = this._config) {
-    this._saved = normalizeAvatarConfig(config);
-    this._active = true;
-    this.setBusy(false);
+  get avatarUrl() {
+    return this._activeUrl;
+  }
+
+  set avatarUrl(url) {
+    this._activeUrl = typeof url === 'string' && url ? url : null;
+    if (this._rendered) this._syncUI();
+  }
+
+  get customAvatarUrl() {
+    return this._customUrl;
+  }
+
+  set customAvatarUrl(url) {
+    this._customUrl = typeof url === 'string' && url ? url : null;
+    if (this._rendered) this._syncUI();
+  }
+
+  // Instant-save presets never leave unsaved dirty state
+  get hasUnsavedChanges() {
+    return false;
+  }
+
+  discardChanges() {
+    // No-op for instant-save presets
   }
 
   setBusy(busy) {
-    this._busy = busy;
-    this._updateActions();
+    this._busy = Boolean(busy);
+    if (this._rendered) this._syncUI();
+  }
+
+  markSaved(avatarUrl, customAvatarUrl) {
+    this._busy = false;
+    this._activeUrl = typeof avatarUrl === 'string' && avatarUrl ? avatarUrl : null;
+    if (customAvatarUrl !== undefined) {
+      this._customUrl =
+        typeof customAvatarUrl === 'string' && customAvatarUrl ? customAvatarUrl : null;
+    }
+    if (this._rendered) this._syncUI();
+  }
+
+  _renderSection(title, items) {
+    const tiles = items
+      .map(
+        (item) => `
+          <button
+            type="button"
+            class="tile"
+            data-avatar-id="${item.id}"
+            aria-label="${item.label}"
+            aria-pressed="false"
+            title="${item.label}"
+          >
+            <span class="circle-frame">
+              <span class="tile-circle">
+                <img src="${item.url}" alt="${item.label}" loading="lazy" />
+              </span>
+              <span class="check-badge" aria-hidden="true">✓</span>
+            </span>
+            ${item.showLabel ? `<span class="tile-label">${item.label}</span>` : ''}
+          </button>
+        `,
+      )
+      .join('');
+
+    return `
+      <div class="section">
+        <div class="section-title">${title}</div>
+        <div class="grid">${tiles}</div>
+      </div>
+    `;
   }
 
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display: block; }
-        :host([hidden]) { display: none; }
-        * { box-sizing: border-box; }
-
-        .top {
-          display: flex; align-items: center; gap: 18px;
+        :host {
+          display: block;
+          direction: rtl;
+          font-family: var(--font-ui, inherit);
         }
-        .preview {
-          width: 112px; height: 112px; flex-shrink: 0;
+        .root {
+          display: flex;
+          flex-direction: column;
+          gap: 18px;
+        }
+        .hero-card {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          padding: 14px 16px;
+          border-radius: 18px;
+          background: var(--surface-0);
+          border: 1px solid var(--hairline);
+        }
+        .hero-circle {
+          width: 68px;
+          height: 68px;
           border-radius: 50%;
-          background: var(--surface-2, #f2e8cf);
-          box-shadow: var(--shadow-1, 0 1px 4px rgba(31,29,24,0.08));
           overflow: hidden;
+          background: var(--surface-2);
+          border: 3px solid var(--primary-soft, var(--surface-2));
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
         }
-        .preview svg { width: 100%; height: 100%; display: block; }
-        .actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-        .actions-row { display: flex; flex-wrap: wrap; gap: 6px; }
-
-        .btn {
-          display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-          font-family: var(--font-ui-he, var(--font-ui, system-ui, sans-serif));
-          font-size: 13px; font-weight: 500;
-          padding: 8px 13px; border-radius: var(--r-sm, 8px);
-          border: 1px solid transparent; cursor: pointer;
-          transition: background var(--dur-1, 160ms) var(--ease, ease), border-color var(--dur-1, 160ms) var(--ease, ease), transform var(--dur-1, 160ms) var(--ease, ease);
+        .hero-circle img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
         }
-        .btn svg { width: 14px; height: 14px; fill: currentColor; }
-        .btn:focus-visible, .tab:focus-visible, .opt:focus-visible, .swatch:focus-visible {
-          outline: none; box-shadow: var(--ring, 0 0 0 3px rgba(106,153,78,0.35));
+        .hero-placeholder {
+          font-size: 26px;
+          color: var(--ink-3);
         }
-        .btn-primary { background: var(--primary, #6a994e); color: #fff; }
-        /* Pressed states follow docs/architecture/design-system.md (press tokens). */
-        .btn:active:not(:disabled) { transform: scale(var(--press-scale, 0.97)); }
-        .btn-primary:hover:not(:disabled), .btn-primary:active:not(:disabled) { background: var(--primary-dark, #386641); }
-        .btn-ghost {
-          background: var(--surface-1, #fff); color: var(--ink, #1f1d18);
-          border-color: var(--hairline-strong, rgba(31,29,24,0.2));
+        .hero-title {
+          font-size: 15.5px;
+          font-weight: 700;
+          color: var(--ink);
         }
-        .btn-ghost:hover:not(:disabled), .btn-ghost:active:not(:disabled) { background: var(--surface-2, #f2e8cf); }
-        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        /* Its line is always reserved, so the layout doesn't jump when it appears. */
-        .status {
-          font-family: var(--font-ui-he, var(--font-ui, system-ui, sans-serif));
-          font-size: 12.5px; line-height: 18px; min-height: 18px;
-          color: var(--ink-3, #7c7562); margin: 0;
+        .hero-sub {
+          font-size: 12.5px;
+          color: var(--ink-3);
+          margin-top: 2px;
         }
-
-        /* Tabs: one row that scrolls sideways (all parts reachable without wrapping). */
-        .tabs {
-          display: flex; flex-wrap: nowrap; gap: 6px;
-          margin: 12px 0 8px; padding: 2px 1px 4px;
-          overflow-x: auto; scrollbar-width: none;
+        .section {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
         }
-        .tabs::-webkit-scrollbar { display: none; }
-        .tab {
-          font-family: var(--font-ui-he, var(--font-ui, system-ui, sans-serif));
-          font-size: 13px; font-weight: 500;
-          padding: 6px 12px; border-radius: var(--r-pill, 999px);
-          border: 1px solid var(--hairline-strong, rgba(31,29,24,0.2));
-          background: var(--surface-1, #fff); color: var(--ink-2, #4a4538);
-          cursor: pointer; flex-shrink: 0; white-space: nowrap;
-          transition: background var(--dur-1, 160ms) var(--ease, ease), color var(--dur-1, 160ms) var(--ease, ease), transform var(--dur-1, 160ms) var(--ease, ease);
+        .section-title {
+          font-size: 13.5px;
+          font-weight: 700;
+          color: var(--ink-2);
         }
-        .tab:hover { background: var(--surface-2, #f2e8cf); }
-        .tab:active { transform: scale(var(--press-scale, 0.97)); }
-        .tab:not([aria-selected="true"]):active { background: var(--surface-2, #f2e8cf); }
-        .tab[aria-selected="true"] {
-          background: var(--primary-dark, #386641); border-color: var(--primary-dark, #386641); color: #fff;
+        .custom-section[hidden] {
+          display: none;
         }
-
-        /* The panel has one fixed height on every tab, so nothing below it moves. Part tabs:
-           options (two rows that scroll sideways together), then their colours. Colour-only
-           tabs (skin, background): just the colours, right under the tab bar. */
-        #panel {
-          --tile: 64px;
-          --bar: 10px; /* room for the options' scrollbar under the tiles (mouse) */
-          display: flex; flex-direction: column;
-          height: calc(2 * var(--tile) + 8px + 6px + var(--bar) + 8px + 58px);
-        }
-        #panel.colors-only .options { display: none; }
-        #panel.colors-only .palette { margin-top: 0; }
-        .options {
-          display: grid;
-          grid-auto-flow: column;
-          grid-template-rows: repeat(2, var(--tile));
-          grid-auto-columns: var(--tile);
-          gap: 8px;
-          height: calc(2 * var(--tile) + 8px + 6px + var(--bar));
-          padding: 3px 3px calc(3px + var(--bar));
-          overflow-x: auto; overflow-y: hidden;
-          overscroll-behavior-x: contain;
-          scrollbar-width: thin;
-        }
-        /* Touch screens swipe: no scrollbar over the tiles; the edge fade shows there's more. */
-        @media (hover: none) {
-          #panel { --bar: 0px; }
-          .options { scrollbar-width: none; }
-          .options::-webkit-scrollbar { display: none; }
-        }
-        /* Scrolling rows fade on the side that has more (set from _updateFades). */
-        .fade-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px); mask-image: linear-gradient(to right, transparent, #000 32px); }
-        .fade-right { -webkit-mask-image: linear-gradient(to left, transparent, #000 32px); mask-image: linear-gradient(to left, transparent, #000 32px); }
-        .fade-left.fade-right {
-          -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
-          mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
-        }
-        .opt {
-          width: var(--tile); height: var(--tile); padding: 0;
-          border-radius: var(--r-md, 12px);
-          border: 2px solid var(--hairline, rgba(31,29,24,0.08));
-          background: var(--surface-2, #f2e8cf);
-          cursor: pointer; overflow: hidden; position: relative;
-          transition: border-color var(--dur-1, 160ms) var(--ease, ease), transform var(--dur-1, 160ms) var(--ease, ease);
-        }
-        .opt svg { width: 100%; height: 100%; display: block; }
-        .opt:hover { transform: translateY(-2px); border-color: var(--primary-bright, #a7c957); }
-        .opt:active { transform: scale(var(--press-scale, 0.97)); border-color: var(--primary-bright, #a7c957); }
-        .opt[aria-checked="true"] {
-          border-color: var(--primary-dark, #386641);
-          box-shadow: 0 0 0 3px rgba(106,153,78,0.12);
-        }
-        .opt[aria-checked="true"]::after {
-          content: "✓"; position: absolute; top: 2px; inset-inline-end: 5px;
-          color: var(--primary-dark, #386641); font-weight: 600; font-size: 12px;
-        }
-        .palette { margin-top: 8px; min-height: 58px; flex-shrink: 0; }
-        .palette-label {
-          font-family: var(--font-ui-he, var(--font-ui, system-ui, sans-serif));
-          font-size: 12.5px; line-height: 18px; color: var(--ink-3, #7c7562); margin: 0 0 4px;
-        }
-        .swatches { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
-        .swatch {
-          width: 32px; height: 32px; border-radius: 50%; padding: 0; flex-shrink: 0;
-          border: 2px solid var(--surface-1, #fff);
-          box-shadow: 0 0 0 1px var(--hairline-strong, rgba(31,29,24,0.2));
+        .custom-row {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 10px 12px;
+          border-radius: 14px;
+          background: var(--surface-0);
+          border: 1px solid var(--hairline);
           cursor: pointer;
-          transition: transform var(--dur-1, 160ms) var(--ease, ease);
+          font-family: inherit;
+          text-align: start;
         }
-        .swatch:hover { transform: scale(1.08); }
-        .swatch:active { transform: scale(var(--press-scale-icon, 0.9)); }
-        .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--primary-dark, #386641); }
-        .swatch.none {
-          background:
-            linear-gradient(135deg, transparent 46%, var(--secondary, #bc4749) 46%, var(--secondary, #bc4749) 54%, transparent 54%),
-            var(--surface-1, #fff);
+        .custom-row.selected {
+          border-color: var(--primary);
+          background: var(--primary-soft, var(--surface-2));
         }
-
-        @media (max-width: 560px) {
-          .top { gap: 14px; }
-          .preview { width: 92px; height: 92px; }
-          #panel { --tile: 54px; }
-          .btn { padding: 7px 11px; }
+        .custom-thumb {
+          width: 48px;
+          height: 48px;
+          border-radius: 50%;
+          overflow: hidden;
+          border: 2px solid var(--hairline);
+          flex-shrink: 0;
         }
-        /* Short phones (e.g. 375×667): tighter, so the whole builder fits without scrolling. */
-        @media (max-height: 720px) {
-          .top { gap: 12px; }
-          .preview { width: 80px; height: 80px; }
-          .btn { padding: 6px 10px; font-size: 12.5px; }
-          .actions { gap: 4px; }
-          .actions-row { gap: 4px; }
-          .tabs { margin: 8px 0 6px; }
-          .tab { padding: 5px 11px; }
-          #panel { --tile: 48px; }
+        .custom-row.selected .custom-thumb {
+          border-color: var(--primary);
         }
-        @media (prefers-reduced-motion: reduce) {
-          .opt, .swatch, .btn, .tab { transition: none; }
-          .opt:hover, .swatch:hover { transform: none; }
+        .custom-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .custom-meta {
+          flex: 1;
+        }
+        .custom-title {
+          font-size: 13.5px;
+          font-weight: 700;
+          color: var(--ink);
+        }
+        .custom-sub {
+          font-size: 12px;
+          color: var(--ink-3);
+          margin-top: 2px;
+        }
+        .custom-check {
+          font-size: 16px;
+          font-weight: 700;
+          color: var(--primary);
+          display: none;
+        }
+        .custom-row.selected .custom-check {
+          display: block;
+        }
+        .grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px 10px;
+        }
+        .tile {
+          background: transparent;
+          border: none;
+          padding: 0;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 6px;
+          font-family: inherit;
+          transition: transform 140ms ease;
+        }
+        .tile:hover:not(:disabled) {
+          transform: scale(1.04);
+        }
+        .tile:disabled {
+          opacity: 0.7;
+          cursor: default;
+        }
+        .tile:focus-visible {
+          outline: 2px solid var(--primary);
+          outline-offset: 2px;
+          border-radius: 12px;
+        }
+        .circle-frame {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 1;
+          display: block;
+        }
+        .tile-circle {
+          display: block;
+          width: 100%;
+          height: 100%;
+          border-radius: 50%;
+          overflow: hidden;
+          background: var(--surface-2);
+          border: 2px solid var(--hairline);
+          box-sizing: border-box;
+        }
+        .tile.selected .tile-circle {
+          border: 3px solid var(--primary);
+        }
+        .tile-circle img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .check-badge {
+          position: absolute;
+          bottom: 0;
+          inset-inline-end: 0;
+          width: 22px;
+          height: 22px;
+          border-radius: 50%;
+          background: var(--primary);
+          color: var(--surface-0);
+          border: 2px solid var(--surface-0);
+          font-size: 12px;
+          font-weight: 700;
+          display: none;
+          align-items: center;
+          justify-content: center;
+        }
+        .tile.selected .check-badge {
+          display: flex;
+        }
+        .tile-label {
+          font-size: 11.5px;
+          font-weight: 600;
+          color: var(--ink-2);
+          text-align: center;
+          line-height: 1.25;
+        }
+        .tile.selected .tile-label {
+          color: var(--primary);
+          font-weight: 700;
         }
       </style>
-
-      <div class="top">
-        <div class="preview" id="preview"></div>
-        <div class="actions">
-          <button type="button" class="btn btn-primary" id="save-btn">שמירת האווטאר</button>
-          <div class="actions-row">
-            <button type="button" class="btn btn-ghost" id="random-btn">${icons.diceFive}הפתע אותי</button>
-            <button type="button" class="btn btn-ghost" id="undo-btn">${icons.undoAlt}ביטול השינויים</button>
+      <div class="root">
+        <div class="hero-card">
+          <div class="hero-circle" id="preview-circle"></div>
+          <div>
+            <div class="hero-title" id="preview-title"></div>
+            <div class="hero-sub">לחיצה על כל דמות מעדכנת את האווטאר מיד</div>
           </div>
-          <p class="status" id="status" aria-live="polite"></p>
         </div>
-      </div>
 
-      <div class="tabs" role="tablist" aria-label="חלקי האווטאר" id="tabs">
-        ${TABS.map(
-          (t) =>
-            `<button type="button" class="tab" role="tab" id="tab-${t.key}" data-tab="${t.key}" aria-controls="panel">${t.label}</button>`,
-        ).join('')}
-      </div>
-
-      <div id="panel" role="tabpanel">
-        <div class="options" role="radiogroup" id="options"></div>
-        <div class="palette" id="palette">
-          <p class="palette-label" id="palette-label"></p>
-          <div class="swatches" role="radiogroup" id="swatches"></div>
+        <div class="section custom-section" id="custom-section" hidden>
+          <div class="section-title">האווטאר האישי שלי</div>
+          <button type="button" class="custom-row" id="custom-avatar-btn" aria-pressed="false">
+            <span class="custom-thumb" id="custom-thumb"></span>
+            <span class="custom-meta">
+              <div class="custom-title">האווטאר השמור שלך</div>
+              <div class="custom-sub" id="custom-sub"></div>
+            </span>
+            <span class="custom-check" aria-hidden="true">✓</span>
+          </button>
         </div>
+
+        ${this._renderSection('דמויות', PEOPLE_AVATARS)}
+        ${this._renderSection('אוכל עם אופי', FOOD_AVATARS)}
+        ${this._renderSection('חיות מטבח', ANIMAL_AVATARS)}
       </div>
     `;
   }
 
-  disconnectedCallback() {
-    window.removeEventListener('resize', this._onResize);
-  }
-
-  /** Fade a scrolling row on the side(s) that have more to scroll to. */
-  _updateFades(el) {
-    const max = el.scrollWidth - el.clientWidth;
-    const pos = Math.abs(el.scrollLeft); // RTL scrolls to negative positions
-    const moreStart = max > 1 && pos > 1;
-    const moreEnd = max > 1 && pos < max - 1;
-    const rtl = getComputedStyle(el).direction === 'rtl';
-    el.classList.toggle('fade-left', rtl ? moreEnd : moreStart);
-    el.classList.toggle('fade-right', rtl ? moreStart : moreEnd);
-  }
-
-  _updateAllFades() {
-    for (const id of ['tabs', 'options', 'swatches']) {
-      const el = this.shadowRoot.getElementById(id);
-      if (el) this._updateFades(el);
-    }
-  }
-
-  _bind() {
-    const $ = (id) => this.shadowRoot.getElementById(id);
-    for (const id of ['tabs', 'options', 'swatches']) {
-      $(id).addEventListener('scroll', () => this._updateFades($(id)), { passive: true });
-    }
-
-    $('tabs').addEventListener('click', (e) => {
-      const tab = e.target.closest('[data-tab]');
-      if (!tab) return;
-      this._tab = tab.dataset.tab;
-      this._update();
-    });
-    $('tabs').addEventListener('keydown', (e) => this._onTabKey(e));
-    $('options').addEventListener('click', (e) => {
-      const opt = e.target.closest('[data-option]');
-      if (opt) this._set('parts', opt.dataset.part, opt.dataset.option);
-    });
-    $('swatches').addEventListener('click', (e) => {
-      const sw = e.target.closest('[data-color]');
-      if (sw) this._set('colors', sw.dataset.palette, sw.dataset.color);
-    });
-    $('random-btn').addEventListener('click', () => {
-      this._config = randomAvatarConfig();
-      this._update();
-    });
-    $('undo-btn').addEventListener('click', () => {
-      this.discardChanges();
-    });
-    $('save-btn').addEventListener('click', () => {
+  _bindEvents() {
+    this.shadowRoot.addEventListener('click', (e) => {
       if (this._busy) return;
-      this.setBusy(true);
-      this.dispatchEvent(
-        new CustomEvent('avatar-builder-save', {
-          detail: { config: this._config },
-          bubbles: true,
-          composed: true,
-        }),
-      );
+
+      const customBtn = e.target.closest?.('#custom-avatar-btn');
+      if (customBtn && this._customUrl && this._customUrl !== this._activeUrl) {
+        this._triggerSelect(null, this._customUrl);
+        return;
+      }
+
+      const tile = e.target.closest?.('.tile[data-avatar-id]');
+      if (tile) {
+        const id = tile.dataset.avatarId || null;
+        const nextUrl = getCuratedAvatarUrl(id);
+        if (!nextUrl || nextUrl === this._activeUrl) return;
+        this._triggerSelect(id, nextUrl);
+      }
     });
   }
 
-  // Arrow keys move between tabs (RTL: the row runs right to left).
-  _onTabKey(e) {
-    const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const i = TABS.findIndex((t) => t.key === this._tab);
-    this._tab = TABS[(i + step + TABS.length) % TABS.length].key;
-    this._update();
-    this.shadowRoot.getElementById(`tab-${this._tab}`).focus();
+  _triggerSelect(avatarId, avatarUrl) {
+    this._activeUrl = avatarUrl;
+    this.setBusy(true);
+    this.dispatchEvent(
+      new CustomEvent('avatar-builder-save', {
+        detail: { avatarId, avatarUrl },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
-  _set(group, key, id) {
-    this._config = { ...this._config, [group]: { ...this._config[group], [key]: id } };
-    this._update();
-  }
+  _syncUI() {
+    const activeId = getCuratedAvatarIdFromUrl(this._activeUrl);
+    const activeItem = activeId ? CURATED_AVATARS.find((item) => item.id === activeId) : null;
+    const isCustomActive = Boolean(this._customUrl && this._activeUrl === this._customUrl);
 
-  _update() {
-    const $ = (id) => this.shadowRoot.getElementById(id);
-    if (!$('preview')) return;
-    const config = this._config;
-    $('preview').innerHTML = renderAvatarSvg(config, { title: 'תצוגה מקדימה של האווטאר' });
+    const previewCircle = this.shadowRoot.getElementById('preview-circle');
+    const previewTitle = this.shadowRoot.getElementById('preview-title');
+    if (previewCircle) {
+      previewCircle.innerHTML = this._activeUrl
+        ? `<img src="${this._activeUrl}" alt="${activeItem?.label || 'אווטאר'}" />`
+        : `<span class="hero-placeholder" aria-hidden="true">👤</span>`;
+    }
+    if (previewTitle) {
+      previewTitle.textContent = isCustomActive
+        ? 'האווטאר האישי שלי'
+        : activeItem?.showLabel
+          ? activeItem.label
+          : 'האווטאר שלי';
+    }
 
-    const tab = TABS.find((t) => t.key === this._tab);
-    this.shadowRoot.querySelectorAll('.tab').forEach((el) => {
-      const on = el.dataset.tab === tab.key;
-      el.setAttribute('aria-selected', String(on));
-      el.tabIndex = on ? 0 : -1;
+    const customSection = this.shadowRoot.getElementById('custom-section');
+    const customBtn = this.shadowRoot.getElementById('custom-avatar-btn');
+    const customThumb = this.shadowRoot.getElementById('custom-thumb');
+    const customSub = this.shadowRoot.getElementById('custom-sub');
+    if (customSection && customBtn && customThumb && customSub) {
+      customSection.hidden = !this._customUrl;
+      if (this._customUrl) {
+        customThumb.innerHTML = `<img src="${this._customUrl}" alt="האווטאר האישי שלי" />`;
+        customBtn.classList.toggle('selected', isCustomActive);
+        customBtn.setAttribute('aria-pressed', isCustomActive ? 'true' : 'false');
+        customBtn.disabled = this._busy;
+        customSub.textContent = isCustomActive ? 'פעיל כרגע' : 'לחצו כדי לחזור אליו בכל רגע';
+      }
+    }
+
+    this.shadowRoot.querySelectorAll('.tile[data-avatar-id]').forEach((tile) => {
+      const selected = tile.dataset.avatarId === activeId;
+      tile.classList.toggle('selected', selected);
+      tile.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      tile.disabled = this._busy;
     });
-    $('panel').setAttribute('aria-labelledby', `tab-${tab.key}`);
-    $('panel').classList.toggle('colors-only', !tab.part);
-
-    // Under a hat most hairstyles hide, so hair thumbnails are drawn without one.
-    const hatHidesHair = tab.part === 'hair' && config.parts.hat !== 'none';
-
-    const options = $('options');
-    const sameTab = this._renderedTab === tab.key;
-    const scroll = options.scrollLeft;
-    options.innerHTML = '';
-    if (tab.part) {
-      const part = AVATAR_PARTS[tab.part];
-      options.setAttribute('aria-label', part.label);
-      options.innerHTML = part.options
-        .map((o) => {
-          const parts = {
-            ...config.parts,
-            [tab.part]: o.id,
-            ...(hatHidesHair ? { hat: 'none' } : {}),
-          };
-          const thumb = renderAvatarSvg(
-            { ...config, parts, colors: { ...config.colors, background: 'none' } },
-            { viewBox: part.crop },
-          );
-          const on = config.parts[tab.part] === o.id;
-          return `<button type="button" class="opt" role="radio" aria-checked="${on}" aria-label="${o.label}" title="${o.label}" data-part="${tab.part}" data-option="${o.id}">${thumb}</button>`;
-        })
-        .join('');
-    }
-    // Same tab: keep the scroll position; new tab: bring the current choice into view.
-    if (sameTab) options.scrollLeft = scroll;
-    else
-      options
-        .querySelector('[aria-checked="true"]')
-        ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
-    this._renderedTab = tab.key;
-
-    const palette = tab.palette && AVATAR_COLORS[tab.palette];
-    $('palette-label').textContent = palette ? palette.label : '';
-    $('swatches').innerHTML = '';
-    if (palette) {
-      $('palette-label').textContent = palette.label;
-      $('swatches').setAttribute('aria-label', palette.label);
-      $('swatches').innerHTML = palette.options
-        .map((c) => {
-          const on = config.colors[tab.palette] === c.id;
-          const style = c.hex ? ` style="background:#${c.hex}"` : '';
-          return `<button type="button" class="swatch${c.hex ? '' : ' none'}" role="radio" aria-checked="${on}" aria-label="${c.label}" title="${c.label}" data-palette="${tab.palette}" data-color="${c.id}"${style}></button>`;
-        })
-        .join('');
-    }
-
-    this._updateActions();
-    requestAnimationFrame(() => this._updateAllFades());
-  }
-
-  _updateActions() {
-    const $ = (id) => this.shadowRoot.getElementById(id);
-    if (!$('save-btn')) return;
-    const changed = !this._saved || !sameConfig(this._config, this._saved);
-    $('save-btn').disabled = this._busy || (this._active && !changed);
-    $('save-btn').textContent = this._busy ? 'שומר…' : 'שמירת האווטאר';
-    $('undo-btn').disabled = this._busy || !this.hasUnsavedChanges;
-    $('random-btn').disabled = this._busy;
-    $('status').textContent = this._active && !changed ? 'זה האווטאר שלך כרגע.' : '';
   }
 }
 
-customElements.define('avatar-builder', AvatarBuilder);
+if (!customElements.get('avatar-builder')) {
+  customElements.define('avatar-builder', AvatarBuilder);
+}
+
+export default AvatarBuilder;

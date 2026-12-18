@@ -255,11 +255,13 @@ export const AuthService = {
     fullName,
     bio,
     avatarUrl,
+    customAvatarUrl,
     avatarConfig,
   }: {
     fullName?: string;
     bio?: string;
     avatarUrl?: string | null;
+    customAvatarUrl?: string | null;
     avatarConfig?: Record<string, any> | null;
   }) {
     const current = getCurrentAuthUser();
@@ -275,6 +277,9 @@ export const AuthService = {
     }
     if (avatarUrl !== undefined) {
       updates.avatarUrl = avatarUrl;
+    }
+    if (customAvatarUrl !== undefined) {
+      updates.customAvatarUrl = customAvatarUrl;
     }
     if (avatarConfig !== undefined) {
       updates.avatarConfig = avatarConfig;

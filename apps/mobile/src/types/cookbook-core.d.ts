@@ -268,17 +268,21 @@ declare module '@cookbook/core/avatar/avatar-url' {
   export { isBuiltAvatarUrl } from '@cookbook/core';
 }
 
-declare module '@cookbook/core/avatar/chef-avatar' {
-  export const AVATAR_COLORS: Record<string, readonly any[]>;
-  export const AVATAR_CONFIG_VERSION: number;
-  export const AVATAR_PARTS: Record<string, readonly any[]>;
-  export const DEFAULT_AVATAR_CONFIG: any;
-  export const HAT_FIT: Record<string, any>;
-  export function describeAvatarSchema(): any;
-  export function normalizeAvatarConfig(cfg?: any): any;
-  export function randomAvatarConfig(): any;
-  export function renderAvatarSvg(cfg?: any): string;
-  export function renderKitchenPropSvg(id: string): string;
+declare module '@cookbook/core/avatar/avatar-catalog' {
+  export type CuratedAvatarCategory = 'people' | 'food' | 'animals';
+  export interface CuratedAvatar {
+    id: string;
+    label: string;
+    showLabel: boolean;
+    category: CuratedAvatarCategory;
+    url: string;
+  }
+  export const CURATED_AVATAR_URL_PREFIX: string;
+  export const CURATED_AVATARS: readonly CuratedAvatar[];
+  export const CURATED_AVATAR_BY_ID: ReadonlyMap<string, CuratedAvatar>;
+  export function getCuratedAvatarUrl(id?: string | null): string | null;
+  export function getCuratedAvatarIdFromUrl(url?: unknown): string | null;
+  export function isCuratedAvatarUrl(url?: unknown): boolean;
 }
 
 declare module '@cookbook/core/recipe-utils/library-views' {

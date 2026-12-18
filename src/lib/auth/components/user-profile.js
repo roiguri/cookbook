@@ -675,35 +675,31 @@ class UserProfile extends HTMLElement {
     if (!builder._profileBound) {
       builder._profileBound = true;
       builder.addEventListener('avatar-builder-save', (e) =>
-        this._saveBuiltAvatar(builder, e.detail.config),
+        this._saveBuiltAvatar(builder, e.detail),
       );
     }
     // Read the avatar fresh on every visit: the profile may have been created before this
     // user signed in, or for another user who has since signed out.
     this.selectedAvatarUrl = authService.getCurrentAvatarUrl();
     const uid = authService.getCurrentUser()?.uid;
-    if (builder._uid !== uid) {
-      builder._uid = uid;
-      builder.config = authService._userData?.avatarConfig || null;
-    }
-    builder.active =
-      isBuiltAvatarUrl(this.selectedAvatarUrl) && !!authService._userData?.avatarConfig;
+    builder._uid = uid;
+    builder.customAvatarUrl = authService._userData?.customAvatarUrl || null;
+    builder.avatarUrl = this.selectedAvatarUrl;
   }
 
-  async _saveBuiltAvatar(builder, config) {
+  async _saveBuiltAvatar(builder, detail) {
     const user = authService.getCurrentUser();
-    if (!user) return;
+    const url = detail?.avatarUrl;
+    if (!user || !url) return;
+    const prevUrl = this.selectedAvatarUrl;
     try {
-      const { avatarPngBlob } = await import('../../../js/utils/avatar/avatar-png.js');
-      const blob = await avatarPngBlob(config);
-      const url = await UserService.uploadAvatarImage(user.uid, blob);
-      await authService.updateProfile({ avatarUrl: url, avatarConfig: config });
+      await authService.updateProfile({ avatarUrl: url });
       this.selectedAvatarUrl = url;
-      builder.markSaved(config);
-      this._flashFeedback('avatar-feedback', 'ok', '✓ האווטאר נשמר');
+      builder.markSaved(url, authService._userData?.customAvatarUrl);
+      this._flashFeedback('avatar-feedback', 'ok', '✓ האווטאר עודכן');
     } catch (error) {
-      console.error('Error saving built avatar:', error);
-      builder.setBusy(false);
+      console.error('Error saving curated avatar:', error);
+      builder.markSaved(prevUrl, authService._userData?.customAvatarUrl);
       this._showFeedback('avatar-feedback', 'err', 'שמירת האווטאר נכשלה. נסה שנית.');
     }
   }
