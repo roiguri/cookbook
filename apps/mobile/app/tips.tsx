@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTipsForPlatform } from '@cookbook/core/cookbook-tips';
 import { colors, fontStyles, radii, shadows, spacing, statusColors } from '@/theme';
 import { useWhatsNew } from '@/context/WhatsNewContext';
+import { useSession } from '@/context/SessionContext';
 
 const WHATS_NEW_HERO = require('../assets/onboarding/whats_new_hero.jpg');
 
@@ -19,9 +20,13 @@ export default function CookbookTipsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { openWhatsNewPreview, seenTipIds } = useWhatsNew();
+  const { role } = useSession();
 
   const runtimePlatform = Platform.OS === 'ios' ? 'ios' : 'android';
-  const allTips = useMemo(() => getTipsForPlatform(runtimePlatform), [runtimePlatform]);
+  const allTips = useMemo(
+    () => getTipsForPlatform(runtimePlatform, { role }),
+    [runtimePlatform, role],
+  );
   const newTips = useMemo(() => allTips.filter((t) => Boolean(t.version)), [allTips]);
   const unseenNewCount = useMemo(
     () => newTips.filter((t) => !seenTipIds.has(t.id)).length,

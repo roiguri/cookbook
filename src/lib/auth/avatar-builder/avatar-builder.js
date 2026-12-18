@@ -496,7 +496,7 @@ class AvatarBuilder extends HTMLElement {
             <span class="studio-icon" aria-hidden="true">✨</span>
             <span class="studio-hmeta">
               <div class="studio-htitle">צור אווטאר אישי מתמונה</div>
-              <div class="studio-hsub">מעלים סלפי וה-AI יוצר דמות חימר תואמת לסגנון האפליקציה</div>
+              <div class="studio-hsub">מעלים תמונה ומעצבים אווטאר אישי בסגנון האפליקציה</div>
             </span>
             <span class="studio-chevron" id="studio-chevron">▼</span>
           </button>
@@ -752,7 +752,7 @@ class AvatarBuilder extends HTMLElement {
       }
       if (genBtn) {
         genBtn.disabled = !this._selectedFile || this._generating;
-        genBtn.textContent = this._generating ? 'מפסל את האווטאר שלך בחימר...' : 'צור אווטאר';
+        genBtn.textContent = this._generating ? 'יוצר את האווטאר שלך...' : 'צור אווטאר';
       }
 
       this.shadowRoot.querySelectorAll('.chip[data-chip-group]').forEach((chip) => {

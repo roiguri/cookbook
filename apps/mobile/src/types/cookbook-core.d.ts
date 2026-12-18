@@ -392,11 +392,18 @@ declare module '@cookbook/core/cookbook-tips' {
     | 'cook-timers'
     | 'widgets'
     | 'share-import'
+    | 'clay-avatars'
     | 'my-meal'
     | 'private-recipes'
     | 'suggest-edit'
     | 'notifications'
     | 'onboarding';
+  export type TipUserRole = 'guest' | 'user' | 'approved' | 'manager';
+  export interface TipRoleContentOverride {
+    teaser?: string;
+    headline?: string;
+    steps?: string[];
+  }
   export type TipAction =
     | { type: 'route'; route: string; label: string }
     | { type: 'pin-widget'; label: string }
@@ -412,23 +419,31 @@ declare module '@cookbook/core/cookbook-tips' {
     headline: string;
     steps: string[];
     platforms: TipPlatform[];
+    roles?: TipUserRole[];
+    approvedContent?: TipRoleContentOverride;
     action?: TipAction;
   }
   export const COOKBOOK_TIPS: ReadonlyArray<CookbookTip>;
   export function parseSemver(raw: string | null | undefined): [number, number, number] | null;
   export function compareSemver(a: string, b: string): -1 | 0 | 1;
+  export function isApprovedTipRole(role: TipUserRole | null | undefined): boolean;
   export function matchesTipPlatform(
     tip: CookbookTip,
     platform: 'android' | 'ios' | 'web',
   ): boolean;
+  export function matchesTipRole(tip: CookbookTip, role?: TipUserRole | null): boolean;
+  export function resolveTipForRole(tip: CookbookTip, role?: TipUserRole | null): CookbookTip;
   export function getTipsForPlatform(
     platform: 'android' | 'ios' | 'web',
-    catalog?: ReadonlyArray<CookbookTip>,
+    catalogOrOptions?:
+      | ReadonlyArray<CookbookTip>
+      | { role?: TipUserRole | null; catalog?: ReadonlyArray<CookbookTip> },
   ): CookbookTip[];
   export function getUnseenWhatsNewTips(params: {
     lastSeenVersion: string | null | undefined;
     currentVersion: string | null | undefined;
     platform: 'android' | 'ios' | 'web';
+    role?: TipUserRole | null;
     catalog?: ReadonlyArray<CookbookTip>;
   }): CookbookTip[];
   export function groupTipsByVersion(tips: ReadonlyArray<CookbookTip>): {
