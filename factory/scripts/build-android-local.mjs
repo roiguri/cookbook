@@ -204,6 +204,7 @@ const env = {
   ANDROID_SDK_ROOT: androidSdk,
   EXPO_PUBLIC_USE_DTU: VARIANT === 'e2e' ? 'true' : 'false',
   EXPO_NO_TELEMETRY: '1',
+  ...(mergedBaseEnv.SENTRY_AUTH_TOKEN ? {} : { SENTRY_DISABLE_AUTO_UPLOAD: 'true' }),
 };
 
 const fp = nativeFingerprint();

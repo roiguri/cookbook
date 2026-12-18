@@ -189,6 +189,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ],
     'expo-screen-orientation',
     'expo-web-browser',
+    ...(VARIANT === 'production' || VARIANT === 'staging'
+      ? [
+          [
+            '@sentry/react-native/expo',
+            {
+              url: 'https://sentry.io/',
+              project: 'cookbook-mobile',
+              organization: 'roiguridev',
+            },
+          ] as [string, Record<string, string>],
+        ]
+      : []),
   ];
 
   // Physical-device Apple capabilities requiring a paid Apple Developer account
@@ -267,7 +279,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         webClientId: googleAuth.webClientId,
         iosClientId: googleAuth.iosClientId,
       },
-      sentryDsn: VARIANT === 'staging' ? process.env.EXPO_PUBLIC_SENTRY_DSN_STAGING || '' : '',
+      sentryDsn:
+        VARIANT === 'production'
+          ? process.env.EXPO_PUBLIC_SENTRY_DSN_PRODUCTION || ''
+          : VARIANT === 'staging'
+            ? process.env.EXPO_PUBLIC_SENTRY_DSN_STAGING || ''
+            : '',
     },
     ios: {
       bundleIdentifier: meta.bundleId,
