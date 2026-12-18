@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
-import { initTelemetry } from '@/services/logger';
+import { initTelemetry, wrapRootWithSentry } from '@/services/logger';
 import { ToastProvider } from '@/components/ui';
 import { PushForegroundBanner } from '@/components/ui/PushForegroundBanner';
 import { ImportJobsProvider } from '@/context/ImportJobsContext';
@@ -28,6 +28,9 @@ import { useDeepLinks } from '@/hooks/useDeepLinks';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { registerSuggestEditModalRenderer } from '@/components/recipe-detail';
 import { SuggestEditModal } from '@/components/recipe-form';
+
+// Initialize zero-PII Sentry native & JS crash reporting before first render (staging/production only).
+initTelemetry();
 
 // Hold the native splash screen until auth session + onboarding check settle
 // so neither Home nor Onboarding flashes an unauthenticated state on cold start.
@@ -90,7 +93,7 @@ if (!I18nManager.isRTL) {
 
 initTelemetry();
 
-export default function RootLayout() {
+function RootLayout() {
   // Load bundled editorial display font (48KB local TTF, ~20ms)
   const [fontsLoaded, fontError] = useFonts({
     Karantina_700Bold: require('../assets/fonts/Karantina-Bold.ttf'),
@@ -166,3 +169,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface0,
   },
 });
+
+export default wrapRootWithSentry(RootLayout);

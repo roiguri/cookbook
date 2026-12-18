@@ -11,8 +11,10 @@
  *   - In `e2e` mode, keeps a local inspectable audit buffer (zero network calls) surfaced
  *     via `e2e-telemetry-status` for Suite L privacy verification.
  */
+import type { ComponentType } from 'react';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import * as Sentry from '@sentry/react-native';
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const API_TOKEN_RE = /\bcbk_[A-Za-z0-9_-]{8,}\b/g;
@@ -55,7 +57,18 @@ export interface TelemetryEvent {
 const extraCfg = (Constants.expoConfig?.extra || {}) as Record<string, any>;
 const APP_VARIANT: string = extraCfg.appVariant || 'e2e';
 const SENTRY_DSN: string = extraCfg.sentryDsn || '';
+const APP_VERSION: string = String(extraCfg.appVersion || Constants.expoConfig?.version || '1.0.0');
+const BUILD_NUMBER: string = String(
+  Platform.OS === 'ios' ? extraCfg.iosBuildNumber || 1 : extraCfg.androidVersionCode || 1,
+);
+const BUNDLE_ID: string =
+  Platform.OS === 'ios'
+    ? String(Constants.expoConfig?.ios?.bundleIdentifier || 'com.roiguri.cookbook')
+    : String(Constants.expoConfig?.android?.package || 'com.roiguri.cookbook');
+const SENTRY_ENABLED =
+  Boolean(SENTRY_DSN) && (APP_VARIANT === 'production' || APP_VARIANT === 'staging');
 
+let sentryInitialized = false;
 let currentUser: { id: string } | null = null;
 let currentRole = 'guest';
 const ringBuffer: TelemetryEvent[] = [];
@@ -90,45 +103,76 @@ function notifyListeners() {
   }
 }
 
-async function sendToSentryIfStaging(event: TelemetryEvent): Promise<void> {
-  if (APP_VARIANT === 'e2e' || APP_VARIANT === 'development' || !SENTRY_DSN) return;
-  try {
-    const parsed = new URL(SENTRY_DSN);
-    const key = parsed.username;
-    const projectId = parsed.pathname.replace(/^\//, '');
-    if (!key || !projectId) return;
-    const endpoint = `${parsed.protocol}//${parsed.host}/api/${projectId}/store/`;
-    await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${key}, sentry_client=cookbook-mobile/1.0.0`,
-      },
-      body: JSON.stringify({
-        event_id: event.id,
-        level: event.level,
-        platform: 'javascript',
-        environment: APP_VARIANT,
-        message: event.message,
-        fingerprint: event.fingerprint,
-        user: event.user || undefined,
-        tags: event.tags,
-        extra: event.extra,
-      }),
-    });
-  } catch {
-    // Telemetry must never crash the app
+type SentryBeforeSendEvent = Parameters<NonNullable<Sentry.ReactNativeOptions['beforeSend']>>[0];
+
+function sanitizeSentryEvent<T extends SentryBeforeSendEvent>(event: T): T {
+  if (typeof event.message === 'string') {
+    event.message = scrubString(event.message);
   }
+  if (event.exception?.values) {
+    for (const ex of event.exception.values) {
+      if (typeof ex.value === 'string') {
+        ex.value = scrubString(ex.value);
+      }
+    }
+  }
+  if (event.extra && typeof event.extra === 'object') {
+    event.extra = sanitizeExtra(event.extra as Record<string, unknown>);
+  }
+  if (event.user) {
+    event.user = event.user.id ? { id: String(event.user.id) } : undefined;
+  }
+  return event;
 }
 
 export function initTelemetry(): void {
-  // Always initialized with strict zero-PII defaults (sendDefaultPii: false, tracesSampleRate: 0)
+  if (SENTRY_ENABLED && !sentryInitialized) {
+    try {
+      Sentry.init({
+        dsn: SENTRY_DSN,
+        environment: APP_VARIANT,
+        release: `${BUNDLE_ID}@${APP_VERSION}+${BUILD_NUMBER}`,
+        dist: BUILD_NUMBER,
+        sendDefaultPii: false,
+        tracesSampleRate: 0,
+        enableNative: true,
+        enableNativeCrashHandling: true,
+        attachStacktrace: true,
+        beforeSend(event) {
+          return sanitizeSentryEvent(event);
+        },
+      });
+      Sentry.setTag('variant', APP_VARIANT);
+      Sentry.setTag('role', currentRole);
+      if (currentUser) {
+        Sentry.setUser({ id: currentUser.id });
+      }
+      sentryInitialized = true;
+    } catch {
+      // Telemetry initialization must never crash the app
+    }
+  }
   notifyListeners();
+}
+
+export function wrapRootWithSentry<P extends Record<string, unknown>>(
+  Component: ComponentType<P>,
+): ComponentType<P> {
+  if (!SENTRY_ENABLED) return Component;
+  return Sentry.wrap(Component);
 }
 
 export function setTelemetryUser(uid: string | null, role: string = 'guest'): void {
   currentUser = uid ? { id: String(uid) } : null;
   currentRole = role || 'guest';
+  if (sentryInitialized) {
+    try {
+      Sentry.setUser(currentUser ? { id: currentUser.id } : null);
+      Sentry.setTag('role', currentRole);
+    } catch {
+      // Non-fatal
+    }
+  }
   notifyListeners();
 }
 
@@ -173,7 +217,21 @@ export function captureError(
   ringBuffer.push(event);
   if (ringBuffer.length > 50) ringBuffer.shift();
   notifyListeners();
-  void sendToSentryIfStaging(event);
+
+  if (sentryInitialized) {
+    try {
+      Sentry.withScope((scope) => {
+        scope.setFingerprint(event.fingerprint);
+        scope.setTags(event.tags);
+        scope.setExtras(event.extra);
+        if (event.user) scope.setUser({ id: event.user.id });
+        const toCapture = error instanceof Error ? error : new Error(event.message);
+        Sentry.captureException(toCapture);
+      });
+    } catch {
+      // Telemetry must never crash the app
+    }
+  }
   return event;
 }
 
