@@ -26,6 +26,7 @@ export const TIP_WIDGET_CHOICES: ReadonlyArray<{ key: PreviewableWidgetKey; labe
 
 export interface TipPreviewCardProps {
   tip: CookbookTip;
+  isApproved?: boolean;
   selectedWidget: PreviewableWidgetKey;
   pinnedWidgets: PreviewableWidgetKey[];
   widgetFeedback: string | null;
@@ -34,6 +35,7 @@ export interface TipPreviewCardProps {
 
 export function TipPreviewCard({
   tip,
+  isApproved = false,
   selectedWidget,
   pinnedWidgets,
   widgetFeedback,
@@ -99,7 +101,7 @@ export function TipPreviewCard({
       return <ShareImportFlowPreview />;
 
     case 'clay-avatars':
-      return <ClayAvatarTipPreview />;
+      return <ClayAvatarTipPreview showPhotoStep={isApproved} />;
 
     // Larger, clearly legible My Meal preview
     case 'my-meal':

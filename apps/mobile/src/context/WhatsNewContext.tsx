@@ -9,6 +9,7 @@ import {
   type CookbookTip,
 } from '@cookbook/core/cookbook-tips';
 import { LAST_SEEN_APP_VERSION_KEY, useOnboarding } from '@/context/OnboardingContext';
+import { useSession } from '@/context/SessionContext';
 
 export const SEEN_TIPS_STORAGE_KEY = 'cookbook:seen_tips_v1';
 
@@ -51,6 +52,7 @@ const WhatsNewContext = createContext<WhatsNewContextValue>({
 export function WhatsNewProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { ready: onboardingReady, visible: onboardingVisible } = useOnboarding();
+  const { role, loading: sessionLoading } = useSession();
 
   const currentVersion = useMemo(() => getCurrentAppVersion(), []);
   const [checked, setChecked] = useState(false);
@@ -80,7 +82,7 @@ export function WhatsNewProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (checked || !onboardingReady || onboardingVisible) return;
+    if (checked || !onboardingReady || onboardingVisible || sessionLoading) return;
     if (isE2eRuntime()) {
       setChecked(true);
       return;
@@ -106,6 +108,7 @@ export function WhatsNewProvider({ children }: { children: React.ReactNode }) {
           lastSeenVersion,
           currentVersion,
           platform: getRuntimePlatform(),
+          role,
         });
 
         if (unseen.length > 0) {
@@ -125,7 +128,7 @@ export function WhatsNewProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [checked, onboardingReady, onboardingVisible, pathname, currentVersion]);
+  }, [checked, onboardingReady, onboardingVisible, sessionLoading, pathname, currentVersion, role]);
 
   const markTipSeen = useCallback((tipId: string) => {
     if (!tipId) return;

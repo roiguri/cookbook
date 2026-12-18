@@ -24,20 +24,34 @@ const SHOWCASE_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
 
 const STYLE_CHIPS = ['בנדנה', 'סינר טרקוטה', 'כף עץ'];
 
+export interface ClayAvatarTipPreviewProps {
+  showPhotoStep?: boolean;
+}
+
 /**
- * Auto-advancing 2-step animated preview for the "אווטארים חדשים מחימר" tip card.
- * Reuses the already-bundled Soft Minimal Clay avatar assets (zero extra bundle size):
- *   1. Curated 24-avatar collection spotlight
- *   2. Photo-to-Clay creator with headwear, outfit, color, and held item
+ * Animated preview for the "אווטארים חדשים" tip card.
+ * Reuses the already-bundled avatar assets (zero extra bundle size):
+ *   1. Curated 24-avatar collection spotlight (shown to all users)
+ *   2. Photo-to-avatar creator with headwear, outfit, color, and held item (approved/manager only)
  */
-export function ClayAvatarTipPreview() {
+export function ClayAvatarTipPreview({ showPhotoStep = true }: ClayAvatarTipPreviewProps) {
   const [step, setStep] = useState(0);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(0)).current;
   const progressAnim = useRef(new Animated.Value(0)).current;
 
+  const activeStep = showPhotoStep ? step : 0;
+
   useEffect(() => {
+    if (!showPhotoStep) {
+      setStep(0);
+      fadeAnim.setValue(1);
+      slideAnim.setValue(0);
+      progressAnim.setValue(0);
+      return undefined;
+    }
+
     fadeAnim.setValue(0);
     slideAnim.setValue(6);
     progressAnim.setValue(0);
@@ -68,16 +82,16 @@ export function ClayAvatarTipPreview() {
       clearTimeout(timer);
       progressAnim.stopAnimation();
     };
-  }, [step, fadeAnim, slideAnim, progressAnim]);
+  }, [step, showPhotoStep, fadeAnim, slideAnim, progressAnim]);
 
   // Gently cycle the active highlight ring in Step 1
   useEffect(() => {
-    if (step !== 0) return undefined;
+    if (activeStep !== 0) return undefined;
     const interval = setInterval(() => {
       setHighlightIdx((prev) => (prev + 1) % SHOWCASE_AVATARS.length);
     }, 900);
     return () => clearInterval(interval);
-  }, [step]);
+  }, [activeStep]);
 
   const progressWidth = progressAnim.interpolate({
     inputRange: [0, 1],
@@ -98,7 +112,7 @@ export function ClayAvatarTipPreview() {
             },
           ]}
         >
-          {step === 0 ? (
+          {activeStep === 0 ? (
             <View style={styles.collectionFrame}>
               <View style={styles.showcaseGrid}>
                 {SHOWCASE_AVATARS.map((item, idx) => {
@@ -154,32 +168,34 @@ export function ClayAvatarTipPreview() {
         </Animated.View>
       </View>
 
-      <View style={styles.pillsRow}>
-        {FLOW_STEPS.map((item, idx) => {
-          const active = idx === step;
-          return (
-            <Pressable
-              key={item.key}
-              testID={`clay-avatar-step-${item.key}`}
-              accessibilityRole="button"
-              onPress={() => setStep(idx)}
-              style={[styles.stepPill, active && styles.stepPillActive]}
-            >
-              <Text
-                style={[styles.stepPillText, active && styles.stepPillTextActive]}
-                numberOfLines={1}
+      {showPhotoStep ? (
+        <View style={styles.pillsRow}>
+          {FLOW_STEPS.map((item, idx) => {
+            const active = idx === activeStep;
+            return (
+              <Pressable
+                key={item.key}
+                testID={`clay-avatar-step-${item.key}`}
+                accessibilityRole="button"
+                onPress={() => setStep(idx)}
+                style={[styles.stepPill, active && styles.stepPillActive]}
               >
-                {item.label}
-              </Text>
-              <View style={styles.progressTrack}>
-                {active ? (
-                  <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
-                ) : null}
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
+                <Text
+                  style={[styles.stepPillText, active && styles.stepPillTextActive]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </Text>
+                <View style={styles.progressTrack}>
+                  {active ? (
+                    <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }

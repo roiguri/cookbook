@@ -99,6 +99,54 @@ describe('@cookbook/core cookbook-tips registry (#450)', () => {
     expect(evergreen.length).toBeGreaterThanOrEqual(4);
   });
 
+  test('filters approved-only tips and resolves role-specific copy for regular vs approved users', () => {
+    const guestTips = getTipsForPlatform('android', { role: 'guest' });
+    const regularTips = getTipsForPlatform('android', { role: 'user' });
+    const approvedTips = getTipsForPlatform('android', { role: 'approved' });
+    const managerTips = getTipsForPlatform('android', { role: 'manager' });
+
+    expect(guestTips.map((t) => t.id)).not.toContain('share-background-import');
+    expect(regularTips.map((t) => t.id)).not.toContain('share-background-import');
+    expect(approvedTips.map((t) => t.id)).toContain('share-background-import');
+    expect(managerTips.map((t) => t.id)).toContain('share-background-import');
+
+    const regularAvatar = regularTips.find((t) => t.id === 'clay-avatars');
+    const approvedAvatar = approvedTips.find((t) => t.id === 'clay-avatars');
+    expect(regularAvatar.steps).toHaveLength(3);
+    expect(regularAvatar.teaser).not.toContain('מתמונה');
+    expect(approvedAvatar.steps).toHaveLength(4);
+    expect(approvedAvatar.teaser).toContain('מתמונה');
+
+    const regularWhatsNew = getUnseenWhatsNewTips({
+      lastSeenVersion: '0.9.0',
+      currentVersion: '0.9.1',
+      platform: 'android',
+      role: 'user',
+    });
+    expect(regularWhatsNew.map((t) => t.id)).toEqual([
+      'cook-mode',
+      'cook-mode-timers',
+      'android-widgets',
+      'clay-avatars',
+    ]);
+    expect(regularWhatsNew.find((t) => t.id === 'clay-avatars').steps).toHaveLength(3);
+
+    const approvedWhatsNew = getUnseenWhatsNewTips({
+      lastSeenVersion: '0.9.0',
+      currentVersion: '0.9.1',
+      platform: 'android',
+      role: 'approved',
+    });
+    expect(approvedWhatsNew.map((t) => t.id)).toEqual([
+      'cook-mode',
+      'cook-mode-timers',
+      'android-widgets',
+      'share-background-import',
+      'clay-avatars',
+    ]);
+    expect(approvedWhatsNew.find((t) => t.id === 'clay-avatars').steps).toHaveLength(4);
+  });
+
   test('all Hebrew copy in COOKBOOK_TIPS has zero em dashes', () => {
     for (const tip of COOKBOOK_TIPS) {
       expect(tip.title).not.toContain('—');
@@ -106,6 +154,13 @@ describe('@cookbook/core cookbook-tips registry (#450)', () => {
       expect(tip.headline).not.toContain('—');
       for (const step of tip.steps) {
         expect(step).not.toContain('—');
+      }
+      if (tip.approvedContent) {
+        if (tip.approvedContent.teaser) expect(tip.approvedContent.teaser).not.toContain('—');
+        if (tip.approvedContent.headline) expect(tip.approvedContent.headline).not.toContain('—');
+        for (const step of tip.approvedContent.steps || []) {
+          expect(step).not.toContain('—');
+        }
       }
     }
   });

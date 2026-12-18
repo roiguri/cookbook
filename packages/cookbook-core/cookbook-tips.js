@@ -11,9 +11,11 @@
 
 /**
  * @typedef {'web' | 'mobile' | 'android' | 'ios'} TipPlatform
+ * @typedef {'guest' | 'user' | 'approved' | 'manager'} TipUserRole
  * @typedef {'primary' | 'secondary' | 'caution' | 'neutral'} TipTone
  * @typedef {'cook-mode' | 'cook-timers' | 'widgets' | 'share-import' | 'clay-avatars' | 'my-meal' | 'private-recipes' | 'suggest-edit' | 'notifications' | 'onboarding'} TipPreviewType
  * @typedef {{ type: 'route', route: string, label: string } | { type: 'pin-widget', label: string } | { type: 'replay-onboarding', label: string }} TipAction
+ * @typedef {{ teaser?: string, headline?: string, steps?: string[] }} TipRoleContentOverride
  * @typedef {{
  *   id: string,
  *   version: string | null,
@@ -25,6 +27,8 @@
  *   headline: string,
  *   steps: string[],
  *   platforms: TipPlatform[],
+ *   roles?: TipUserRole[],
+ *   approvedContent?: TipRoleContentOverride,
  *   action?: TipAction,
  * }} CookbookTip
  */
@@ -101,6 +105,7 @@ export const COOKBOOK_TIPS = Object.freeze([
       'מקבלים התראה ישר למתכון, מוכן לבישול, עריכה או פרסום למשפחה',
     ],
     platforms: ['mobile'],
+    roles: ['approved', 'manager'],
     action: { type: 'route', route: '/propose-recipe?openImport=1', label: 'לייבוא מתכון' },
   },
   {
@@ -110,14 +115,23 @@ export const COOKBOOK_TIPS = Object.freeze([
     tone: 'secondary',
     preview: 'clay-avatars',
     title: 'אווטארים חדשים',
-    teaser: '24 דמויות חדשות ואפשרות ליצור אווטאר אישי מתמונה',
-    headline: 'בוחרים דמות חדשה או יוצרים אווטאר אישי מתמונה',
+    teaser: '24 דמויות חדשות של בשלנים, אוכל וחיות מטבח',
+    headline: 'בוחרים דמות חדשה לפרופיל בלחיצה אחת',
     steps: [
       'נכנסים לפרופיל ולוחצים על "שינוי אווטאר"',
       'בוחרים בלחיצה אחת מתוך 24 דמויות חדשות: בשלנים, אוכל עם אופי וחיות מטבח',
-      'חברי משפחה מאושרים יכולים גם להעלות תמונה ולעצב אווטאר אישי עם כובע שף, בנדנה, סינר ואביזר ביד',
-      'האווטאר האישי נשמר למעלה, כך שאפשר להחליף דמות ולחזור אליו בכל רגע',
+      'האווטאר מתעדכן מיד בפרופיל ובכל המתכונים שלכם',
     ],
+    approvedContent: {
+      teaser: '24 דמויות חדשות ואפשרות ליצור אווטאר אישי מתמונה',
+      headline: 'בוחרים דמות חדשה או יוצרים אווטאר אישי מתמונה',
+      steps: [
+        'נכנסים לפרופיל ולוחצים על "שינוי אווטאר"',
+        'בוחרים בלחיצה אחת מתוך 24 דמויות חדשות: בשלנים, אוכל עם אופי וחיות מטבח',
+        'אפשר גם להעלות תמונה ולעצב אווטאר אישי עם כובע שף, בנדנה, סינר ואביזר ביד',
+        'האווטאר האישי נשמר למעלה, כך שאפשר להחליף דמות ולחזור אליו בכל רגע',
+      ],
+    },
     platforms: ['mobile'],
     action: { type: 'route', route: '/auth', label: 'לבחירת אווטאר' },
   },
@@ -258,13 +272,60 @@ export function matchesTipPlatform(tip, platform) {
 }
 
 /**
- * Returns all tips (versioned + evergreen) applicable to `platform`.
+ * Returns true when `role` has approved family/manager privileges.
+ * @param {TipUserRole | null | undefined} role
+ * @returns {boolean}
+ */
+export function isApprovedTipRole(role) {
+  return role === 'approved' || role === 'manager';
+}
+
+/**
+ * Checks whether a tip is visible for the given user role.
+ * When `role` is omitted (`undefined`), all tips match (unfiltered platform lookup).
+ * @param {CookbookTip} tip
+ * @param {TipUserRole | null | undefined} role
+ * @returns {boolean}
+ */
+export function matchesTipRole(tip, role) {
+  if (!tip) return false;
+  if (!Array.isArray(tip.roles) || tip.roles.length === 0) return true;
+  if (role === undefined) return true;
+  if (!role) return false;
+  return tip.roles.includes(role);
+}
+
+/**
+ * Resolves role-specific copy overrides (e.g., `approvedContent`) on a tip.
+ * @param {CookbookTip} tip
+ * @param {TipUserRole | null | undefined} role
+ * @returns {CookbookTip}
+ */
+export function resolveTipForRole(tip, role) {
+  if (tip && tip.approvedContent && isApprovedTipRole(role)) {
+    return {
+      ...tip,
+      ...tip.approvedContent,
+    };
+  }
+  return tip;
+}
+
+/**
+ * Returns all tips (versioned + evergreen) applicable to `platform` (and optional `role`).
+ * Supports both legacy `(platform, catalog)` and options `(platform, { role, catalog })`.
  * @param {'android' | 'ios' | 'web'} platform
- * @param {ReadonlyArray<CookbookTip>} [catalog]
+ * @param {ReadonlyArray<CookbookTip> | { role?: TipUserRole | null, catalog?: ReadonlyArray<CookbookTip> }} [catalogOrOptions]
  * @returns {CookbookTip[]}
  */
-export function getTipsForPlatform(platform, catalog = COOKBOOK_TIPS) {
-  return catalog.filter((tip) => matchesTipPlatform(tip, platform));
+export function getTipsForPlatform(platform, catalogOrOptions = COOKBOOK_TIPS) {
+  const isCatalogArray = Array.isArray(catalogOrOptions);
+  const catalog = isCatalogArray ? catalogOrOptions : (catalogOrOptions?.catalog ?? COOKBOOK_TIPS);
+  const role = isCatalogArray ? undefined : catalogOrOptions?.role;
+
+  return catalog
+    .filter((tip) => matchesTipPlatform(tip, platform) && matchesTipRole(tip, role))
+    .map((tip) => resolveTipForRole(tip, role));
 }
 
 /**
@@ -275,6 +336,7 @@ export function getTipsForPlatform(platform, catalog = COOKBOOK_TIPS) {
  *   lastSeenVersion: string | null | undefined,
  *   currentVersion: string | null | undefined,
  *   platform: 'android' | 'ios' | 'web',
+ *   role?: TipUserRole | null,
  *   catalog?: ReadonlyArray<CookbookTip>,
  * }} params
  * @returns {CookbookTip[]}
@@ -283,6 +345,7 @@ export function getUnseenWhatsNewTips({
   lastSeenVersion,
   currentVersion,
   platform,
+  role,
   catalog = COOKBOOK_TIPS,
 }) {
   if (!lastSeenVersion || !currentVersion) return [];
@@ -293,12 +356,13 @@ export function getUnseenWhatsNewTips({
     (tip) =>
       typeof tip.version === 'string' &&
       matchesTipPlatform(tip, platform) &&
+      matchesTipRole(tip, role) &&
       compareSemver(tip.version, lastSeenVersion) > 0 &&
       compareSemver(tip.version, currentVersion) <= 0,
   );
 
   return matched
-    .map((tip, index) => ({ tip, index }))
+    .map((tip, index) => ({ tip: resolveTipForRole(tip, role), index }))
     .sort((a, b) => {
       const cmp = compareSemver(
         /** @type {string} */ (b.tip.version),

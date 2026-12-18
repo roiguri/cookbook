@@ -8,6 +8,7 @@ import { colors, fontStyles, radii, shadows, spacing, statusColors } from '@/the
 import { Button, useToast } from '@/components/ui';
 import { useOnboarding } from '@/context/OnboardingContext';
 import { useWhatsNew } from '@/context/WhatsNewContext';
+import { useSession } from '@/context/SessionContext';
 import { WidgetBridge } from '@/services/native/widget-bridge';
 import type { PreviewableWidgetKey } from '@/components/onboarding/WidgetPreviewCard';
 import { TIP_WIDGET_CHOICES, TipPreviewCard } from '@/components/tips/TipPreviewCard';
@@ -26,6 +27,7 @@ export default function TipGuideScreen() {
   const { showToast } = useToast();
   const { replayOnboarding } = useOnboarding();
   const { markTipSeen, reopenWhatsNew } = useWhatsNew();
+  const { role, isApproved } = useSession();
   const params = useLocalSearchParams<{ tipId?: string; scope?: string; fromWhatsNew?: string }>();
   const reopenedRef = useRef(false);
 
@@ -42,13 +44,13 @@ export default function TipGuideScreen() {
 
   const runtimePlatform = Platform.OS === 'ios' ? 'ios' : 'android';
   const tips = useMemo(() => {
-    const all = getTipsForPlatform(runtimePlatform);
+    const all = getTipsForPlatform(runtimePlatform, { role });
     if (params.scope === 'new') {
       const onlyNew = all.filter((t) => Boolean(t.version));
       return onlyNew.length > 0 ? onlyNew : all;
     }
     return all;
-  }, [runtimePlatform, params.scope]);
+  }, [runtimePlatform, role, params.scope]);
 
   const initialIndex = useMemo(() => {
     if (!params.tipId) return 0;
@@ -146,6 +148,7 @@ export default function TipGuideScreen() {
         <View style={[styles.guideFrame, shadows.level1]}>
           <TipPreviewCard
             tip={tip}
+            isApproved={isApproved}
             selectedWidget={selectedWidget}
             pinnedWidgets={pinnedWidgets}
             widgetFeedback={widgetFeedback}
