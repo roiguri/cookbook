@@ -9,6 +9,8 @@ const { withAndroidWidgets } = require('./plugins/withAndroidWidgets');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { withCookTimers } = require('./plugins/withCookTimers');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const { withPngLauncherIcons } = require('./plugins/withPngLauncherIcons');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const mobileVersion = require('./version.json') as {
   version: string;
   androidVersionCode: number;
@@ -304,8 +306,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     return mod;
   });
 
-  const withLightweightShare = withCookTimers(
-    withAndroidWidgets(withShareReceiver(withShareManifest)),
+  const withLightweightShare = withPngLauncherIcons(
+    withCookTimers(withAndroidWidgets(withShareReceiver(withShareManifest))),
   );
 
   const withEdgeToEdgeProp = withGradleProperties(withLightweightShare, (mod) => {
