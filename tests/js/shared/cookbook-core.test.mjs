@@ -6,10 +6,10 @@ import {
   deviceIdForToken,
   buildDeviceRecord,
 } from '@cookbook/core/push-devices';
-import { renderAvatarSvg, DEFAULT_AVATAR_CONFIG } from '@cookbook/core/avatar/chef-avatar';
+import { CURATED_AVATARS, getCuratedAvatarUrl } from '@cookbook/core/avatar/avatar-catalog';
 
 describe('@cookbook/core workspace package', () => {
-  it('exports pure recipe, filter, and utility APIs without loading DiceBear avatar art', () => {
+  it('exports pure recipe, filter, and utility APIs', () => {
     expect(typeof core.normalizeRecipeContent).toBe('function');
     expect(typeof core.scaleIngredients).toBe('function');
     expect(typeof core.recipeShareText).toBe('function');
@@ -17,13 +17,11 @@ describe('@cookbook/core workspace package', () => {
     expect(typeof core.FilterUtils).toBe('function');
     expect(typeof core.LRUCache).toBe('function');
     expect(typeof core.isBuiltAvatarUrl).toBe('function');
-    // Lazy artwork library must stay out of root barrel
-    expect(core.renderAvatarSvg).toBeUndefined();
   });
 
-  it('exposes the chef-avatar composer via its explicit lazy subpath', () => {
-    const svg = renderAvatarSvg(DEFAULT_AVATAR_CONFIG);
-    expect(svg).toContain('<svg');
+  it('exposes the curated clay avatar catalog subpath', () => {
+    expect(CURATED_AVATARS.length).toBeGreaterThan(0);
+    expect(getCuratedAvatarUrl(CURATED_AVATARS[0].id)).toBe(CURATED_AVATARS[0].url);
   });
 
   describe('push-devices helpers', () => {

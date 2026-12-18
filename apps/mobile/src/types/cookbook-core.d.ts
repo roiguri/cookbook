@@ -268,17 +268,35 @@ declare module '@cookbook/core/avatar/avatar-url' {
   export { isBuiltAvatarUrl } from '@cookbook/core';
 }
 
-declare module '@cookbook/core/avatar/chef-avatar' {
-  export const AVATAR_COLORS: Record<string, readonly any[]>;
-  export const AVATAR_CONFIG_VERSION: number;
-  export const AVATAR_PARTS: Record<string, readonly any[]>;
-  export const DEFAULT_AVATAR_CONFIG: any;
-  export const HAT_FIT: Record<string, any>;
-  export function describeAvatarSchema(): any;
-  export function normalizeAvatarConfig(cfg?: any): any;
-  export function randomAvatarConfig(): any;
-  export function renderAvatarSvg(cfg?: any): string;
-  export function renderKitchenPropSvg(id: string): string;
+declare module '@cookbook/core/avatar/avatar-catalog' {
+  export type CuratedAvatarCategory = 'people' | 'food' | 'animals';
+  export interface CuratedAvatar {
+    id: string;
+    label: string;
+    showLabel: boolean;
+    category: CuratedAvatarCategory;
+    url: string;
+  }
+  export const CURATED_AVATAR_URL_PREFIX: string;
+  export const DEFAULT_CURATED_AVATAR_ORIGIN: string;
+  export const CURATED_AVATARS: readonly CuratedAvatar[];
+  export const CURATED_AVATAR_BY_ID: ReadonlyMap<string, CuratedAvatar>;
+  export function getCuratedAvatarUrl(id?: string | null): string | null;
+  export function getAbsoluteCuratedAvatarUrl(
+    id?: string | null,
+    origin?: string | null,
+  ): string | null;
+  export function getCuratedAvatarIdFromUrl(url?: unknown): string | null;
+  export function isCuratedAvatarUrl(url?: unknown): boolean;
+  export interface AvatarStyleOption {
+    id: string;
+    label: string;
+  }
+  export const AVATAR_GEN_DAILY_LIMIT: number;
+  export const AVATAR_HEADWEAR_OPTIONS: readonly AvatarStyleOption[];
+  export const AVATAR_OUTFIT_OPTIONS: readonly AvatarStyleOption[];
+  export const AVATAR_COLOR_OPTIONS: readonly AvatarStyleOption[];
+  export const AVATAR_HELD_ITEM_OPTIONS: readonly AvatarStyleOption[];
 }
 
 declare module '@cookbook/core/recipe-utils/library-views' {
@@ -379,11 +397,18 @@ declare module '@cookbook/core/cookbook-tips' {
     | 'cook-timers'
     | 'widgets'
     | 'share-import'
+    | 'clay-avatars'
     | 'my-meal'
     | 'private-recipes'
     | 'suggest-edit'
     | 'notifications'
     | 'onboarding';
+  export type TipUserRole = 'guest' | 'user' | 'approved' | 'manager';
+  export interface TipRoleContentOverride {
+    teaser?: string;
+    headline?: string;
+    steps?: string[];
+  }
   export type TipAction =
     | { type: 'route'; route: string; label: string }
     | { type: 'pin-widget'; label: string }
@@ -399,23 +424,31 @@ declare module '@cookbook/core/cookbook-tips' {
     headline: string;
     steps: string[];
     platforms: TipPlatform[];
+    roles?: TipUserRole[];
+    approvedContent?: TipRoleContentOverride;
     action?: TipAction;
   }
   export const COOKBOOK_TIPS: ReadonlyArray<CookbookTip>;
   export function parseSemver(raw: string | null | undefined): [number, number, number] | null;
   export function compareSemver(a: string, b: string): -1 | 0 | 1;
+  export function isApprovedTipRole(role: TipUserRole | null | undefined): boolean;
   export function matchesTipPlatform(
     tip: CookbookTip,
     platform: 'android' | 'ios' | 'web',
   ): boolean;
+  export function matchesTipRole(tip: CookbookTip, role?: TipUserRole | null): boolean;
+  export function resolveTipForRole(tip: CookbookTip, role?: TipUserRole | null): CookbookTip;
   export function getTipsForPlatform(
     platform: 'android' | 'ios' | 'web',
-    catalog?: ReadonlyArray<CookbookTip>,
+    catalogOrOptions?:
+      | ReadonlyArray<CookbookTip>
+      | { role?: TipUserRole | null; catalog?: ReadonlyArray<CookbookTip> },
   ): CookbookTip[];
   export function getUnseenWhatsNewTips(params: {
     lastSeenVersion: string | null | undefined;
     currentVersion: string | null | undefined;
     platform: 'android' | 'ios' | 'web';
+    role?: TipUserRole | null;
     catalog?: ReadonlyArray<CookbookTip>;
   }): CookbookTip[];
   export function groupTipsByVersion(tips: ReadonlyArray<CookbookTip>): {

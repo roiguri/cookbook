@@ -16,6 +16,7 @@ export interface UserProfileDoc {
   role?: 'user' | 'approved' | 'manager';
   bio?: string;
   avatarUrl?: string | null;
+  customAvatarUrl?: string | null;
   avatarConfig?: Record<string, any> | null;
   favorites?: string[];
   toTryIds?: string[];

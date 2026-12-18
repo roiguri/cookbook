@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { isBuiltAvatarUrl } from '@cookbook/core/avatar/avatar-url';
+import { resolveAvatarImageSource } from '@/components/auth/avatar-builder';
 import { colors, fontStyles, spacing, statusColors, typeScale } from '@/theme';
 import { Badge, Card, ConfirmDialog, useToast, type BadgeTone } from '@/components/ui';
 import { AuthFormCard, type AuthViewMode } from '@/components/auth/AuthFormCard';
@@ -230,6 +231,7 @@ export default function MoreScreen() {
   const email = user.email || profile?.email || '';
   const initial = displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : 'ש';
   const avatarUrl = profile?.avatarUrl || null;
+  const avatarSource = resolveAvatarImageSource(avatarUrl);
   const builtAvatar = isBuiltAvatarUrl(avatarUrl);
   const roleTone: BadgeTone =
     role === 'manager' ? 'primary' : role === 'approved' ? 'success' : 'neutral';
@@ -262,11 +264,11 @@ export default function MoreScreen() {
             style={({ pressed }) => [styles.profileCard, pressed && styles.rowPressed]}
           >
             <View style={[styles.avatarWrap, builtAvatar && styles.avatarBuiltRing]}>
-              {avatarUrl ? (
+              {avatarSource ? (
                 <Image
-                  source={{ uri: avatarUrl }}
+                  source={avatarSource}
                   style={styles.avatarImage}
-                  contentFit={builtAvatar ? 'contain' : 'cover'}
+                  contentFit="cover"
                   cachePolicy="memory-disk"
                 />
               ) : (

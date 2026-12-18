@@ -675,36 +675,101 @@ class UserProfile extends HTMLElement {
     if (!builder._profileBound) {
       builder._profileBound = true;
       builder.addEventListener('avatar-builder-save', (e) =>
-        this._saveBuiltAvatar(builder, e.detail.config),
+        this._saveBuiltAvatar(builder, e.detail),
+      );
+      builder.addEventListener('avatar-builder-generate', (e) =>
+        this._generateStyledAvatar(builder, e.detail),
+      );
+      builder.addEventListener('avatar-builder-save-generated', (e) =>
+        this._saveGeneratedAvatar(builder, e.detail),
+      );
+      builder.addEventListener('avatar-builder-remove-custom', () =>
+        this._removeCustomAvatar(builder),
       );
     }
     // Read the avatar fresh on every visit: the profile may have been created before this
     // user signed in, or for another user who has since signed out.
     this.selectedAvatarUrl = authService.getCurrentAvatarUrl();
     const uid = authService.getCurrentUser()?.uid;
-    if (builder._uid !== uid) {
-      builder._uid = uid;
-      builder.config = authService._userData?.avatarConfig || null;
-    }
-    builder.active =
-      isBuiltAvatarUrl(this.selectedAvatarUrl) && !!authService._userData?.avatarConfig;
+    const role = authService.getCurrentRole?.() || authService._userData?.role || 'user';
+    builder._uid = uid;
+    builder.canGenerateFromPhoto = role === 'approved' || role === 'manager';
+    builder.customAvatarUrl = authService._userData?.customAvatarUrl || null;
+    builder.avatarUrl = this.selectedAvatarUrl;
   }
 
-  async _saveBuiltAvatar(builder, config) {
+  async _saveBuiltAvatar(builder, detail) {
     const user = authService.getCurrentUser();
-    if (!user) return;
+    const url = detail?.avatarUrl;
+    if (!user || !url) return;
+    const prevUrl = this.selectedAvatarUrl;
     try {
-      const { avatarPngBlob } = await import('../../../js/utils/avatar/avatar-png.js');
-      const blob = await avatarPngBlob(config);
-      const url = await UserService.uploadAvatarImage(user.uid, blob);
-      await authService.updateProfile({ avatarUrl: url, avatarConfig: config });
+      await authService.updateProfile({ avatarUrl: url });
       this.selectedAvatarUrl = url;
-      builder.markSaved(config);
-      this._flashFeedback('avatar-feedback', 'ok', '✓ האווטאר נשמר');
+      builder.markSaved(url, authService._userData?.customAvatarUrl);
+      this._flashFeedback('avatar-feedback', 'ok', '✓ האווטאר עודכן');
     } catch (error) {
-      console.error('Error saving built avatar:', error);
-      builder.setBusy(false);
+      console.error('Error saving curated avatar:', error);
+      builder.markSaved(prevUrl, authService._userData?.customAvatarUrl);
       this._showFeedback('avatar-feedback', 'err', 'שמירת האווטאר נכשלה. נסה שנית.');
+    }
+  }
+
+  async _generateStyledAvatar(builder, detail) {
+    try {
+      const { generateStyledAvatarFromFile } =
+        await import('../../../js/services/users/avatar-gen-service.js');
+      const result = await generateStyledAvatarFromFile({
+        file: detail.file,
+        options: detail.options,
+      });
+      builder.setGeneratedPreview(result);
+    } catch (error) {
+      console.error('Error generating styled avatar:', error);
+      builder.setGenerateError(
+        error?.message ||
+          'לא הצלחנו ליצור אווטאר מהתמונה הזו. נסו תמונה ברורה יותר של הפנים בתאורה טובה.',
+      );
+    }
+  }
+
+  async _saveGeneratedAvatar(builder, detail) {
+    const user = authService.getCurrentUser();
+    if (!user || !detail?.base64) return;
+    try {
+      const { generatedAvatarToPngBlob } =
+        await import('../../../js/services/users/avatar-gen-service.js');
+      const blob = await generatedAvatarToPngBlob(detail.base64, detail.mimeType);
+      const url = await UserService.uploadAvatarImage(user.uid, blob);
+      await authService.updateProfile({ avatarUrl: url, customAvatarUrl: url });
+      this.selectedAvatarUrl = url;
+      builder.markSaved(url, url);
+      this._flashFeedback('avatar-feedback', 'ok', '✓ האווטאר האישי נשמר');
+    } catch (error) {
+      console.error('Error saving generated avatar:', error);
+      builder.setGenerateError('שמירת האווטאר נכשלה. נסו שנית.');
+    }
+  }
+
+  async _removeCustomAvatar(builder) {
+    const user = authService.getCurrentUser();
+    const customUrl = authService._userData?.customAvatarUrl;
+    if (!user || !customUrl) {
+      builder.setBusy(false);
+      return;
+    }
+    const wasActive = this.selectedAvatarUrl === customUrl;
+    try {
+      const updates = { customAvatarUrl: null };
+      if (wasActive) updates.avatarUrl = null;
+      await authService.updateProfile(updates);
+      if (wasActive) this.selectedAvatarUrl = null;
+      builder.markSaved(this.selectedAvatarUrl, null);
+      this._flashFeedback('avatar-feedback', 'ok', '✓ האווטאר האישי הוסר');
+    } catch (error) {
+      console.error('Error removing custom avatar:', error);
+      builder.setBusy(false);
+      this._showFeedback('avatar-feedback', 'err', 'הסרת האווטאר נכשלה. נסו שנית.');
     }
   }
 

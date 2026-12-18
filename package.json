@@ -73,8 +73,6 @@
     "vite": "^6.4.3"
   },
   "dependencies": {
-    "@dicebear/avataaars": "9.4.3",
-    "@dicebear/core": "9.4.3",
     "@sentry/browser": "^10.52.0",
     "cropperjs": "^1.6.2",
     "firebase": "^11.6.1"
