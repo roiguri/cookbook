@@ -392,6 +392,7 @@ declare module '@cookbook/core/cookbook-tips' {
     | 'cook-timers'
     | 'widgets'
     | 'share-import'
+    | 'clay-avatars'
     | 'my-meal'
     | 'private-recipes'
     | 'suggest-edit'

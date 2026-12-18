@@ -12,7 +12,7 @@
 /**
  * @typedef {'web' | 'mobile' | 'android' | 'ios'} TipPlatform
  * @typedef {'primary' | 'secondary' | 'caution' | 'neutral'} TipTone
- * @typedef {'cook-mode' | 'cook-timers' | 'widgets' | 'share-import' | 'my-meal' | 'private-recipes' | 'suggest-edit' | 'notifications' | 'onboarding'} TipPreviewType
+ * @typedef {'cook-mode' | 'cook-timers' | 'widgets' | 'share-import' | 'clay-avatars' | 'my-meal' | 'private-recipes' | 'suggest-edit' | 'notifications' | 'onboarding'} TipPreviewType
  * @typedef {{ type: 'route', route: string, label: string } | { type: 'pin-widget', label: string } | { type: 'replay-onboarding', label: string }} TipAction
  * @typedef {{
  *   id: string,
@@ -31,10 +31,10 @@
 
 /** @type {ReadonlyArray<CookbookTip>} */
 export const COOKBOOK_TIPS = Object.freeze([
-  // --- New in 0.9.0 ---
+  // --- New in 0.9.1 ---
   {
     id: 'cook-mode',
-    version: '0.9.0',
+    version: '0.9.1',
     icon: 'flame-outline',
     tone: 'caution',
     preview: 'cook-mode',
@@ -52,7 +52,7 @@ export const COOKBOOK_TIPS = Object.freeze([
   },
   {
     id: 'cook-mode-timers',
-    version: '0.9.0',
+    version: '0.9.1',
     icon: 'timer-outline',
     tone: 'primary',
     preview: 'cook-timers',
@@ -70,7 +70,7 @@ export const COOKBOOK_TIPS = Object.freeze([
   },
   {
     id: 'android-widgets',
-    version: '0.9.0',
+    version: '0.9.1',
     icon: 'grid-outline',
     tone: 'primary',
     preview: 'widgets',
@@ -87,7 +87,7 @@ export const COOKBOOK_TIPS = Object.freeze([
   },
   {
     id: 'share-background-import',
-    version: '0.9.0',
+    version: '0.9.1',
     icon: 'sparkles-outline',
     tone: 'primary',
     preview: 'share-import',
@@ -102,6 +102,24 @@ export const COOKBOOK_TIPS = Object.freeze([
     ],
     platforms: ['mobile'],
     action: { type: 'route', route: '/propose-recipe?openImport=1', label: 'לייבוא מתכון' },
+  },
+  {
+    id: 'clay-avatars',
+    version: '0.9.1',
+    icon: 'happy-outline',
+    tone: 'secondary',
+    preview: 'clay-avatars',
+    title: 'אווטארים חדשים',
+    teaser: '24 דמויות חדשות ואפשרות ליצור אווטאר אישי מתמונה',
+    headline: 'בוחרים דמות חדשה או יוצרים אווטאר אישי מתמונה',
+    steps: [
+      'נכנסים לפרופיל ולוחצים על "שינוי אווטאר"',
+      'בוחרים בלחיצה אחת מתוך 24 דמויות חדשות: בשלנים, אוכל עם אופי וחיות מטבח',
+      'חברי משפחה מאושרים יכולים גם להעלות תמונה ולעצב אווטאר אישי עם כובע שף, בנדנה, סינר ואביזר ביד',
+      'האווטאר האישי נשמר למעלה, כך שאפשר להחליף דמות ולחזור אליו בכל רגע',
+    ],
+    platforms: ['mobile'],
+    action: { type: 'route', route: '/auth', label: 'לבחירת אווטאר' },
   },
 
   // --- Evergreen features ---

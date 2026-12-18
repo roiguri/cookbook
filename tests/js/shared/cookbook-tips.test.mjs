@@ -88,12 +88,13 @@ describe('@cookbook/core cookbook-tips registry (#450)', () => {
   test('groupTipsByVersion separates newest-first releases from evergreen tips', () => {
     const { releases, evergreen } = groupTipsByVersion(getTipsForPlatform('android'));
     expect(releases).toHaveLength(1);
-    expect(releases[0].version).toBe('0.9.0');
+    expect(releases[0].version).toBe('0.9.1');
     expect(releases[0].tips.map((t) => t.id)).toEqual([
       'cook-mode',
       'cook-mode-timers',
       'android-widgets',
       'share-background-import',
+      'clay-avatars',
     ]);
     expect(evergreen.length).toBeGreaterThanOrEqual(4);
   });

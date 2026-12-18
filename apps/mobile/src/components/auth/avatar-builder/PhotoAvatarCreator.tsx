@@ -180,9 +180,7 @@ export function PhotoAvatarCreator({
         </View>
         <View style={styles.headerMeta}>
           <Text style={styles.headerTitle}>צור אווטאר אישי מתמונה</Text>
-          <Text style={styles.headerSub}>
-            מעלים סלפי וה-AI יוצר דמות חימר תואמת לסגנון האפליקציה
-          </Text>
+          <Text style={styles.headerSub}>מעלים תמונה ומעצבים אווטאר אישי בסגנון האפליקציה</Text>
         </View>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.ink3} />
       </Pressable>
@@ -195,7 +193,7 @@ export function PhotoAvatarCreator({
               <View style={styles.loadingCircle}>
                 <ActivityIndicator size="large" color={colors.primary} />
               </View>
-              <Text style={styles.loadingTitle}>מפסל את האווטאר שלך בחימר...</Text>
+              <Text style={styles.loadingTitle}>יוצר את האווטאר שלך...</Text>
               <Text style={styles.loadingSub}>זה לוקח בדרך כלל כמה שניות</Text>
             </View>
           ) : previewDataUri ? (
