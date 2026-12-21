@@ -231,8 +231,28 @@ describe('recipe-form-component — edit mode', () => {
     const el = await mountEdit();
     el._fields.comments.setValue([]); // remove the comment
     expect(el.isFormDirty()).toBe(true);
+    expect(el.getRecipeData().comments).toEqual([]);
     el.captureBaseline();
     expect(el.isFormDirty()).toBe(false);
+  });
+
+  test('clearing all comments and attribution keeps empty values in collected payload', async () => {
+    const el = await mountEdit();
+    const removeBtn = el._fields.comments.shadowRoot.querySelector(
+      '.recipe-form__button--remove-comment',
+    );
+    removeBtn.click();
+
+    if (el._attributionInput) {
+      el._attributionInput.value = '';
+      el._attributionInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    const collected = el.getRecipeData();
+    expect(collected.comments).toEqual([]);
+    if (el._attributionInput) {
+      expect(collected.attribution).toBe('');
+    }
   });
 });
 

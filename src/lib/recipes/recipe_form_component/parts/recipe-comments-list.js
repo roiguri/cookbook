@@ -54,6 +54,35 @@ class RecipeCommentsList extends DynamicListComponent {
     return this.createListItem(false);
   }
 
+  setupAdditionalEventListeners() {
+    const container = this.shadowRoot.querySelector('.list-items-container');
+    container.addEventListener('input', () => {
+      this.updateFirstItemRemoveButton();
+    });
+  }
+
+  /**
+   * Removes a comment row, or clears the sole remaining comment row so the user
+   * can remove the last comment while keeping an empty input + add button.
+   * @param {Event} event - Click event from remove button
+   */
+  removeListItem(event) {
+    const container = this.shadowRoot.querySelector('.list-items-container');
+    const items = container.querySelectorAll(`.${this.itemClass}`);
+
+    if (items.length <= 1) {
+      const input = items[0]?.querySelector('input');
+      if (input && input.value !== '') {
+        input.value = '';
+        this.updateFirstItemRemoveButton();
+        this.dispatchChangeEvent('item-removed');
+      }
+      return;
+    }
+
+    super.removeListItem(event);
+  }
+
   /**
    * Gets all non-empty comments from the list
    * @returns {string[]} Array of strings
@@ -86,9 +115,8 @@ class RecipeCommentsList extends DynamicListComponent {
     const container = this.shadowRoot.querySelector('.list-items-container');
     container.innerHTML = '';
 
-    comments.forEach((comment, index) => {
-      const includeRemove = index > 0 || comments.length > 1;
-      const itemHTML = this.createListItem(includeRemove);
+    comments.forEach((comment) => {
+      const itemHTML = this.createListItem(true);
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = itemHTML;
       const itemElement = tempDiv.firstElementChild;
@@ -100,11 +128,14 @@ class RecipeCommentsList extends DynamicListComponent {
 
       container.appendChild(itemElement);
     });
+
+    this.updateFirstItemRemoveButton();
   }
 
   /**
-   * Updates the first item's remove button based on total count.
-   * Overridden to maintain button order (minus then plus).
+   * Updates the first item's remove button based on total count and text.
+   * Keeps the remove button visible on a single non-empty comment so the user
+   * can remove the last comment directly.
    */
   updateFirstItemRemoveButton() {
     const container = this.shadowRoot.querySelector('.list-items-container');
@@ -113,18 +144,13 @@ class RecipeCommentsList extends DynamicListComponent {
 
     const firstItem = items[0];
     const removeButton = firstItem.querySelector(`.${this.removeButtonClass}`);
+    if (!removeButton) return;
 
-    if (items.length === 1) {
-      if (removeButton) {
-        removeButton.style.visibility = 'hidden';
-        removeButton.style.pointerEvents = 'none';
-      }
-    } else if (items.length > 1) {
-      if (removeButton) {
-        removeButton.style.visibility = '';
-        removeButton.style.pointerEvents = '';
-      }
-    }
+    const firstHasText = Boolean(firstItem.querySelector('input')?.value?.trim());
+    const showRemove = items.length > 1 || firstHasText;
+
+    removeButton.style.visibility = showRemove ? '' : 'hidden';
+    removeButton.style.pointerEvents = showRemove ? '' : 'none';
   }
 
   /**
