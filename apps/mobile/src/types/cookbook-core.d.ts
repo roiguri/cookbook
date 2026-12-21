@@ -14,6 +14,7 @@ declare module '@cookbook/core' {
   export const PHOTO_MAX_BYTES: number;
   export const PHOTO_TYPES: readonly string[];
   export const RECIPE_CONTENT_FIELDS: readonly string[];
+  export const RECIPE_SERVICE_UPDATE_FIELDS: readonly string[];
   export const RECIPE_NUMBER_LIMITS: Record<string, any>;
   export const STAGE: { TO_TRY: 'to-try'; TESTED: 'tested' };
   export const VISIBILITY: { PUBLISHED: 'published'; PRIVATE: 'private' };
@@ -29,6 +30,10 @@ declare module '@cookbook/core' {
   export function parseAmount(raw: any): number | null;
   export function recipeImagesFolder(recipeId: string): string;
   export function recipeMediaFolder(recipeId: string): string;
+  export function sanitizeRecipeContentChanges(
+    changes: Record<string, any> | null | undefined,
+    options?: { extraAllowedKeys?: Iterable<string> },
+  ): { sanitized: Record<string, any>; droppedKeys: string[] };
   export function submissionRecord(params: any): any;
   export function suggestionImagesFolder(suggestionId: string): string;
   export function suggestionMediaFolder(suggestionId: string): string;
@@ -157,6 +162,7 @@ declare module '@cookbook/core' {
   // recipe-utils/recipe-media-utils.js
   export function validateMediaFile(file: any): { valid: boolean; error?: string };
   export function validateMediaInstructionData(data: any): { valid: boolean; errors: string[] };
+  export function assertValidMediaInstructions(data: any, context?: string): void;
 
   // recipe-utils/recipe-status.js
   export const RECIPE_STATUS: Record<string, string>;
@@ -188,6 +194,7 @@ declare module '@cookbook/core/recipe-model' {
     PHOTO_MAX_BYTES,
     PHOTO_TYPES,
     RECIPE_CONTENT_FIELDS,
+    RECIPE_SERVICE_UPDATE_FIELDS,
     RECIPE_NUMBER_LIMITS,
     STAGE,
     VISIBILITY,
@@ -203,6 +210,7 @@ declare module '@cookbook/core/recipe-model' {
     parseAmount,
     recipeImagesFolder,
     recipeMediaFolder,
+    sanitizeRecipeContentChanges,
     submissionRecord,
     suggestionImagesFolder,
     suggestionMediaFolder,
@@ -364,6 +372,7 @@ declare module '@cookbook/core/recipe-utils/recipe-ingredients-utils' {
 
 declare module '@cookbook/core/recipe-utils/recipe-media-utils' {
   export {
+    assertValidMediaInstructions,
     generateMediaInstructionId,
     validateMediaFile,
     validateMediaInstructionData,
@@ -383,6 +392,7 @@ declare module '@cookbook/core/recipe-utils/storage-paths' {
     isRecipeStoragePath,
     recipeImagesFolder,
     recipeMediaFolder,
+    sanitizeRecipeContentChanges,
     rewriteStoragePaths,
     suggestionImagesFolder,
     suggestionMediaFolder,

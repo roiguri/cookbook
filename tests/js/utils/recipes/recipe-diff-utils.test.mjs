@@ -175,4 +175,21 @@ describe('buildRecipeDiffModel', () => {
       'ב',
     ]);
   });
+
+  it('buildApplyPayload strips unknown and privileged fields from proposedChanges (#315)', () => {
+    const payload = buildApplyPayload(
+      { name: 'ישן', images: [] },
+      {
+        name: 'חדש',
+        authorId: 'attacker',
+        userId: 'attacker',
+        visibility: 'published',
+        approved: true,
+        toDelete: ['x'],
+        junkKey: 123,
+        images: [],
+      },
+    );
+    expect(payload.changes).toEqual({ name: 'חדש' });
+  });
 });

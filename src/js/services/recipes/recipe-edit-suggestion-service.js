@@ -12,6 +12,8 @@ import { FirestoreService } from '../_firebase/firestore-service.js';
 import { RecipeService } from './recipe-service.js';
 import { RecipeImageService } from './recipe-image-service.js';
 import { MediaInstructionService } from './media-instruction-service.js';
+import { sanitizeRecipeContentChanges } from '../../shared/recipe-model.js';
+import { assertValidMediaInstructions } from '../../utils/recipes/recipe-media-utils.js';
 import { captureError } from '../logger.js';
 
 const COLLECTION = 'recipe_edit_suggestions';
@@ -183,11 +185,20 @@ export class RecipeEditSuggestionService {
         }
       }
 
+      // Enforce canonical allowlist on proposed content fields and validate media shape.
+      const { sanitized: safeBaseFields, droppedKeys } = sanitizeRecipeContentChanges(baseFields);
+      if (droppedKeys.length > 0) {
+        console.warn(
+          `RecipeEditSuggestionService.create: stripped disallowed fields: ${droppedKeys.join(', ')}`,
+        );
+      }
+      assertValidMediaInstructions(processedMedia, 'RecipeEditSuggestionService.create');
+
       // Always store images AND mediaInstructions (even when empty) so that
       // "removed everything" is distinguishable from "untouched" at approval —
       // an absent field would otherwise be read as "leave unchanged".
       const storedChanges = {
-        ...baseFields,
+        ...safeBaseFields,
         images: processedImages,
         mediaInstructions: processedMedia,
       };

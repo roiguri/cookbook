@@ -12,6 +12,7 @@
  * Used by the manager dashboard to review and apply an edit suggestion.
  */
 
+import { sanitizeRecipeContentChanges } from '../recipe-model.js';
 import { formatIngredientAmount } from './recipe-ingredients-utils.js';
 
 /**
@@ -95,8 +96,9 @@ export function buildApplyPayload(current = {}, proposed = {}) {
     mediaInstructions: proposedMedia,
     toDelete: _toDelete,
     mediaToDelete: _mediaToDelete,
-    ...changes
+    ...rawChanges
   } = proposed;
+  const { sanitized: changes } = sanitizeRecipeContentChanges(rawChanges);
 
   // Kept images are already in Storage — tag existing so update doesn't re-upload.
   const images = proposedImages.map((img) => ({ ...img, source: 'existing' }));
