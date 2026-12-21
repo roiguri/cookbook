@@ -1,7 +1,9 @@
 import {
   CATEGORY_IDS,
   RECIPE_CONTENT_FIELDS,
+  RECIPE_SERVICE_UPDATE_FIELDS,
   RECIPE_NUMBER_LIMITS,
+  sanitizeRecipeContentChanges,
   MIN_SECTIONS,
   MAX_RELATED_RECIPES,
   missingRequiredFields,
@@ -508,6 +510,68 @@ describe('shared recipe model', () => {
     it('validates string lists', () => {
       const result = normalizeRecipeContent({ name: 'x', tags: 'a,b', comments: [1] });
       expect(errorFields(result)).toEqual(['tags', 'comments']);
+    });
+  });
+
+  describe('sanitizeRecipeContentChanges (#315)', () => {
+    it('preserves partial draft updates and sentinel values for allowlisted fields', () => {
+      const sentinel = { _methodName: 'deleteField' };
+      const { sanitized, droppedKeys } = sanitizeRecipeContentChanges({
+        name: 'טיוטה מהירה',
+        ingredients: sentinel,
+        ingredientSections: [{ title: 'בצק', items: [{ item: 'קמח' }] }],
+      });
+      expect(sanitized).toEqual({
+        name: 'טיוטה מהירה',
+        ingredients: sentinel,
+        ingredientSections: [{ title: 'בצק', items: [{ item: 'קמח' }] }],
+      });
+      expect(droppedKeys).toEqual([]);
+    });
+
+    it('strips privileged, transient, and unknown fields', () => {
+      const { sanitized, droppedKeys } = sanitizeRecipeContentChanges({
+        name: 'פסטה',
+        authorId: 'u-bad',
+        userId: 'u-bad',
+        visibility: 'published',
+        approved: true,
+        toDelete: ['img.jpg'],
+        pendingImages: ['p.jpg'],
+        id: 'r1',
+        arbitraryJunk: 42,
+      });
+      expect(sanitized).toEqual({ name: 'פסטה' });
+      expect(droppedKeys).toEqual(
+        expect.arrayContaining([
+          'authorId',
+          'userId',
+          'visibility',
+          'approved',
+          'toDelete',
+          'pendingImages',
+          'id',
+          'arbitraryJunk',
+        ]),
+      );
+    });
+
+    it('supports extraAllowedKeys for low-level service patch updates', () => {
+      const { sanitized, droppedKeys } = sanitizeRecipeContentChanges(
+        {
+          name: 'עוגה',
+          images: [{ id: 'i1' }],
+          visibility: 'published',
+          authorId: 'u-bad',
+        },
+        { extraAllowedKeys: RECIPE_SERVICE_UPDATE_FIELDS },
+      );
+      expect(sanitized).toEqual({
+        name: 'עוגה',
+        images: [{ id: 'i1' }],
+        visibility: 'published',
+      });
+      expect(droppedKeys).toEqual(['authorId']);
     });
   });
 });
