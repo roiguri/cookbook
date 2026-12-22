@@ -8,6 +8,7 @@ import {
   imageFileName,
   mediaFileName,
   mediaTypeOf,
+  sanitizeRecipeContentChanges,
   STAGE,
   submissionRecord,
   suggestionImagesFolder,
@@ -16,6 +17,7 @@ import {
   withModelFields,
 } from '@cookbook/core/recipe-model';
 import { buildApplyPayload } from '@cookbook/core/recipe-utils/recipe-diff-utils';
+import { assertValidMediaInstructions } from '@cookbook/core/recipe-utils/recipe-media-utils';
 import { rewriteStoragePaths } from '@cookbook/core/recipe-utils/storage-paths';
 import {
   createWriteBatch,
@@ -456,14 +458,25 @@ export async function createRecipeAtomic({
     }
 
     // 3. Build normalized Firestore recipe document
-    const baseModel = withModelFields(
-      stripUndefinedDeep({
-        ...recipeData,
-        authorId: uploadedBy,
-        visibility: directPublish ? VISIBILITY.PUBLISHED : VISIBILITY.PRIVATE,
-        stage: recipeData.stage || STAGE.TESTED,
-      }),
-    );
+    const { sanitized: safeRecipeData, droppedKeys: createDroppedKeys } =
+      sanitizeRecipeContentChanges(stripUndefinedDeep(recipeData), {
+        extraAllowedKeys: ['stage'],
+      });
+    if (createDroppedKeys.length > 0) {
+      console.warn(
+        `createRecipeAtomic: stripped disallowed fields: ${createDroppedKeys.join(', ')}`,
+      );
+    }
+    if (processedMedia.length > 0) {
+      assertValidMediaInstructions(processedMedia, 'createRecipeAtomic');
+    }
+
+    const baseModel = withModelFields({
+      ...safeRecipeData,
+      authorId: uploadedBy,
+      visibility: directPublish ? VISIBILITY.PUBLISHED : VISIBILITY.PRIVATE,
+      stage: safeRecipeData.stage || STAGE.TESTED,
+    });
 
     const recipePayload: Record<string, any> = stripUndefinedDeep({
       ...baseModel,
@@ -620,7 +633,15 @@ export async function updateRecipeWithAssets(
       }
     }
 
-    const docPayload: Record<string, any> = stripUndefinedDeep({ ...changes });
+    const { sanitized: safeChanges, droppedKeys: updateDroppedKeys } = sanitizeRecipeContentChanges(
+      stripUndefinedDeep({ ...changes }),
+    );
+    if (updateDroppedKeys.length > 0) {
+      console.warn(
+        `updateRecipeWithAssets: stripped disallowed fields: ${updateDroppedKeys.join(', ')}`,
+      );
+    }
+    const docPayload: Record<string, any> = { ...safeChanges };
 
     // Cleanly switch between flat & sectioned/staged formats via deleteField()
     if (Array.isArray(changes.ingredientSections) && changes.ingredientSections.length > 0) {
@@ -639,6 +660,7 @@ export async function updateRecipeWithAssets(
       docPayload.images = nextImages;
     }
     if (nextMedia !== undefined) {
+      assertValidMediaInstructions(nextMedia, 'updateRecipeWithAssets');
       docPayload.mediaInstructions = nextMedia;
     }
     if (directPublish === true) {
@@ -856,9 +878,18 @@ export const RecipeEditSuggestionService = {
         }
       }
 
+      const { sanitized: safeBaseFields, droppedKeys: suggDroppedKeys } =
+        sanitizeRecipeContentChanges(baseFields);
+      if (suggDroppedKeys.length > 0) {
+        console.warn(
+          `RecipeEditSuggestionService.create: stripped disallowed fields: ${suggDroppedKeys.join(', ')}`,
+        );
+      }
+      assertValidMediaInstructions(processedMedia, 'RecipeEditSuggestionService.create');
+
       // Full recipe snapshot — ALWAYS includes images[] & mediaInstructions[]
       const storedChanges = stripUndefinedDeep({
-        ...baseFields,
+        ...safeBaseFields,
         images: processedImages,
         mediaInstructions: processedMedia,
       });

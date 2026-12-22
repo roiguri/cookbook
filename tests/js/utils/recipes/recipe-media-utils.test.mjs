@@ -1,6 +1,9 @@
 import { jest } from '@jest/globals';
 
-let validateMediaFile, validateMediaInstructionData, generateMediaInstructionId;
+let validateMediaFile,
+  validateMediaInstructionData,
+  assertValidMediaInstructions,
+  generateMediaInstructionId;
 
 // Helper: create a fake File
 function createFakeFile(name = 'test.jpg', type = 'image/jpeg', size = 1000) {
@@ -24,6 +27,7 @@ describe('recipe-media-utils', () => {
     const utils = await import('src/js/utils/recipes/recipe-media-utils.js');
     validateMediaFile = utils.validateMediaFile;
     validateMediaInstructionData = utils.validateMediaInstructionData;
+    assertValidMediaInstructions = utils.assertValidMediaInstructions;
     generateMediaInstructionId = utils.generateMediaInstructionId;
   });
 
@@ -259,6 +263,40 @@ describe('recipe-media-utils', () => {
       const result = validateMediaInstructionData(invalidData);
       expect(result.valid).toBe(false);
       expect(result.errors.some((e) => e.includes("'caption'"))).toBe(true);
+    });
+
+    it('handles null or non-object entries without throwing TypeError (#473)', () => {
+      const result = validateMediaInstructionData([null, 'bad', []]);
+      expect(result.valid).toBe(false);
+      expect(result.errors).toHaveLength(3);
+    });
+  });
+
+  describe('assertValidMediaInstructions (#473)', () => {
+    it('does not throw for valid entries or an empty array', () => {
+      expect(() => assertValidMediaInstructions([], 'test')).not.toThrow();
+      expect(() =>
+        assertValidMediaInstructions(
+          [
+            {
+              id: 'm1',
+              path: 'recipes/r1/media-instructions/a.jpg',
+              caption: '',
+              type: 'image',
+              order: 0,
+              uploadedBy: 'u1',
+              uploadedAt: new Date(),
+            },
+          ],
+          'test',
+        ),
+      ).not.toThrow();
+    });
+
+    it('throws a descriptive error when an entry is invalid', () => {
+      expect(() => assertValidMediaInstructions([{ id: 'm1' }], 'RecipeService.update')).toThrow(
+        /Invalid mediaInstructions in RecipeService\.update/,
+      );
     });
   });
 

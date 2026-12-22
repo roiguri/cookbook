@@ -1,5 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { STAGE, VISIBILITY, withModelFields } from '@cookbook/core/recipe-model';
+import {
+  RECIPE_SERVICE_UPDATE_FIELDS,
+  sanitizeRecipeContentChanges,
+  STAGE,
+  VISIBILITY,
+  withModelFields,
+} from '@cookbook/core/recipe-model';
+import { assertValidMediaInstructions } from '@cookbook/core/recipe-utils/recipe-media-utils';
 import {
   deleteDocument,
   generateDocId,
@@ -304,6 +311,9 @@ export const RecipeService = {
     delete cleaned.id;
 
     const normalized = withModelFields(cleaned);
+    if (normalized.mediaInstructions !== undefined) {
+      assertValidMediaInstructions(normalized.mediaInstructions, 'RecipeService.create');
+    }
     const payload: Record<string, any> = {
       ...normalized,
       creationTime: normalized.creationTime ?? serverTimestamp(),
@@ -324,14 +334,24 @@ export const RecipeService = {
     const cleaned = stripUndefined(data);
     delete cleaned.id;
 
-    const keys = Object.keys(cleaned);
+    const { sanitized, droppedKeys } = sanitizeRecipeContentChanges(cleaned, {
+      extraAllowedKeys: RECIPE_SERVICE_UPDATE_FIELDS,
+    });
+    if (droppedKeys.length > 0) {
+      console.warn(`RecipeService.update: stripped disallowed fields: ${droppedKeys.join(', ')}`);
+    }
+    if (sanitized.mediaInstructions !== undefined) {
+      assertValidMediaInstructions(sanitized.mediaInstructions, 'RecipeService.update');
+    }
+
+    const keys = Object.keys(sanitized);
     const isStageOnlyUpdate =
       keys.length > 0 && keys.every((k) => k === 'stage' || k === 'testedAt');
 
     const payload = isStageOnlyUpdate
-      ? cleaned
+      ? sanitized
       : {
-          ...cleaned,
+          ...sanitized,
           updatedAt: serverTimestamp(),
         };
 

@@ -177,16 +177,38 @@ describe('RecipeService', () => {
     });
 
     it('uploads pending media and assembles sequential order', async () => {
+      const now = new Date();
       mediaInstructionServiceMocks.upload
-        .mockResolvedValueOnce({ id: 'm-1', path: 'mp/1', order: 0 })
-        .mockResolvedValueOnce({ id: 'm-2', path: 'mp/2', order: 0 });
+        .mockResolvedValueOnce({
+          id: 'm-1',
+          path: 'mp/1',
+          type: 'image',
+          order: 0,
+          uploadedBy: 'user-1',
+          uploadedAt: now,
+        })
+        .mockResolvedValueOnce({
+          id: 'm-2',
+          path: 'mp/2',
+          type: 'image',
+          order: 0,
+          uploadedBy: 'user-1',
+          uploadedAt: now,
+        });
       firestoreMocks.setDocument.mockResolvedValue();
 
       const result = await RecipeService.create({
         recipeData: { name: 'Cake', category: 'desserts' },
         mediaItemsOrdered: [
           { file: makeFile('m1.jpg'), caption: 'cap1' },
-          { id: 'existing-1', path: 'mp/existing', caption: 'cap-existing' },
+          {
+            id: 'existing-1',
+            path: 'mp/existing',
+            caption: 'cap-existing',
+            type: 'image',
+            uploadedBy: 'user-1',
+            uploadedAt: now,
+          },
           { file: makeFile('m2.jpg'), caption: 'cap2' },
         ],
         uploadedBy: 'user-1',
@@ -203,9 +225,17 @@ describe('RecipeService', () => {
     });
 
     it('skips failed media uploads but keeps successful ones', async () => {
+      const now = new Date();
       mediaInstructionServiceMocks.upload
         .mockRejectedValueOnce(new Error('boom'))
-        .mockResolvedValueOnce({ id: 'm-2', path: 'mp/2', order: 0 });
+        .mockResolvedValueOnce({
+          id: 'm-2',
+          path: 'mp/2',
+          type: 'image',
+          order: 0,
+          uploadedBy: 'user-1',
+          uploadedAt: now,
+        });
       firestoreMocks.setDocument.mockResolvedValue();
 
       const result = await RecipeService.create({
@@ -710,6 +740,56 @@ describe('RecipeService', () => {
 
       expect(errSpy).toHaveBeenCalled();
       errSpy.mockRestore();
+    });
+  });
+
+  describe('write guards (#315 & #473)', () => {
+    it('strips disallowed and privileged fields from RecipeService.update changes', async () => {
+      firestoreMocks.getDocument.mockResolvedValue({ id: 'recipe-9', name: 'Old' });
+      firestoreMocks.updateDocument.mockResolvedValue();
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await RecipeService.update('recipe-9', {
+        changes: {
+          name: 'Updated Draft',
+          authorId: 'attacker',
+          userId: 'attacker',
+          visibility: 'published',
+          approved: true,
+          toDelete: ['stale.jpg'],
+          unknownKey: 'nope',
+        },
+      });
+
+      expect(firestoreMocks.updateDocument).toHaveBeenCalledWith('recipes', 'recipe-9', {
+        name: 'Updated Draft',
+      });
+      expect(warnSpy).toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+
+    it('rejects invalid mediaInstructions before writing on RecipeService.create', async () => {
+      await expect(
+        RecipeService.create({
+          recipeData: { name: 'Cake', category: 'desserts' },
+          mediaItemsOrdered: [{ id: 'bad-1', path: '', caption: 'x', type: 'audio' }],
+          uploadedBy: 'user-1',
+        }),
+      ).rejects.toThrow(/Invalid mediaInstructions/);
+
+      expect(firestoreMocks.setDocument).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid mediaInstructions before writing on RecipeService.update', async () => {
+      firestoreMocks.getDocument.mockResolvedValue({ id: 'recipe-9', name: 'Old' });
+      await expect(
+        RecipeService.update('recipe-9', {
+          changes: { name: 'Cake' },
+          mediaItemsOrdered: [{ id: 'bad-1', path: 'mp/1', caption: 'x', type: 'image' }],
+        }),
+      ).rejects.toThrow(/Invalid mediaInstructions/);
+
+      expect(firestoreMocks.updateDocument).not.toHaveBeenCalled();
     });
   });
 });

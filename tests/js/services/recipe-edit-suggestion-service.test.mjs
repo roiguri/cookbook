@@ -180,11 +180,14 @@ describe('RecipeEditSuggestionService.create', () => {
   });
 
   it('uploads pending media items and records their paths', async () => {
+    const now = new Date();
     firestoreMocks.getDocument.mockResolvedValue({ id: 'r1', name: 'R', category: 'cat' });
     mediaInstructionServiceMocks.upload.mockResolvedValue({
       id: 'med-1',
       path: 'suggestions/sug-1/media/med-1_a.mp4',
       type: 'video',
+      uploadedBy: 'u1',
+      uploadedAt: now,
     });
 
     await RecipeEditSuggestionService.create({
@@ -193,7 +196,14 @@ describe('RecipeEditSuggestionService.create', () => {
       proposedChanges: { name: 'R', images: [] },
       mediaItemsOrdered: [
         { file: makeFile('a.mp4', 'video/mp4'), caption: 'step 1' },
-        { id: 'existing-media', path: 'recipes/r1/media-instructions/x.jpg', type: 'image' },
+        {
+          id: 'existing-media',
+          path: 'recipes/r1/media-instructions/x.jpg',
+          caption: '',
+          type: 'image',
+          uploadedBy: 'u1',
+          uploadedAt: now,
+        },
       ],
     });
 
@@ -373,5 +383,50 @@ describe('RecipeEditSuggestionService.reject', () => {
     await expect(RecipeEditSuggestionService.reject('missing')).rejects.toThrow(
       'Suggestion not found',
     );
+  });
+});
+
+describe('RecipeEditSuggestionService write guards (#315 & #473)', () => {
+  it('strips disallowed and privileged keys from proposedChanges', async () => {
+    firestoreMocks.getDocument.mockResolvedValue({ id: 'r1', name: 'Old', category: 'cat' });
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await RecipeEditSuggestionService.create({
+      recipeId: 'r1',
+      suggestedBy: 'u1',
+      proposedChanges: {
+        name: 'New',
+        authorId: 'attacker',
+        userId: 'attacker',
+        visibility: 'published',
+        approved: true,
+        pendingImages: ['bad'],
+        images: [],
+      },
+    });
+
+    const doc = firestoreMocks.setDocument.mock.calls[0][2];
+    expect(doc.proposedChanges).toEqual({
+      name: 'New',
+      images: [],
+      mediaInstructions: [],
+    });
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it('rejects invalid mediaInstructions before writing a suggestion', async () => {
+    firestoreMocks.getDocument.mockResolvedValue({ id: 'r1', name: 'Old', category: 'cat' });
+
+    await expect(
+      RecipeEditSuggestionService.create({
+        recipeId: 'r1',
+        suggestedBy: 'u1',
+        proposedChanges: { name: 'New', images: [] },
+        mediaItemsOrdered: [{ id: 'bad', path: '', type: 'image', caption: '' }],
+      }),
+    ).rejects.toThrow(/Invalid mediaInstructions/);
+
+    expect(firestoreMocks.setDocument).not.toHaveBeenCalled();
   });
 });

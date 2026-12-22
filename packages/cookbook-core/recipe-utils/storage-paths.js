@@ -7,10 +7,9 @@
  *   suggestions/{suggestionId}/media/{file}
  *   users/{uid}/recipes/{recipeId}/…          private recipes (release 3a)
  *
- * The resize extension writes `_400x400.webp` / `_1080x1080.webp` variants next to
- * each image. Before release 2b, recipe files lived under
- * `img/recipes/full/{category}/{recipeId}/` and `recipes/{recipeId}/media-instructions/`;
- * scripts/migrations/003-restructure-storage.mjs copies them to this layout.
+ * `resizeRecipeImage` writes `_400x400.webp` / `_1080x1080.webp` variants next to
+ * each image. Legacy pre-2b folders (`img/recipes/full/...` and
+ * `recipes/{recipeId}/media-instructions/`) were retired in Release 5 (#390).
  */
 
 // The folder builders live in the shared recipe model, so the recipe API uploads
@@ -23,18 +22,15 @@ export {
 } from '../recipe-model.js';
 
 /**
- * True when a string is a Storage path to recipe/suggestion files (current or
- * legacy layout), as opposed to a URL or a local preview.
+ * True when a string is a Storage path to recipe/suggestion files,
+ * as opposed to a URL or a local preview.
  * @param {*} value
  * @returns {boolean}
  */
 export function isRecipeStoragePath(value) {
   return (
     typeof value === 'string' &&
-    (value.startsWith('recipes/') ||
-      value.startsWith('suggestions/') ||
-      value.startsWith('users/') ||
-      value.startsWith('img/recipes/'))
+    (value.startsWith('recipes/') || value.startsWith('suggestions/') || value.startsWith('users/'))
   );
 }
 

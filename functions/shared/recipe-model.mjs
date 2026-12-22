@@ -277,6 +277,51 @@ export const RECIPE_CONTENT_FIELDS = Object.freeze([
   'relatedRecipes',
 ]);
 
+const RECIPE_CONTENT_FIELD_SET = new Set(RECIPE_CONTENT_FIELDS);
+
+/**
+ * Additional service-owned fields permitted on low-level patch updates
+ * (e.g., Mobile `RecipeService.update`), kept separate from user-supplied
+ * content changes.
+ */
+export const RECIPE_SERVICE_UPDATE_FIELDS = Object.freeze([
+  'images',
+  'mediaInstructions',
+  'visibility',
+  'stage',
+  'testedAt',
+]);
+
+/**
+ * Filter a caller-supplied recipe changes object against the canonical
+ * `RECIPE_CONTENT_FIELDS` allowlist (plus optional `extraAllowedKeys` for
+ * low-level service patch methods).
+ *
+ * Preserves partial updates (including incomplete drafts) and Firestore field
+ * sentinels such as `deleteField()`, while stripping privileged or unknown keys
+ * (e.g. `authorId`, `userId`, `visibility`, `approved`, `toDelete`, `id`).
+ *
+ * @param {Object | null | undefined} changes
+ * @param {{ extraAllowedKeys?: Iterable<string> }} [options]
+ * @returns {{ sanitized: Object, droppedKeys: string[] }}
+ */
+export function sanitizeRecipeContentChanges(changes, options = {}) {
+  const sanitized = {};
+  const droppedKeys = [];
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+    return { sanitized, droppedKeys };
+  }
+  const extra = options?.extraAllowedKeys ? new Set(options.extraAllowedKeys) : null;
+  for (const [key, value] of Object.entries(changes)) {
+    if (RECIPE_CONTENT_FIELD_SET.has(key) || (extra && extra.has(key))) {
+      sanitized[key] = value;
+    } else {
+      droppedKeys.push(key);
+    }
+  }
+  return { sanitized, droppedKeys };
+}
+
 // Sanity bounds for numbers sent by an API caller. Deliberately loose — they only
 // keep out values that would break display (e.g. 1e300 minutes), not long recipes.
 // Text length and list sizes are not limited; the request size cap covers abuse.

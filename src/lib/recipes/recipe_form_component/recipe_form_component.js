@@ -536,14 +536,13 @@ class RecipeFormComponent extends HTMLElement {
     }
     recipeData.mediaToDelete = mediaRemoved;
 
-    // Comments (optional).
+    // Comments (optional; always include even when empty so updates clear removed comments).
     const comments = f.comments.getValue();
-    if (comments && comments.length) recipeData.comments = comments;
+    recipeData.comments = Array.isArray(comments) ? comments : [];
 
-    // Attribution (bare input on the orchestrator).
+    // Attribution (bare input on the orchestrator; always include so clearing persists).
     if (this._attributionInput) {
-      const attribution = this._attributionInput.value.trim();
-      if (attribution) recipeData.attribution = attribution;
+      recipeData.attribution = this._attributionInput.value.trim();
     }
 
     // Related recipes (array of IDs).
