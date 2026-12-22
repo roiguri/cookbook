@@ -277,13 +277,10 @@ describe('photos of a shared private recipe', () => {
   });
 });
 
-describe('legacy trees (before 2b)', () => {
-  test('stay public to read', async () => {
-    await assertSucceeds(getBytes(ref(storage(null), LEGACY_IMAGE)));
-    await assertSucceeds(getBytes(ref(storage(null), LEGACY_MEDIA)));
-  });
-
-  test('no longer accept uploads or deletes from non-managers, the author included', async () => {
+describe('retired legacy trees (Release 5 cleanup, #390)', () => {
+  test('img/recipes/** is completely closed to reads and writes', async () => {
+    await assertFails(getBytes(ref(storage(null), LEGACY_IMAGE)));
+    await assertFails(getBytes(ref(storage(MANAGER), LEGACY_IMAGE)));
     await assertFails(
       uploadBytes(
         ref(storage(AUTHOR), 'img/recipes/full/breads/recipe1/new.jpg'),
@@ -292,6 +289,10 @@ describe('legacy trees (before 2b)', () => {
       ),
     );
     await assertFails(deleteObject(ref(storage(AUTHOR), LEGACY_IMAGE)));
+    await assertFails(deleteObject(ref(storage(MANAGER), LEGACY_IMAGE)));
+  });
+
+  test('recipes/{id}/media-instructions/ rejects uploads from non-managers', async () => {
     await assertFails(
       uploadBytes(
         ref(storage(AUTHOR), 'recipes/recipe1/media-instructions/new.jpg'),
@@ -299,11 +300,6 @@ describe('legacy trees (before 2b)', () => {
         meta(AUTHOR),
       ),
     );
-  });
-
-  test('managers can still clean them up', async () => {
-    await assertSucceeds(deleteObject(ref(storage(MANAGER), LEGACY_IMAGE)));
-    await assertSucceeds(deleteObject(ref(storage(MANAGER), LEGACY_MEDIA)));
   });
 });
 

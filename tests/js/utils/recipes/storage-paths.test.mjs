@@ -15,11 +15,11 @@ describe('storage-paths', () => {
     expect(suggestionMediaFolder('s1')).toBe('suggestions/s1/media');
   });
 
-  it('recognises current and legacy Storage paths, not URLs or previews', () => {
+  it('recognises current Storage paths, not legacy img/recipes/, URLs, or previews', () => {
     expect(isRecipeStoragePath('recipes/r1/images/a.jpg')).toBe(true);
     expect(isRecipeStoragePath('suggestions/s1/images/a.jpg')).toBe(true);
     expect(isRecipeStoragePath('users/u1/recipes/r1/images/a.jpg')).toBe(true);
-    expect(isRecipeStoragePath('img/recipes/full/mains/r1/a.jpg')).toBe(true);
+    expect(isRecipeStoragePath('img/recipes/full/mains/r1/a.jpg')).toBe(false);
     expect(isRecipeStoragePath('https://example.com/a.jpg')).toBe(false);
     expect(isRecipeStoragePath('blob:http://localhost/x')).toBe(false);
     expect(isRecipeStoragePath(undefined)).toBe(false);
