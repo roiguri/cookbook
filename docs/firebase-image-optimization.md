@@ -1,45 +1,23 @@
 # Firebase Image Optimization Setup
 
-This document describes the configuration, maintenance, and bulk processing of the "Resize Images" Firebase Extension used for recipe images.
+This document describes how recipe images are resized into WebP variants (`_400x400.webp` and `_1080x1080.webp`) and loaded at runtime.
 
-## 1. Extension Configuration
+## 1. Cloud Function (`resizeRecipeImage`)
 
-Install the [Resize Images](https://extensions.dev/extensions/firebase/storage-resize-images) extension in the Firebase Console with the following mandatory parameters:
+Replaces the legacy Firebase "Resize Images" extension (ahead of the Firebase Extensions shutdown on 2027-03-31, tracked in #390). Implemented in `functions/resize-images.js` and exported from `functions/index.js` as an `onObjectFinalized` v2 Storage trigger:
 
-- **Cloud Storage bucket:** `(your-default-bucket).appspot.com`
-- **Paths that contain images:** `img/recipes/full`
-- **Sizes of resized images:** `400x400,1080x1080`
-- **Sharp constructor options:** `{"fit": "inside"}`
-  - _Note: This ensures aspect ratio is preserved and images are not cropped._
-- **Image output options:** `{"webp": true}`
-- **Convert to preferred format:** `webp`
-- **Deletion of original file:** `Keep` (Crucial for the app's fallback logic).
-- **Make resized images public:** `False`
-- **Is WebP animated:** `False`
-- **Enable events:** `False`
+- **Watched path:** `recipes/{recipeId}/images/{fileName}`
+- **Generated sizes:** `400x400` and `1080x1080` (`fit: "inside"`, `withoutEnlargement: true`, EXIF auto-orient via `.rotate()`)
+- **Output format:** WebP (`image/webp`, quality 80, `Cache-Control: public, max-age=31536000`)
+- **Original file:** Kept intact for the app's fallback waterfall
+- **Loop protection:** Skips non-`image/*` files, filenames ending in `_400x400.webp` / `_1080x1080.webp`, and files with `customMetadata.resizedImage === "true"`
+- **Rule compatibility:** Copies `customMetadata.uploadedBy` from the original file so `storage.rules` continue to allow authors to delete their own thumbnails
 
-## 2. Bulk Triggering for Existing Images
+## 2. Cutover from the Legacy Extension
 
-The extension only triggers on **New Uploads** or **Overwrites**. Updating metadata (touching) is often insufficient for this specific extension. To process an entire existing library, use the following methods.
-
-### Cloud Shell Method
-
-This method forces a refresh by synchronizing your images through a temporary folder.
-
-1.  Open the [Google Cloud Console](https://console.cloud.google.com/).
-2.  Activate **Cloud Shell** (top right icon `>_`).
-3.  Run these commands (replace `BUCKET_NAME` with your actual bucket):
-
-```bash
-# 1. Create a temporary backup of your originals
-gsutil -m cp -r gs://BUCKET_NAME/img/recipes/full gs://BUCKET_NAME/img/recipes/backup
-
-# 2. Sync them back (This overwrites originals and triggers the extension)
-gsutil -m rsync -r gs://BUCKET_NAME/img/recipes/backup/full/ gs://BUCKET_NAME/img/recipes/full/
-
-# 3. Cleanup after verifying .webp files appear in Storage
-gsutil -m rm -r gs://BUCKET_NAME/img/recipes/backup
-```
+1. Deploy `resizeRecipeImage` to staging, upload a test recipe photo, and confirm `_400x400.webp` and `_1080x1080.webp` are created.
+2. Uninstall the Firebase Resize Images extension on staging.
+3. Repeat on production before 2027-03-31.
 
 ## 3. Runtime architecture
 

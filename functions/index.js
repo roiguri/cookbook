@@ -1,5 +1,6 @@
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onObjectFinalized } = require('firebase-functions/v2/storage');
 const { defineSecret } = require('firebase-functions/params');
 const {
   onDocumentCreated,
@@ -38,6 +39,7 @@ const {
   verifyWorkerToken,
 } = require('./social-import');
 const { syncRecipeStepTimers } = require('./step-timers');
+const { handleRecipeImageFinalized } = require('./resize-images');
 
 // Initialize Firebase Admin
 initializeApp();
@@ -899,6 +901,22 @@ exports.onRecipeStepTimersSync = onDocumentWritten(
       await syncRecipeStepTimers(afterSnap.data(), afterSnap.ref);
     } catch (err) {
       console.error(`[stepTimers] Failed to sync recipe ${event.params.recipeId}:`, err);
+    }
+  },
+);
+
+exports.resizeRecipeImage = onObjectFinalized(
+  {
+    memory: '512MiB',
+    timeoutSeconds: 60,
+  },
+  async (event) => {
+    const bucket = getStorage().bucket(event.data.bucket);
+    const result = await handleRecipeImageFinalized(event.data, bucket);
+    if (!result.skipped) {
+      console.log(
+        `[resizeRecipeImage] Generated ${result.generated.length} variants for ${event.data.name}`,
+      );
     }
   },
 );
