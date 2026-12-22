@@ -51,3 +51,44 @@ custom-modal:not(:defined) {
   display: none;
   visibility: hidden;
 }
+
+/* Stale-tab deploy update banner (#370) */
+.sw-update-banner {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md, 12px);
+  background: var(--primary-dark);
+  color: var(--surface-1);
+  box-shadow: var(--shadow-3);
+  font-size: 0.95rem;
+  direction: rtl;
+  max-width: calc(100vw - 32px);
+}
+
+.sw-update-banner__reload {
+  background: var(--surface-1);
+  color: var(--primary-dark);
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  padding: 6px 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sw-update-banner__dismiss {
+  background: transparent;
+  color: var(--surface-1);
+  border: none;
+  padding: 4px 6px;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+}

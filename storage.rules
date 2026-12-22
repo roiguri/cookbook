@@ -111,16 +111,6 @@ service firebase.storage {
     }
 
     // ========================================
-    // LEGACY RECIPE IMAGES (before release 2b; removed in the cleanup release)
-    // ========================================
-    // The app no longer writes here; public read, managers only write.
-    match /img/recipes/{allPaths=**} {
-      allow read: if true;
-      allow write: if isManager() && (request.resource == null || isValidMediaFile(request.resource));
-    }
-
-
-    // ========================================
     // USER AVATARS
     // ========================================
     // Stock avatars (static fixtures, uploaded from the console).
@@ -149,15 +139,6 @@ service firebase.storage {
     // ========================================
     match /grandmas_cookbook/{allPaths=**} {
       allow read: if isAuthenticated();
-    }
-
-    // ========================================
-    // LEGACY MEDIA INSTRUCTIONS (before release 2b; removed in the cleanup release)
-    // ========================================
-    // The app no longer writes here; kept readable until cleanup, managers only write.
-    match /recipes/{recipeId}/media-instructions/{fileName} {
-      allow read: if true;
-      allow write: if isManager();
     }
   }
 }

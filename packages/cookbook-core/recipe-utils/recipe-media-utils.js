@@ -64,11 +64,7 @@ export function validateMediaFile(file) {
 }
 
 /**
- * Validates media instructions array structure and data
- *
- * NOTE: This validation function is currently NOT used in production code.
- * It exists for potential future use and documents the expected data structure.
- * TODO(#473): Consider using this validation before saving to Firestore to catch data issues early.
+ * Validates media instructions array structure and data before Firestore writes.
  *
  * @param {Array<MediaInstruction>} mediaInstructions - Array of media instructions to validate
  * @returns {{ valid: boolean, errors: string[] }}
@@ -83,6 +79,11 @@ export function validateMediaInstructionData(mediaInstructions) {
 
   mediaInstructions.forEach((item, index) => {
     const prefix = `Item ${index}:`;
+
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      errors.push(`${prefix} Entry must be an object`);
+      return;
+    }
 
     // Required fields
     if (!item.id || typeof item.id !== 'string') {
@@ -109,6 +110,20 @@ export function validateMediaInstructionData(mediaInstructions) {
   });
 
   return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Asserts that `mediaInstructions` conforms to the stored media instruction shape,
+ * throwing a descriptive Error before any Firestore write occurs.
+ *
+ * @param {Array<MediaInstruction>} mediaInstructions
+ * @param {string} [context='recipe write']
+ */
+export function assertValidMediaInstructions(mediaInstructions, context = 'recipe write') {
+  const { valid, errors } = validateMediaInstructionData(mediaInstructions);
+  if (!valid) {
+    throw new Error(`Invalid mediaInstructions in ${context}: ${errors.join('; ')}`);
+  }
 }
 
 // --- ID Generation ---

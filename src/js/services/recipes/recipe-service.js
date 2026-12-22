@@ -5,7 +5,13 @@ import { FirestoreService } from '../_firebase/firestore-service.js';
 import { RecipeImageService } from './recipe-image-service.js';
 import { MediaInstructionService } from './media-instruction-service.js';
 import { captureError } from '../logger.js';
-import { VISIBILITY, STAGE, withModelFields } from '../../shared/recipe-model.js';
+import {
+  VISIBILITY,
+  STAGE,
+  withModelFields,
+  sanitizeRecipeContentChanges,
+} from '../../shared/recipe-model.js';
+import { assertValidMediaInstructions } from '../../utils/recipes/recipe-media-utils.js';
 
 /**
  * RecipeService — Recipe-Aware Service Layer
@@ -232,8 +238,20 @@ export class RecipeService {
       throw new Error('RecipeService.create: recipeData is required');
     }
     const recipeId = RecipeService.generateId();
-    const cleanedData = withModelFields(stripUndefined(recipeData));
+    const withModel = withModelFields(stripUndefined(recipeData));
+    const { sanitized: cleanedData, droppedKeys: createDroppedKeys } = sanitizeRecipeContentChanges(
+      withModel,
+      {
+        extraAllowedKeys: ['authorId', 'visibility', 'stage', 'testedAt'],
+      },
+    );
+    if (createDroppedKeys.length > 0) {
+      console.warn(
+        `RecipeService.create: stripped disallowed fields: ${createDroppedKeys.join(', ')}`,
+      );
+    }
     let uploadedImages = [];
+    let uploadedMediaPaths = [];
 
     try {
       if (Array.isArray(imagesToUpload) && imagesToUpload.length > 0) {
@@ -245,6 +263,7 @@ export class RecipeService {
         mediaItemsOrdered,
         uploadedBy,
       );
+      uploadedMediaPaths = mediaUploadResults.uploaded.map((u) => u.metadata?.path).filter(Boolean);
 
       const docPayload = { ...cleanedData };
       docPayload.creationTime = Timestamp.now();
@@ -252,6 +271,7 @@ export class RecipeService {
         docPayload.images = uploadedImages;
       }
       if (mediaInstructions.length > 0) {
+        assertValidMediaInstructions(mediaInstructions, 'RecipeService.create');
         docPayload.mediaInstructions = mediaInstructions;
       }
 
@@ -272,13 +292,20 @@ export class RecipeService {
 
       return { recipeId, mediaUploadResults };
     } catch (error) {
-      await Promise.all(
-        uploadedImages.map((img) =>
+      await Promise.all([
+        ...uploadedImages.map((img) =>
           RecipeImageService.deleteFiles(img).catch((e) =>
             console.warn('Failed to cleanup uploaded image on error:', e),
           ),
         ),
-      );
+        ...(uploadedMediaPaths.length > 0
+          ? [
+              MediaInstructionService.removeAll(uploadedMediaPaths.map((path) => ({ path }))).catch(
+                (e) => console.warn('Failed to cleanup uploaded media on error:', e),
+              ),
+            ]
+          : []),
+      ]);
       throw error;
     }
   }
@@ -398,10 +425,20 @@ export class RecipeService {
       mediaUploadResults = result.results;
     }
 
-    // 4. Build write payload — only include fields the caller asked us to touch.
-    const docPayload = { ...stripUndefined(changes) };
+    // 4. Build write payload — only include allowlisted content fields plus
+    // explicitly managed service fields.
+    const { sanitized: safeChanges, droppedKeys } = sanitizeRecipeContentChanges(
+      stripUndefined(changes),
+    );
+    if (droppedKeys.length > 0) {
+      console.warn(`RecipeService.update: stripped disallowed fields: ${droppedKeys.join(', ')}`);
+    }
+    const docPayload = { ...safeChanges };
     if (newImages !== undefined) docPayload.images = newImages;
-    if (mediaInstructions !== undefined) docPayload.mediaInstructions = mediaInstructions;
+    if (mediaInstructions !== undefined) {
+      assertValidMediaInstructions(mediaInstructions, 'RecipeService.update');
+      docPayload.mediaInstructions = mediaInstructions;
+    }
     if (publish !== undefined) {
       docPayload.visibility = publish ? VISIBILITY.PUBLISHED : VISIBILITY.PRIVATE;
     }
