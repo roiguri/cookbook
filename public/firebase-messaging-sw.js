@@ -9,7 +9,7 @@
 // registration URL's query string so this file stays free of hard-coded
 // values per-environment.
 
-const FIREBASE_VERSION = '11.6.1';
+const FIREBASE_VERSION = '13.5.1';
 
 importScripts(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app-compat.js`);
 importScripts(
