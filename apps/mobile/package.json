@@ -61,9 +61,6 @@
   },
   "overrides": {
     "cross-spawn": "^7.1.1",
-    "postcss": "^8.5.23",
-    "expo-router": {
-      "semver": "^7.8.6"
-    }
+    "postcss": "^8.5.23"
   }
 }
