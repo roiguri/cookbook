@@ -237,7 +237,7 @@ exports.extractRecipeFromUrl = onCall(
 
     try {
       new URL(url);
-    } catch (urlError) {
+    } catch {
       throw new HttpsError('invalid-argument', 'Invalid URL format provided.');
     }
 

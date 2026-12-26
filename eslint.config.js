@@ -1,4 +1,3 @@
-import importPlugin from 'eslint-plugin-import';
 import globals from 'globals';
 
 export default [
@@ -25,9 +24,6 @@ export default [
         ...globals.node,
         ...globals.es2021,
       },
-    },
-    plugins: {
-      import: importPlugin,
     },
     rules: {
       'no-restricted-imports': [
