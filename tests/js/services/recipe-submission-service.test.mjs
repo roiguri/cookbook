@@ -14,6 +14,7 @@ const firestoreMocks = {
 
 const recipeServiceMocks = {
   get: jest.fn(),
+  listMine: jest.fn(),
   update: jest.fn(),
   delete: jest.fn(),
 };
@@ -210,6 +211,47 @@ describe('RecipeSubmissionService', () => {
         where: [['authorId', '==', 'u1']],
       });
       expect(await RecipeSubmissionService.listForAuthor(null)).toEqual([]);
+    });
+  });
+
+  describe('deleteAllPrivateForAuthor (#381)', () => {
+    it('deletes every private recipe and leaves published recipes untouched', async () => {
+      recipeServiceMocks.listMine.mockResolvedValue([
+        { id: 'priv-1', visibility: 'private' },
+        { id: 'pub-1', visibility: 'published' },
+        { id: 'priv-2', visibility: 'private' },
+      ]);
+
+      const result = await RecipeSubmissionService.deleteAllPrivateForAuthor('u1');
+
+      expect(result).toEqual({ deleted: 2, failed: 0 });
+      expect(recipeServiceMocks.delete).toHaveBeenCalledWith('priv-1');
+      expect(recipeServiceMocks.delete).toHaveBeenCalledWith('priv-2');
+      expect(recipeServiceMocks.delete).not.toHaveBeenCalledWith('pub-1');
+      expect(shareMocks.removeAll).toHaveBeenCalledWith('priv-1', 'u1');
+      expect(shareMocks.removeAll).toHaveBeenCalledWith('priv-2', 'u1');
+    });
+
+    it('returns zero counts when authorId is missing', async () => {
+      expect(await RecipeSubmissionService.deleteAllPrivateForAuthor(null)).toEqual({
+        deleted: 0,
+        failed: 0,
+      });
+      expect(recipeServiceMocks.listMine).not.toHaveBeenCalled();
+    });
+
+    it('continues cleaning remaining private recipes if one delete fails', async () => {
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      recipeServiceMocks.listMine.mockResolvedValue([
+        { id: 'priv-1', visibility: 'private' },
+        { id: 'priv-2', visibility: 'private' },
+      ]);
+      recipeServiceMocks.delete.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce();
+
+      const result = await RecipeSubmissionService.deleteAllPrivateForAuthor('u1');
+      expect(result).toEqual({ deleted: 1, failed: 1 });
+      expect(warnSpy).toHaveBeenCalled();
+      warnSpy.mockRestore();
     });
   });
 });

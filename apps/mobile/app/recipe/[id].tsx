@@ -635,18 +635,38 @@ export default function RecipeDetailScreen() {
     if (!recipe?.id) return;
     setBusyAction('cancel-submit');
     try {
-      await RecipeSubmissionService.cancel(recipe.id);
-      setConfirmCancelSubOpen(false);
-      setActionsSheetOpen(false);
-      showToast('השליחה בוטלה', 'success');
-      await refreshSubmission();
+      if (isApproved) {
+        await RecipeSubmissionService.cancel(recipe.id);
+        setConfirmCancelSubOpen(false);
+        setActionsSheetOpen(false);
+        showToast('השליחה בוטלה', 'success');
+        await refreshSubmission();
+      } else {
+        await RecipeSubmissionService.deleteRecipe(recipe.id, {
+          authorId: recipe.authorId || uid || undefined,
+          images: recipe.images,
+        });
+        setConfirmCancelSubOpen(false);
+        setActionsSheetOpen(false);
+        showToast('ההצעה בוטלה ונמחקה', 'success');
+        router.back();
+      }
     } catch (err) {
       captureError(err, { service: 'recipeDetail', op: 'cancelSubmission', recipeId: recipe.id });
       showToast('לא הצלחנו לבטל את השליחה. נסו שוב.', 'error');
     } finally {
       setBusyAction(null);
     }
-  }, [recipe?.id, showToast, refreshSubmission]);
+  }, [
+    recipe?.id,
+    recipe?.authorId,
+    recipe?.images,
+    uid,
+    isApproved,
+    showToast,
+    refreshSubmission,
+    router,
+  ]);
 
   const handleConfirmDelete = useCallback(async () => {
     if (!recipe?.id) return;
@@ -1212,8 +1232,13 @@ export default function RecipeDetailScreen() {
       <ConfirmDialog
         visible={confirmCancelSubOpen}
         title="לבטל את השליחה?"
-        message="המתכון יוסר מתור האישור ויישאר פרטי בספרייה שלכם."
-        confirmLabel="ביטול השליחה"
+        message={
+          isApproved
+            ? 'המתכון יוסר מתור האישור ויישאר פרטי בספרייה שלכם.'
+            : 'הצעת המתכון והתמונות שלה יימחקו. אי אפשר לבטל את זה.'
+        }
+        confirmLabel={isApproved ? 'ביטול השליחה' : 'מחיקת ההצעה'}
+        destructive={!isApproved}
         cancelLabel="חזרה"
         loading={busyAction === 'cancel-submit'}
         confirmTestID="confirm-cancel-submission-btn"

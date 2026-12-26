@@ -329,4 +329,37 @@ export const RecipeSubmissionService = {
     await this.withdraw(recipeId);
     await RecipeShareService.removeAll(recipeId, resolvedAuthorId);
   },
+
+  /**
+   * Delete every private (unpublished) recipe authored by `authorId`, along
+   * with its Storage files, pending submission, and share records. Published
+   * family recipes are never touched. Used during account deletion (#381).
+   */
+  async deleteAllPrivateForAuthor(authorId: string): Promise<{ deleted: number; failed: number }> {
+    if (!authorId) return { deleted: 0, failed: 0 };
+    const mine = await RecipeService.listMine(authorId);
+    const privateRecipes = mine.filter((r) => r && r.visibility !== VISIBILITY.PUBLISHED);
+    let deleted = 0;
+    let failed = 0;
+    await Promise.all(
+      privateRecipes.map(async (recipe) => {
+        try {
+          await this.deleteRecipe(recipe.id, {
+            authorId,
+            images: recipe.images,
+          });
+          deleted += 1;
+        } catch (err) {
+          failed += 1;
+          captureError(err, {
+            service: 'recipeSubmission',
+            op: 'deleteAllPrivateForAuthor',
+            recipeId: recipe.id,
+            uid: authorId,
+          });
+        }
+      }),
+    );
+    return { deleted, failed };
+  },
 };

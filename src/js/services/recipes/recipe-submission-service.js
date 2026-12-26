@@ -206,6 +206,34 @@ export class RecipeSubmissionService {
   }
 
   /**
+   * Delete every private (unpublished) recipe authored by `authorId`, along
+   * with its Storage files, pending submission, and share records. Published
+   * family recipes are never touched. Used during account deletion (#381).
+   *
+   * @param {string} authorId
+   * @returns {Promise<{ deleted: number, failed: number }>}
+   */
+  static async deleteAllPrivateForAuthor(authorId) {
+    if (!authorId) return { deleted: 0, failed: 0 };
+    const mine = await RecipeService.listMine(authorId);
+    const privateRecipes = mine.filter((r) => r && r.visibility !== VISIBILITY.PUBLISHED);
+    let deleted = 0;
+    let failed = 0;
+    await Promise.all(
+      privateRecipes.map(async (recipe) => {
+        try {
+          await RecipeSubmissionService.deleteRecipe(recipe.id, { authorId });
+          deleted++;
+        } catch (error) {
+          failed++;
+          console.warn(`Failed to delete private recipe ${recipe.id} on account cleanup:`, error);
+        }
+      }),
+    );
+    return { deleted, failed };
+  }
+
+  /**
    * The author cancels a pending submission or removes a rejected one. Unlike
    * `withdraw`, failures are reported.
    * @param {string} recipeId
