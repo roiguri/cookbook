@@ -355,18 +355,30 @@ export default {
     cancelSubmissionBtn?.addEventListener('click', async () => {
       this.closeMenu();
       await this._componentsReady;
+      const hasLibrary = authService.isApproved();
       const confirmed = await this.getConfirmModal().confirm(
-        'המתכון יוסר מתור האישור ויישאר פרטי בספרייה שלכם.',
+        hasLibrary
+          ? 'המתכון יוסר מתור האישור ויישאר פרטי בספרייה שלכם.'
+          : 'הצעת המתכון והתמונות שלה יימחקו. אי אפשר לבטל את זה.',
         'לבטל את השליחה?',
-        'ביטול השליחה',
+        hasLibrary ? 'ביטול השליחה' : 'מחיקת ההצעה',
         'חזרה',
       );
       if (!confirmed) return;
       try {
-        await RecipeSubmissionService.cancel(currentId());
-        this._submissionFor = null;
-        showToast('השליחה בוטלה', 'success');
-        this.refreshMenu();
+        if (hasLibrary) {
+          await RecipeSubmissionService.cancel(currentId());
+          this._submissionFor = null;
+          showToast('השליחה בוטלה', 'success');
+          this.refreshMenu();
+        } else {
+          await RecipeSubmissionService.deleteRecipe(currentId(), {
+            authorId: this.currentRecipe?.authorId,
+          });
+          this._submissionFor = null;
+          showToast('ההצעה בוטלה ונמחקה', 'success');
+          window.spa?.router?.navigate('/');
+        }
       } catch (error) {
         console.error('Error cancelling submission:', error);
         showToast('לא הצלחנו לבטל את השליחה. נסו שוב.', 'error');
