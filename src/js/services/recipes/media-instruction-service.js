@@ -62,8 +62,7 @@ export class MediaInstructionService {
         throw new Error('Unable to determine media type');
       }
 
-      // TODO(#472): Implement progress tracking with Firebase Storage 'state_changed' listener
-      // For now, onProgress is accepted but not used (can be implemented later).
+      // Coarse 0 -> 100 progress; resumable byte-level tracking is intentionally omitted.
       if (typeof onProgress === 'function') onProgress(0);
 
       await StorageService.uploadFile(file, storagePath);
