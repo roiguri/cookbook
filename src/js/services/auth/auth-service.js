@@ -421,6 +421,13 @@ class AuthService {
       await import('../recipes/import-jobs-service.js')
         .then(({ ImportJobsService }) => ImportJobsService.deleteAllJobs(user.uid))
         .catch(() => {});
+      // Best-effort cleanup of the user's private (unpublished) recipes so none
+      // are left orphaned after account deletion (#381). Published recipes stay.
+      await import('../recipes/recipe-submission-service.js')
+        .then(({ RecipeSubmissionService }) =>
+          RecipeSubmissionService.deleteAllPrivateForAuthor(user.uid),
+        )
+        .catch(() => {});
       // Delete user document from Firestore
       await UserService.delete(user.uid);
       // Delete user from Firebase Auth

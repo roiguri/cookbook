@@ -379,6 +379,9 @@ export const AuthService = {
         import('../recipes/import-jobs-service').then(({ ImportJobsService }) =>
           ImportJobsService.deleteAllJobs(uid),
         ),
+        import('../recipes/recipe-submission-service').then(({ RecipeSubmissionService }) =>
+          RecipeSubmissionService.deleteAllPrivateForAuthor(uid),
+        ),
       ]);
       await UserService.delete(uid);
 
