@@ -163,7 +163,7 @@ async function extractRecipeFromVideo(url, options = {}) {
     if (error.message && error.message.includes('Could not extract')) {
       throw error;
     }
-    throw new Error('Failed to extract recipe from video');
+    throw new Error('Failed to extract recipe from video', { cause: error });
   }
 }
 

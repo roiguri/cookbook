@@ -39,7 +39,7 @@ async function extractRecipeFromImage(images) {
     if (error.message.includes('Could not extract')) {
       throw error;
     }
-    throw new Error('Failed to extract recipe from image');
+    throw new Error('Failed to extract recipe from image', { cause: error });
   }
 }
 

@@ -182,7 +182,6 @@ function mapWorkerErrorReason(errorReason) {
 }
 
 async function failImportJob({
-  db,
   jobRef,
   queueRef,
   uid,
