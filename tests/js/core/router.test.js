@@ -12,35 +12,18 @@ describe('AppRouter', () => {
   let mockAddEventListener;
   let mockRemoveEventListener;
   let mockDispatchEvent;
+  const nativeReplaceState = window.history.replaceState.bind(window.history);
+  const setLocationPath = (url) => nativeReplaceState({}, '', url);
 
   beforeEach(() => {
-    // 1. Mock window.history
+    // 1. Reset real JSDOM location to '/' before stubbing history methods
+    setLocationPath('/');
+
+    // 2. Mock window.history
     mockPushState = jest.fn();
     mockReplaceState = jest.fn();
-
-    if (!window.history) {
-      window.history = {};
-    }
-    window.history.pushState = mockPushState;
-    window.history.replaceState = mockReplaceState;
-
-    // 2. Mock window.location
-    try {
-      delete window.location;
-    } catch (e) {
-      // Ignore
-    }
-
-    window.location = {
-      pathname: '/',
-      search: '',
-      href: 'http://localhost/',
-      origin: 'http://localhost',
-      assign: jest.fn(),
-      replace: jest.fn(),
-      reload: jest.fn(),
-      toString: () => 'http://localhost/',
-    };
+    jest.spyOn(window.history, 'pushState').mockImplementation(mockPushState);
+    jest.spyOn(window.history, 'replaceState').mockImplementation(mockReplaceState);
 
     // 3. Mock window event listeners
     mockAddEventListener = jest.spyOn(window, 'addEventListener');
@@ -77,7 +60,7 @@ describe('AppRouter', () => {
     });
 
     test('should navigate to default route if current route is invalid', async () => {
-      window.location.pathname = '/invalid-route';
+      setLocationPath('/invalid-route');
       router.initialize();
       // Wait for async navigate triggered by initialize
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -86,7 +69,7 @@ describe('AppRouter', () => {
     });
 
     test('should execute matching route on init', () => {
-      window.location.pathname = '/test';
+      setLocationPath('/test');
       const handler = jest.fn();
       router.registerRoute('/test', handler);
       router.initialize();
@@ -157,7 +140,7 @@ describe('AppRouter', () => {
       router.registerRoute('/recipe/:id', handler);
       router.initialize();
 
-      window.location.pathname = '/recipe/123';
+      setLocationPath('/recipe/123');
       await router.navigate('/recipe/123');
 
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ id: '123' }));
@@ -209,8 +192,7 @@ describe('AppRouter', () => {
     });
 
     test('updateParams should update URL without navigation', () => {
-      window.location.pathname = '/search';
-      window.location.search = '';
+      setLocationPath('/search');
       router.currentRoute = '/search';
 
       router.updateParams({ q: 'updated' });
@@ -228,8 +210,7 @@ describe('AppRouter', () => {
     });
 
     test('updateCategoriesParams should update URL with correct parameters', () => {
-      window.location.pathname = '/categories';
-      window.location.search = '';
+      setLocationPath('/categories');
       router.currentRoute = '/categories';
 
       const activeFilters = { favoritesOnly: true };
