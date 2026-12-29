@@ -1,10 +1,23 @@
-const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
+const {
+  createClient,
+  DEFAULT_GEMINI_MODEL,
+  RECIPE_MAX_OUTPUT_TOKENS,
+  requireRecipeText,
+} = require('../client');
 const { RECIPE_SCHEMA, DATA_FORMATTING_RULES, validateRecipeData } = require('../recipe-schema');
 
 const INLINE_VIDEO_MAX_BYTES = 18 * 1024 * 1024;
 const CAPTION_MAX_CHARS = 6000;
 const FILE_ACTIVE_POLL_MS = 2000;
 const FILE_ACTIVE_MAX_WAIT_MS = 30000;
+
+function sanitizeCaption(caption) {
+  if (typeof caption !== 'string') return '';
+  return caption
+    .replace(/[\u2028\u2029]/g, '\n')
+    .trim()
+    .slice(0, CAPTION_MAX_CHARS);
+}
 
 function formatSocialAttribution(poster, url) {
   const cleanPoster = typeof poster === 'string' ? poster.trim() : '';
@@ -68,8 +81,7 @@ If the video and caption do not contain a recognizable recipe (no ingredients OR
  * @returns {Promise<Object | null>}
  */
 async function extractRecipeFromCaption({ caption, poster, url }) {
-  const cleanCaption =
-    typeof caption === 'string' ? caption.trim().slice(0, CAPTION_MAX_CHARS) : '';
+  const cleanCaption = sanitizeCaption(caption);
   if (cleanCaption.length < 30) {
     return null;
   }
@@ -88,6 +100,7 @@ ${cleanCaption}`;
     config: {
       responseMimeType: 'application/json',
       responseSchema: RECIPE_SCHEMA,
+      maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
     },
   });
 
@@ -136,8 +149,7 @@ async function extractRecipeFromUploadedVideo({
   }
 
   const client = createClient();
-  const cleanCaption =
-    typeof caption === 'string' ? caption.trim().slice(0, CAPTION_MAX_CHARS) : '';
+  const cleanCaption = sanitizeCaption(caption);
   const prompt = `${SOCIAL_VIDEO_EXTRACTION_PROMPT}
 
 POST METADATA:
@@ -181,6 +193,7 @@ ${cleanCaption || '(none)'}`;
       config: {
         responseMimeType: 'application/json',
         responseSchema: RECIPE_SCHEMA,
+        maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
       },
     });
 

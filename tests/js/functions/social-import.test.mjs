@@ -120,7 +120,9 @@ function makeMockStore({ jobs = {}, queue = {} } = {}) {
     async runTransaction(fn) {
       const tx = {
         get: (ref) => ref.get(),
+        set: (ref, data) => ref.set(data),
         update: (ref, patch) => ref.update(patch),
+        delete: (ref) => ref.delete(),
       };
       return fn(tx);
     },
@@ -222,14 +224,17 @@ describe('functions/social-import', () => {
       await expect(claimNextSocialJob({ db, bucket, now: () => FIXED_NOW })).resolves.toBeNull();
     });
 
-    it('claims oldest pending ticket, sets 2m lease, and returns signed upload URLs', async () => {
+    it('claims oldest pending ticket, sets 4m lease and leaseToken, and returns signed upload URLs', async () => {
       const { db, queueStore } = makeMockStore();
       const bucket = makeMockBucket();
+
+      expect(LEASE_MS).toBe(240 * 1000);
 
       await enqueueSocialImportJob(
         { uid: 'u1', jobId: 'j1', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
         { db, now: () => FIXED_NOW },
       );
+      expect(queueStore.get('j1').leaseToken).toBeNull();
 
       const claimed = await claimNextSocialJob({ db, bucket, now: () => FIXED_NOW });
       expect(claimed).toEqual({
@@ -237,6 +242,7 @@ describe('functions/social-import', () => {
         uid: 'u1',
         sourceUrl: 'https://www.instagram.com/reel/XYZ/',
         attempt: 1,
+        leaseToken: expect.any(String),
         paths: {
           cover: 'users/u1/import-temp/j1/cover.jpg',
           video: 'users/u1/import-temp/j1/video.mp4',
@@ -246,7 +252,9 @@ describe('functions/social-import', () => {
           video: 'https://storage.signed.test/users/u1/import-temp/j1/video.mp4',
         },
       });
+      expect(claimed.leaseToken.length).toBeGreaterThan(10);
       expect(queueStore.get('j1').status).toBe('claimed');
+      expect(queueStore.get('j1').leaseToken).toBe(claimed.leaseToken);
       expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + LEASE_MS);
     });
   });
@@ -307,30 +315,101 @@ describe('functions/social-import', () => {
       );
     });
 
-    it('requests video upload and extends lease when caption lacks a full recipe', async () => {
+    it('requests video upload, extends lease, and returns fresh videoUploadUrl when caption lacks a full recipe', async () => {
       const { db, queueStore } = makeMockStore({
         jobs: {
           'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
         },
         queue: {
-          j1: { uid: 'u1', jobId: 'j1', status: 'claimed', attempt: 1, leaseExpiresAt: FIXED_NOW },
+          j1: {
+            uid: 'u1',
+            jobId: 'j1',
+            status: 'claimed',
+            attempt: 1,
+            leaseToken: 'tok-1',
+            leaseExpiresAt: FIXED_NOW,
+          },
         },
       });
       const extractRecipeFromCaption = jest.fn(async () => null);
+      const signUploadUrl = jest.fn(async (p) => `https://fresh.signed.test/${p}`);
 
       const res = await submitSocialImportResult(
         {
           jobId: 'j1',
           uid: 'u1',
           phase: 'caption',
+          leaseToken: 'tok-1',
           caption: 'Watch the reel!',
           hasVideo: true,
         },
-        { db, bucket: makeMockBucket(), now: () => FIXED_NOW, extractRecipeFromCaption },
+        {
+          db,
+          bucket: makeMockBucket(),
+          now: () => makeTs(BASE_MS + 5000),
+          extractRecipeFromCaption,
+          signUploadUrl,
+        },
       );
 
-      expect(res).toEqual({ status: 'need_video' });
-      expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + LEASE_MS);
+      expect(res).toEqual({
+        status: 'need_video',
+        videoUploadUrl: 'https://fresh.signed.test/users/u1/import-temp/j1/video.mp4',
+      });
+      expect(queueStore.get('j1').status).toBe('claimed');
+      expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + 5000 + LEASE_MS);
+    });
+
+    it('restores claimed lease and returns fresh videoUploadUrl when caption extraction throws and hasVideo is true', async () => {
+      const { db, queueStore } = makeMockStore({
+        jobs: {
+          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+        },
+        queue: {
+          j1: {
+            uid: 'u1',
+            jobId: 'j1',
+            status: 'claimed',
+            attempt: 1,
+            leaseToken: 'tok-1',
+            leaseExpiresAt: FIXED_NOW,
+          },
+        },
+      });
+      const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const extractRecipeFromCaption = jest.fn(async () => {
+        throw new Error('Could not extract recipe - Gemini stopped early (MAX_TOKENS)');
+      });
+      const signUploadUrl = jest.fn(async (p) => `https://fresh-err.signed.test/${p}`);
+
+      try {
+        const res = await submitSocialImportResult(
+          {
+            jobId: 'j1',
+            uid: 'u1',
+            phase: 'caption',
+            leaseToken: 'tok-1',
+            caption: 'Long caption...',
+            hasVideo: true,
+          },
+          {
+            db,
+            bucket: makeMockBucket(),
+            now: () => makeTs(BASE_MS + 10_000),
+            extractRecipeFromCaption,
+            signUploadUrl,
+          },
+        );
+
+        expect(res).toEqual({
+          status: 'need_video',
+          videoUploadUrl: 'https://fresh-err.signed.test/users/u1/import-temp/j1/video.mp4',
+        });
+        expect(queueStore.get('j1').status).toBe('claimed');
+        expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + 10_000 + LEASE_MS);
+      } finally {
+        errSpy.mockRestore();
+      }
     });
 
     it('processes uploaded MP4, promotes cover into private draft, and deletes temporary MP4 and cover', async () => {
@@ -447,6 +526,271 @@ describe('functions/social-import', () => {
       expect(bucket.deleted).toEqual([coverPath, videoPath]);
       expect(queueStore.has('j1')).toBe(false);
     });
+
+    it('rejects mismatched leaseToken on submit start without deleting queue doc owned by another worker', async () => {
+      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
+      const { db, jobStore, queueStore, recipeStore } = makeMockStore({
+        jobs: {
+          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+        },
+        queue: {
+          j1: {
+            uid: 'u1',
+            jobId: 'j1',
+            status: 'claimed',
+            attempt: 2,
+            leaseToken: 'tok-attempt-2',
+            leaseExpiresAt: makeTs(BASE_MS + LEASE_MS),
+          },
+        },
+      });
+      const bucket = makeMockBucket({ [coverPath]: 'fake-jpg' });
+      const extractRecipeFromCaption = jest.fn();
+      const sendNotificationToUsers = jest.fn();
+
+      const res = await submitSocialImportResult(
+        {
+          jobId: 'j1',
+          uid: 'u1',
+          phase: 'caption',
+          leaseToken: 'tok-attempt-1',
+          caption: 'Full recipe...',
+          coverPath,
+        },
+        { db, bucket, now: () => FIXED_NOW, extractRecipeFromCaption, sendNotificationToUsers },
+      );
+
+      expect(res).toEqual({ status: 'stale' });
+      expect(extractRecipeFromCaption).not.toHaveBeenCalled();
+      expect(sendNotificationToUsers).not.toHaveBeenCalled();
+      expect(recipeStore.size).toBe(0);
+      expect(jobStore.get('u1/j1').status).toBe('processing');
+      expect(queueStore.get('j1').leaseToken).toBe('tok-attempt-2');
+      expect(bucket.deleted).toEqual([coverPath]);
+    });
+
+    it('supports backward-compatible omitted leaseToken only when queue doc is claimed, and rejects when pending', async () => {
+      const { db, queueStore } = makeMockStore({
+        jobs: {
+          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+        },
+        queue: {
+          j1: { uid: 'u1', jobId: 'j1', status: 'pending', attempt: 2, leaseToken: null },
+        },
+      });
+      const extractRecipeFromCaption = jest.fn();
+
+      const res = await submitSocialImportResult(
+        {
+          jobId: 'j1',
+          uid: 'u1',
+          phase: 'caption',
+          caption: 'Full recipe...',
+        },
+        { db, bucket: makeMockBucket(), now: () => FIXED_NOW, extractRecipeFromCaption },
+      );
+
+      expect(res).toEqual({ status: 'stale' });
+      expect(extractRecipeFromCaption).not.toHaveBeenCalled();
+      expect(queueStore.get('j1').status).toBe('pending');
+    });
+
+    it('refreshes lease on submit start and aborts without ghost draft if lease is lost during Gemini execution', async () => {
+      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
+      const videoPath = 'users/u1/import-temp/j1/video.mp4';
+      const { db, jobStore, queueStore, recipeStore } = makeMockStore({
+        jobs: {
+          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+        },
+        queue: {
+          j1: {
+            uid: 'u1',
+            jobId: 'j1',
+            status: 'claimed',
+            attempt: 1,
+            leaseToken: 'tok-1',
+            leaseExpiresAt: makeTs(BASE_MS + 1000),
+          },
+        },
+      });
+      const bucket = makeMockBucket({
+        [coverPath]: 'fake-jpg',
+        [videoPath]: 'fake-mp4',
+      });
+      const sendNotificationToUsers = jest.fn();
+
+      let leaseDuringGemini = null;
+      const extractRecipeFromUploadedVideo = jest.fn(async () => {
+        // Verify lease was refreshed on submit start before Gemini ran
+        leaseDuringGemini = queueStore.get('j1').leaseExpiresAt.toMillis();
+        // Simulate retry attempt 2 taking over while Gemini was running
+        queueStore.set('j1', {
+          uid: 'u1',
+          jobId: 'j1',
+          status: 'claimed',
+          attempt: 2,
+          leaseToken: 'tok-2',
+          leaseExpiresAt: makeTs(BASE_MS + 2 * LEASE_MS),
+        });
+        return { name: 'טיוטת רפאים' };
+      });
+
+      const res = await submitSocialImportResult(
+        {
+          jobId: 'j1',
+          uid: 'u1',
+          phase: 'video',
+          leaseToken: 'tok-1',
+          coverPath,
+          videoPath,
+        },
+        {
+          db,
+          bucket,
+          now: () => FIXED_NOW,
+          extractRecipeFromUploadedVideo,
+          sendNotificationToUsers,
+        },
+      );
+
+      expect(leaseDuringGemini).toBe(BASE_MS + LEASE_MS);
+      expect(res).toEqual({ status: 'stale' });
+      expect(recipeStore.size).toBe(0);
+      expect(jobStore.get('u1/j1').status).toBe('processing');
+      expect(queueStore.get('j1').leaseToken).toBe('tok-2');
+      expect(sendNotificationToUsers).not.toHaveBeenCalled();
+      expect(bucket.deleted).toEqual(expect.arrayContaining([coverPath, videoPath]));
+    });
+
+    it('does not fail job or delete queue doc when lease is lost during video error path', async () => {
+      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
+      const videoPath = 'users/u1/import-temp/j1/video.mp4';
+      const { db, jobStore, queueStore } = makeMockStore({
+        jobs: {
+          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+        },
+        queue: {
+          j1: {
+            uid: 'u1',
+            jobId: 'j1',
+            status: 'claimed',
+            attempt: 1,
+            leaseToken: 'tok-1',
+            leaseExpiresAt: makeTs(BASE_MS + 1000),
+          },
+        },
+      });
+      const bucket = makeMockBucket({ [videoPath]: 'fake-mp4', [coverPath]: 'fake-jpg' });
+      const sendNotificationToUsers = jest.fn();
+      const logFailedUrlExtraction = jest.fn();
+      const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      const extractRecipeFromUploadedVideo = jest.fn(async () => {
+        queueStore.set('j1', {
+          uid: 'u1',
+          jobId: 'j1',
+          status: 'claimed',
+          attempt: 2,
+          leaseToken: 'tok-2',
+          leaseExpiresAt: makeTs(BASE_MS + 2 * LEASE_MS),
+        });
+        throw new Error('Could not extract recipe - Gemini stopped early (MAX_TOKENS)');
+      });
+
+      try {
+        const res = await submitSocialImportResult(
+          {
+            jobId: 'j1',
+            uid: 'u1',
+            phase: 'video',
+            leaseToken: 'tok-1',
+            coverPath,
+            videoPath,
+          },
+          {
+            db,
+            bucket,
+            now: () => FIXED_NOW,
+            extractRecipeFromUploadedVideo,
+            sendNotificationToUsers,
+            logFailedUrlExtraction,
+          },
+        );
+
+        expect(res).toEqual({ status: 'stale' });
+        expect(jobStore.get('u1/j1').status).toBe('processing');
+        expect(queueStore.get('j1').leaseToken).toBe('tok-2');
+        expect(sendNotificationToUsers).not.toHaveBeenCalled();
+        expect(logFailedUrlExtraction).not.toHaveBeenCalled();
+        expect(bucket.deleted).toEqual(expect.arrayContaining([coverPath, videoPath]));
+      } finally {
+        errSpy.mockRestore();
+      }
+    });
+
+    it('returns stale instead of need_video if ownership was lost while caption ran', async () => {
+      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
+      const { db, queueStore } = makeMockStore({
+        jobs: {
+          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+        },
+        queue: {
+          j1: {
+            uid: 'u1',
+            jobId: 'j1',
+            status: 'claimed',
+            attempt: 1,
+            leaseToken: 'tok-1',
+            leaseExpiresAt: FIXED_NOW,
+          },
+        },
+      });
+      const bucket = makeMockBucket({ [coverPath]: 'fake-jpg' });
+      const extractRecipeFromCaption = jest.fn(async () => {
+        queueStore.set('j1', {
+          uid: 'u1',
+          jobId: 'j1',
+          status: 'pending',
+          attempt: 2,
+          leaseToken: null,
+        });
+        return null;
+      });
+
+      const res = await submitSocialImportResult(
+        {
+          jobId: 'j1',
+          uid: 'u1',
+          phase: 'caption',
+          leaseToken: 'tok-1',
+          coverPath,
+          hasVideo: true,
+        },
+        { db, bucket, now: () => FIXED_NOW, extractRecipeFromCaption },
+      );
+
+      expect(res).toEqual({ status: 'stale' });
+      expect(queueStore.get('j1').status).toBe('pending');
+      expect(bucket.deleted).toEqual([coverPath]);
+    });
+
+    it('does not delete queue doc owned by a different leaseToken even when job is not processing', async () => {
+      const { db, queueStore } = makeMockStore({
+        jobs: { 'u1/j1': { status: 'failed' } },
+        queue: {
+          j1: { uid: 'u1', jobId: 'j1', status: 'claimed', attempt: 2, leaseToken: 'tok-other' },
+        },
+      });
+
+      const res = await submitSocialImportResult(
+        { jobId: 'j1', uid: 'u1', phase: 'caption', leaseToken: 'tok-old' },
+        { db, bucket: makeMockBucket(), now: () => FIXED_NOW },
+      );
+
+      expect(res).toEqual({ status: 'cancelled' });
+      expect(queueStore.has('j1')).toBe(true);
+      expect(queueStore.get('j1').leaseToken).toBe('tok-other');
+    });
   });
 
   describe('sweepSocialImportQueue', () => {
@@ -504,7 +848,9 @@ describe('functions/social-import', () => {
       expect(queueStore.get('crash1')).toMatchObject({
         status: 'pending',
         attempt: 2,
+        createdAt: FIXED_NOW,
         leaseExpiresAt: null,
+        leaseToken: null,
       });
 
       expect(jobStore.get('u1/crash2')).toMatchObject({
@@ -513,6 +859,87 @@ describe('functions/social-import', () => {
       });
       expect(queueStore.has('crash2')).toBe(false);
       expect(sendNotificationToUsers).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives requeued jobs a fresh 180s unclaimed window so next sweep does not kill them as worker_offline', async () => {
+      const veryOldCreated = makeTs(BASE_MS - OFFLINE_TIMEOUT_MS - 60_000);
+      const expiredLease = makeTs(BASE_MS - 5000);
+      const { db, jobStore, queueStore } = makeMockStore({
+        jobs: { 'u1/retry1': { status: 'processing' } },
+        queue: {
+          retry1: {
+            uid: 'u1',
+            jobId: 'retry1',
+            status: 'claimed',
+            attempt: 1,
+            createdAt: veryOldCreated,
+            leaseExpiresAt: expiredLease,
+            leaseToken: 'tok-1',
+          },
+        },
+      });
+      const bucket = makeMockBucket();
+      const sendNotificationToUsers = jest.fn(async () => ({ sent: 1 }));
+
+      const firstSweep = await sweepSocialImportQueue({
+        db,
+        bucket,
+        now: () => FIXED_NOW,
+        sendNotificationToUsers,
+      });
+      expect(firstSweep).toEqual({ timedOutOffline: 0, requeued: 1, failedLease: 0 });
+      expect(queueStore.get('retry1').createdAt.toMillis()).toBe(BASE_MS);
+      expect(queueStore.get('retry1').leaseToken).toBeNull();
+
+      // 60s later (< OFFLINE_TIMEOUT_MS of 180s): must NOT be killed as worker_offline
+      const secondSweep = await sweepSocialImportQueue({
+        db,
+        bucket,
+        now: () => makeTs(BASE_MS + 60_000),
+        sendNotificationToUsers,
+      });
+      expect(secondSweep).toEqual({ timedOutOffline: 0, requeued: 0, failedLease: 0 });
+      expect(jobStore.get('u1/retry1').status).toBe('processing');
+      expect(queueStore.get('retry1').status).toBe('pending');
+      expect(sendNotificationToUsers).not.toHaveBeenCalled();
+    });
+
+    it('transactionally skips expired-lease requeue if worker concurrently refreshed its lease', async () => {
+      const expiredLease = makeTs(BASE_MS - 5000);
+      const { db, queueStore } = makeMockStore({
+        jobs: { 'u1/raced': { status: 'processing' } },
+        queue: {
+          raced: {
+            uid: 'u1',
+            jobId: 'raced',
+            status: 'claimed',
+            attempt: 1,
+            leaseExpiresAt: expiredLease,
+            leaseToken: 'tok-1',
+          },
+        },
+      });
+      const origRunTx = db.runTransaction.bind(db);
+      db.runTransaction = async (fn) => {
+        // Simulate worker refreshing its lease between query snapshot and transaction read
+        const cur = queueStore.get('raced');
+        queueStore.set('raced', { ...cur, leaseExpiresAt: makeTs(BASE_MS + LEASE_MS) });
+        return origRunTx(fn);
+      };
+
+      const summary = await sweepSocialImportQueue({
+        db,
+        bucket: makeMockBucket(),
+        now: () => FIXED_NOW,
+        sendNotificationToUsers: jest.fn(),
+      });
+
+      expect(summary).toEqual({ timedOutOffline: 0, requeued: 0, failedLease: 0 });
+      expect(queueStore.get('raced')).toMatchObject({
+        status: 'claimed',
+        attempt: 1,
+        leaseToken: 'tok-1',
+      });
     });
   });
 });

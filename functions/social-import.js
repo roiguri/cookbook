@@ -14,10 +14,47 @@ const { ERROR_MESSAGES, cleanupTempImages, isOwnedTempPath } = require('./import
 const { saveImportedDraftAndNotify } = require('./import-draft');
 
 const SOCIAL_QUEUE_COLLECTION = 'social_import_queue';
-const LEASE_MS = 120 * 1000;
+const LEASE_MS = 240 * 1000;
 const OFFLINE_TIMEOUT_MS = 180 * 1000;
 const MAX_ATTEMPTS = 2;
 const SIGNED_URL_TTL_MS = 5 * 60 * 1000;
+
+function toMillis(ts) {
+  if (ts == null) return null;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts === 'number') return ts;
+  return null;
+}
+
+function createUploadSigner({ bucket, nowFn, signUploadUrl }) {
+  if (signUploadUrl) return signUploadUrl;
+  return async (filePath) => {
+    if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
+      const encoded = encodeURIComponent(filePath);
+      return `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}/v0/b/${bucket.name}/o?uploadType=media&name=${encoded}`;
+    }
+    const now = nowFn();
+    const nowMs = toMillis(now) ?? Date.now();
+    const [url] = await bucket.file(filePath).getSignedUrl({
+      version: 'v4',
+      action: 'write',
+      expires: nowMs + SIGNED_URL_TTL_MS,
+    });
+    return url;
+  };
+}
+
+function hasQueueOwnership(queueSnap, providedLeaseToken) {
+  if (!queueSnap.exists) return false;
+  const queueData = queueSnap.data() || {};
+  if (queueData.status !== 'claimed') return false;
+  if (providedLeaseToken !== null) {
+    return Boolean(providedLeaseToken) && queueData.leaseToken === providedLeaseToken;
+  }
+  // Backward-compatible rolling deploy: older workers omit leaseToken,
+  // so still require the queue doc to exist and be actively claimed.
+  return true;
+}
 
 let cachedGeminiService = null;
 function getGeminiService() {
@@ -65,6 +102,7 @@ async function enqueueSocialImportJob({ uid, jobId, sourceUrl }, deps = {}) {
     updatedAt: now,
     claimedAt: null,
     leaseExpiresAt: null,
+    leaseToken: null,
   });
 
   return { status: 'queued_social', jobId };
@@ -97,17 +135,19 @@ async function claimNextSocialJob(deps = {}) {
       if (data.status !== 'pending') return null;
 
       const now = nowFn();
-      const nowMs = typeof now.toMillis === 'function' ? now.toMillis() : Date.now();
+      const nowMs = toMillis(now) ?? Date.now();
       const leaseExpiresAt = Timestamp.fromMillis(nowMs + LEASE_MS);
+      const leaseToken = crypto.randomUUID();
 
       tx.update(docSnap.ref, {
         status: 'claimed',
         claimedAt: now,
         updatedAt: now,
         leaseExpiresAt,
+        leaseToken,
       });
 
-      return { ...data, leaseExpiresAt };
+      return { ...data, leaseExpiresAt, leaseToken };
     });
 
     if (result) {
@@ -118,27 +158,14 @@ async function claimNextSocialJob(deps = {}) {
 
   if (!claimed) return null;
 
-  const { uid, jobId, sourceUrl, attempt = 1 } = claimed;
+  const { uid, jobId, sourceUrl, attempt = 1, leaseToken } = claimed;
   const coverPath = `users/${uid}/import-temp/${jobId}/cover.jpg`;
   const videoPath = `users/${uid}/import-temp/${jobId}/video.mp4`;
-  const now = nowFn();
-  const nowMs = typeof now.toMillis === 'function' ? now.toMillis() : Date.now();
-  const expires = nowMs + SIGNED_URL_TTL_MS;
-
-  const signUpload =
-    deps.signUploadUrl ||
-    (async (filePath) => {
-      if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
-        const encoded = encodeURIComponent(filePath);
-        return `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}/v0/b/${bucket.name}/o?uploadType=media&name=${encoded}`;
-      }
-      const [url] = await bucket.file(filePath).getSignedUrl({
-        version: 'v4',
-        action: 'write',
-        expires,
-      });
-      return url;
-    });
+  const signUpload = createUploadSigner({
+    bucket,
+    nowFn,
+    signUploadUrl: deps.signUploadUrl,
+  });
 
   const [coverUploadUrl, videoUploadUrl] = await Promise.all([
     signUpload(coverPath),
@@ -150,6 +177,7 @@ async function claimNextSocialJob(deps = {}) {
     uid,
     sourceUrl,
     attempt,
+    leaseToken,
     paths: {
       cover: coverPath,
       video: videoPath,
@@ -181,37 +209,7 @@ function mapWorkerErrorReason(errorReason) {
   };
 }
 
-async function failImportJob({
-  jobRef,
-  queueRef,
-  uid,
-  jobId,
-  errorCode,
-  errorMessage,
-  nowFn,
-  sendPush,
-  tempPaths,
-  bucket,
-}) {
-  const failedAt = nowFn();
-  await jobRef.update({
-    status: 'failed',
-    extractedData: null,
-    coverImagePath: null,
-    errorCode,
-    errorMessage,
-    updatedAt: failedAt,
-    completedAt: failedAt,
-  });
-
-  if (queueRef) {
-    await queueRef.delete().catch(() => {});
-  }
-
-  if (Array.isArray(tempPaths) && tempPaths.length > 0) {
-    await cleanupTempImages(uid, jobId, tempPaths, { bucket });
-  }
-
+async function notifyImportFailure({ uid, jobId, errorMessage, sendPush }) {
   try {
     await sendPush([uid], {
       title: 'לא הצלחנו לייבא את המתכון',
@@ -227,6 +225,56 @@ async function failImportJob({
   } catch (pushError) {
     console.error(`[social-import] failure push failed for ${uid}/${jobId}:`, pushError);
   }
+}
+
+async function failImportJob({
+  db,
+  jobRef,
+  queueRef,
+  uid,
+  jobId,
+  errorCode,
+  errorMessage,
+  providedLeaseToken = null,
+  nowFn,
+  sendPush,
+  tempPaths,
+  bucket,
+}) {
+  const committed = await db.runTransaction(async (tx) => {
+    const [freshJob, freshQueue] = await Promise.all([tx.get(jobRef), tx.get(queueRef)]);
+    if (
+      !freshJob.exists ||
+      freshJob.data()?.status !== 'processing' ||
+      !hasQueueOwnership(freshQueue, providedLeaseToken)
+    ) {
+      return false;
+    }
+    const failedAt = nowFn();
+    tx.update(jobRef, {
+      status: 'failed',
+      extractedData: null,
+      coverImagePath: null,
+      errorCode,
+      errorMessage,
+      updatedAt: failedAt,
+      completedAt: failedAt,
+    });
+    if (queueRef) {
+      tx.delete(queueRef);
+    }
+    return true;
+  });
+
+  if (Array.isArray(tempPaths) && tempPaths.length > 0) {
+    await cleanupTempImages(uid, jobId, tempPaths, { bucket });
+  }
+
+  if (!committed) {
+    return { status: 'stale' };
+  }
+
+  await notifyImportFailure({ uid, jobId, errorMessage, sendPush });
 
   return { status: 'failed', errorCode, errorMessage };
 }
@@ -241,9 +289,33 @@ async function completeImportJob({
   extractedData,
   sourceUrl,
   coverImagePath,
+  tempPaths = [],
+  providedLeaseToken = null,
   nowFn,
   sendPush,
 }) {
+  const [preJobSnap, preQueueSnap] = await Promise.all([jobRef.get(), queueRef.get()]);
+  if (
+    !preJobSnap.exists ||
+    preJobSnap.data()?.status !== 'processing' ||
+    !hasQueueOwnership(preQueueSnap, providedLeaseToken)
+  ) {
+    const toDelete = [...new Set([coverImagePath, ...tempPaths].filter(Boolean))];
+    if (toDelete.length > 0) {
+      await cleanupTempImages(uid, jobId, toDelete, { bucket });
+    }
+    return { status: 'stale' };
+  }
+
+  const verifyOwnership = async (tx) => {
+    const [txJobSnap, txQueueSnap] = await Promise.all([tx.get(jobRef), tx.get(queueRef)]);
+    return (
+      txJobSnap.exists &&
+      txJobSnap.data()?.status === 'processing' &&
+      hasQueueOwnership(txQueueSnap, providedLeaseToken)
+    );
+  };
+
   const result = await saveImportedDraftAndNotify({
     db,
     bucket,
@@ -256,7 +328,20 @@ async function completeImportJob({
     coverImagePath,
     nowFn,
     sendPush,
+    verifyOwnership,
   });
+
+  if (result.status === 'stale') {
+    const toDelete = [...new Set([coverImagePath, ...tempPaths].filter(Boolean))];
+    if (toDelete.length > 0) {
+      await cleanupTempImages(uid, jobId, toDelete, { bucket });
+    }
+    return { status: 'stale' };
+  }
+
+  if (tempPaths.length > 0) {
+    await cleanupTempImages(uid, jobId, tempPaths, { bucket });
+  }
 
   return { status: 'done', recipeId: result.recipeId, recipeName: result.recipeName };
 }
@@ -270,6 +355,11 @@ async function submitSocialImportResult(payload, deps = {}) {
   const nowFn = deps.now || (() => Timestamp.now());
   const sendPush = deps.sendNotificationToUsers || sendNotificationToUsers;
   const logFailedUrl = deps.logFailedUrlExtraction || null;
+  const signUpload = createUploadSigner({
+    bucket,
+    nowFn,
+    signUploadUrl: deps.signUploadUrl,
+  });
   const runCaption =
     deps.extractRecipeFromCaption || ((args) => getGeminiService().extractRecipeFromCaption(args));
   const runUploadedVideo =
@@ -280,6 +370,7 @@ async function submitSocialImportResult(payload, deps = {}) {
     jobId,
     uid,
     phase,
+    leaseToken,
     canonicalUrl = '',
     poster = '',
     caption = '',
@@ -295,37 +386,93 @@ async function submitSocialImportResult(payload, deps = {}) {
     throw new Error('Invalid social import submission payload');
   }
 
+  const providedLeaseToken =
+    leaseToken !== undefined && leaseToken !== null ? String(leaseToken) : null;
   const validCoverPath = isOwnedTempPath(uid, jobId, coverPath) ? coverPath : null;
   const validVideoPath = isOwnedTempPath(uid, jobId, videoPath) ? videoPath : null;
 
   const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
   const queueRef = db.collection(SOCIAL_QUEUE_COLLECTION).doc(jobId);
 
-  const jobSnap = await jobRef.get();
-  if (!jobSnap.exists || jobSnap.data()?.status !== 'processing') {
+  const startCheck = await db.runTransaction(async (tx) => {
+    const [jobSnap, queueSnap] = await Promise.all([tx.get(jobRef), tx.get(queueRef)]);
+    const jobData = jobSnap.exists ? jobSnap.data() || {} : null;
+    const jobIsProcessing = Boolean(jobData && jobData.status === 'processing');
+    const queueData = queueSnap.exists ? queueSnap.data() || {} : null;
+
+    if (!jobIsProcessing) {
+      const ownedByDifferentLease =
+        queueSnap.exists &&
+        queueData.status === 'claimed' &&
+        Boolean(queueData.leaseToken) &&
+        providedLeaseToken !== null &&
+        queueData.leaseToken !== providedLeaseToken;
+      if (queueSnap.exists && !ownedByDifferentLease) {
+        tx.delete(queueRef);
+      }
+      return { state: 'cancelled' };
+    }
+
+    if (!hasQueueOwnership(queueSnap, providedLeaseToken)) {
+      return { state: 'stale' };
+    }
+
+    const now = nowFn();
+    const nowMs = toMillis(now) ?? Date.now();
+    tx.update(queueRef, {
+      updatedAt: now,
+      leaseExpiresAt: Timestamp.fromMillis(nowMs + LEASE_MS),
+    });
+    return { state: 'owned', jobData };
+  });
+
+  if (startCheck.state !== 'owned') {
     const toDelete = [validCoverPath, validVideoPath].filter(Boolean);
     if (toDelete.length > 0) {
       await cleanupTempImages(uid, jobId, toDelete, { bucket });
     }
-    await queueRef.delete().catch(() => {});
-    return { status: 'cancelled' };
+    return { status: startCheck.state };
   }
 
-  const jobData = jobSnap.data() || {};
+  const jobData = startCheck.jobData || {};
   const effectiveUrl =
     (typeof canonicalUrl === 'string' && canonicalUrl.trim()) || jobData.sourceUrl || '';
 
+  async function transitionToNeedVideo() {
+    const refreshed = await db.runTransaction(async (tx) => {
+      const [freshJob, freshQueue] = await Promise.all([tx.get(jobRef), tx.get(queueRef)]);
+      if (
+        !freshJob.exists ||
+        freshJob.data()?.status !== 'processing' ||
+        !hasQueueOwnership(freshQueue, providedLeaseToken)
+      ) {
+        return { status: 'stale' };
+      }
+      const now = nowFn();
+      const nowMs = toMillis(now) ?? Date.now();
+      tx.update(queueRef, {
+        status: 'claimed',
+        updatedAt: now,
+        leaseExpiresAt: Timestamp.fromMillis(nowMs + LEASE_MS),
+      });
+      return { status: 'need_video' };
+    });
+
+    if (refreshed.status !== 'need_video') {
+      const toDelete = [validCoverPath, validVideoPath].filter(Boolean);
+      if (toDelete.length > 0) {
+        await cleanupTempImages(uid, jobId, toDelete, { bucket });
+      }
+      return refreshed;
+    }
+
+    const videoUploadUrl = await signUpload(`users/${uid}/import-temp/${jobId}/video.mp4`);
+    return { status: 'need_video', videoUploadUrl };
+  }
+
   if (phase === 'error') {
     const { errorCode, errorMessage } = mapWorkerErrorReason(errorReason);
-    if (effectiveUrl && typeof logFailedUrl === 'function') {
-      await logFailedUrl(
-        effectiveUrl,
-        new Error(errorDetail || errorReason || 'social worker error'),
-        uid,
-        'social',
-      );
-    }
-    return failImportJob({
+    const failRes = await failImportJob({
       db,
       jobRef,
       queueRef,
@@ -333,11 +480,21 @@ async function submitSocialImportResult(payload, deps = {}) {
       jobId,
       errorCode,
       errorMessage,
+      providedLeaseToken,
       nowFn,
       sendPush,
       tempPaths: [validCoverPath, validVideoPath].filter(Boolean),
       bucket,
     });
+    if (failRes.status === 'failed' && effectiveUrl && typeof logFailedUrl === 'function') {
+      await logFailedUrl(
+        effectiveUrl,
+        new Error(errorDetail || errorReason || 'social worker error'),
+        uid,
+        'social',
+      );
+    }
+    return failRes;
   }
 
   if (phase === 'caption') {
@@ -349,9 +506,6 @@ async function submitSocialImportResult(payload, deps = {}) {
       });
 
       if (extracted) {
-        if (validVideoPath) {
-          await cleanupTempImages(uid, jobId, [validVideoPath], { bucket });
-        }
         return completeImportJob({
           db,
           bucket,
@@ -362,21 +516,15 @@ async function submitSocialImportResult(payload, deps = {}) {
           extractedData: extracted,
           sourceUrl: effectiveUrl,
           coverImagePath: validCoverPath,
+          tempPaths: validVideoPath ? [validVideoPath] : [],
+          providedLeaseToken,
           nowFn,
           sendPush,
         });
       }
 
       if (hasVideo) {
-        const now = nowFn();
-        const nowMs = typeof now.toMillis === 'function' ? now.toMillis() : Date.now();
-        await queueRef
-          .update({
-            updatedAt: now,
-            leaseExpiresAt: Timestamp.fromMillis(nowMs + LEASE_MS),
-          })
-          .catch(() => {});
-        return { status: 'need_video' };
+        return transitionToNeedVideo();
       }
 
       return failImportJob({
@@ -387,6 +535,7 @@ async function submitSocialImportResult(payload, deps = {}) {
         jobId,
         errorCode: 'no_recipe',
         errorMessage: ERROR_MESSAGES.no_recipe,
+        providedLeaseToken,
         nowFn,
         sendPush,
         tempPaths: [validCoverPath].filter(Boolean),
@@ -395,20 +544,9 @@ async function submitSocialImportResult(payload, deps = {}) {
     } catch (error) {
       console.error(`[social-import] caption extraction failed for ${uid}/${jobId}:`, error);
       if (hasVideo) {
-        const now = nowFn();
-        const nowMs = typeof now.toMillis === 'function' ? now.toMillis() : Date.now();
-        await queueRef
-          .update({
-            updatedAt: now,
-            leaseExpiresAt: Timestamp.fromMillis(nowMs + LEASE_MS),
-          })
-          .catch(() => {});
-        return { status: 'need_video' };
+        return transitionToNeedVideo();
       }
-      if (effectiveUrl && typeof logFailedUrl === 'function') {
-        await logFailedUrl(effectiveUrl, error, uid, 'social');
-      }
-      return failImportJob({
+      const failRes = await failImportJob({
         db,
         jobRef,
         queueRef,
@@ -416,11 +554,16 @@ async function submitSocialImportResult(payload, deps = {}) {
         jobId,
         errorCode: 'fetch_failed',
         errorMessage: ERROR_MESSAGES.fetch_failed,
+        providedLeaseToken,
         nowFn,
         sendPush,
         tempPaths: [validCoverPath].filter(Boolean),
         bucket,
       });
+      if (failRes.status === 'failed' && effectiveUrl && typeof logFailedUrl === 'function') {
+        await logFailedUrl(effectiveUrl, error, uid, 'social');
+      }
+      return failRes;
     }
   }
 
@@ -434,6 +577,7 @@ async function submitSocialImportResult(payload, deps = {}) {
       jobId,
       errorCode: 'fetch_failed',
       errorMessage: ERROR_MESSAGES.fetch_failed,
+      providedLeaseToken,
       nowFn,
       sendPush,
       tempPaths: [validCoverPath].filter(Boolean),
@@ -461,6 +605,7 @@ async function submitSocialImportResult(payload, deps = {}) {
       extractedData: extracted,
       sourceUrl: effectiveUrl,
       coverImagePath: validCoverPath,
+      providedLeaseToken,
       nowFn,
       sendPush,
     });
@@ -474,11 +619,7 @@ async function submitSocialImportResult(payload, deps = {}) {
     const errorCode = isNoRecipe ? 'no_recipe' : 'fetch_failed';
     const errorMessage = ERROR_MESSAGES[errorCode];
 
-    if (effectiveUrl && typeof logFailedUrl === 'function') {
-      await logFailedUrl(effectiveUrl, error, uid, 'social');
-    }
-
-    return failImportJob({
+    const failRes = await failImportJob({
       db,
       jobRef,
       queueRef,
@@ -486,11 +627,16 @@ async function submitSocialImportResult(payload, deps = {}) {
       jobId,
       errorCode,
       errorMessage,
+      providedLeaseToken,
       nowFn,
       sendPush,
       tempPaths: [validCoverPath].filter(Boolean),
       bucket,
     });
+    if (failRes.status === 'failed' && effectiveUrl && typeof logFailedUrl === 'function') {
+      await logFailedUrl(effectiveUrl, error, uid, 'social');
+    }
+    return failRes;
   } finally {
     await cleanupTempImages(uid, jobId, [validVideoPath], { bucket });
   }
@@ -507,8 +653,9 @@ async function sweepSocialImportQueue(deps = {}) {
   const sendPush = deps.sendNotificationToUsers || sendNotificationToUsers;
 
   const now = nowFn();
-  const nowMs = typeof now.toMillis === 'function' ? now.toMillis() : Date.now();
-  const offlineCutoff = Timestamp.fromMillis(nowMs - OFFLINE_TIMEOUT_MS);
+  const nowMs = toMillis(now) ?? Date.now();
+  const offlineCutoffMs = nowMs - OFFLINE_TIMEOUT_MS;
+  const offlineCutoff = Timestamp.fromMillis(offlineCutoffMs);
 
   const summary = { timedOutOffline: 0, requeued: 0, failedLease: 0 };
 
@@ -521,31 +668,50 @@ async function sweepSocialImportQueue(deps = {}) {
     .get();
 
   for (const docSnap of stalePending.docs) {
-    const data = docSnap.data() || {};
-    const { uid, jobId } = data;
-    if (!uid || !jobId) {
-      await docSnap.ref.delete().catch(() => {});
-      continue;
-    }
-    const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
-    const jobSnap = await jobRef.get();
-    if (jobSnap.exists && jobSnap.data()?.status === 'processing') {
-      await failImportJob({
-        db,
-        jobRef,
-        queueRef: docSnap.ref,
-        uid,
-        jobId,
-        errorCode: 'worker_offline',
+    const outcome = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(docSnap.ref);
+      if (!fresh.exists) return { action: 'skipped' };
+      const data = fresh.data() || {};
+      const createdAtMs = toMillis(data.createdAt);
+      if (data.status !== 'pending' || createdAtMs == null || createdAtMs > offlineCutoffMs) {
+        return { action: 'skipped' };
+      }
+
+      const { uid, jobId } = data;
+      if (!uid || !jobId) {
+        tx.delete(docSnap.ref);
+        return { action: 'deleted_invalid' };
+      }
+
+      const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
+      const jobSnap = await tx.get(jobRef);
+      if (jobSnap.exists && jobSnap.data()?.status === 'processing') {
+        const failedAt = nowFn();
+        tx.update(jobRef, {
+          status: 'failed',
+          extractedData: null,
+          coverImagePath: null,
+          errorCode: 'worker_offline',
+          errorMessage: ERROR_MESSAGES.worker_offline,
+          updatedAt: failedAt,
+          completedAt: failedAt,
+        });
+        tx.delete(docSnap.ref);
+        return { action: 'timed_out_offline', uid, jobId };
+      }
+
+      tx.delete(docSnap.ref);
+      return { action: 'deleted_orphan' };
+    });
+
+    if (outcome.action === 'timed_out_offline') {
+      await notifyImportFailure({
+        uid: outcome.uid,
+        jobId: outcome.jobId,
         errorMessage: ERROR_MESSAGES.worker_offline,
-        nowFn,
         sendPush,
-        tempPaths: [],
-        bucket,
       });
       summary.timedOutOffline += 1;
-    } else {
-      await docSnap.ref.delete().catch(() => {});
     }
   }
 
@@ -558,45 +724,73 @@ async function sweepSocialImportQueue(deps = {}) {
     .get();
 
   for (const docSnap of expiredClaimed.docs) {
-    const data = docSnap.data() || {};
-    const { uid, jobId, attempt = 1 } = data;
-    if (!uid || !jobId) {
-      await docSnap.ref.delete().catch(() => {});
-      continue;
-    }
+    const outcome = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(docSnap.ref);
+      if (!fresh.exists) return { action: 'skipped' };
+      const data = fresh.data() || {};
+      const leaseExpiresAtMs = toMillis(data.leaseExpiresAt);
+      if (data.status !== 'claimed' || leaseExpiresAtMs == null || leaseExpiresAtMs > nowMs) {
+        return { action: 'skipped' };
+      }
 
-    const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
-    const jobSnap = await jobRef.get();
-    if (!jobSnap.exists || jobSnap.data()?.status !== 'processing') {
-      await docSnap.ref.delete().catch(() => {});
-      continue;
-    }
+      const { uid, jobId, attempt = 1 } = data;
+      if (!uid || !jobId) {
+        tx.delete(docSnap.ref);
+        return { action: 'deleted_invalid' };
+      }
 
-    if (attempt < MAX_ATTEMPTS) {
-      await docSnap.ref.update({
-        status: 'pending',
-        attempt: attempt + 1,
-        claimedAt: null,
-        leaseExpiresAt: null,
-        updatedAt: nowFn(),
-      });
-      summary.requeued += 1;
-    } else {
-      await failImportJob({
-        db,
-        jobRef,
-        queueRef: docSnap.ref,
-        uid,
-        jobId,
+      const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
+      const jobSnap = await tx.get(jobRef);
+      if (!jobSnap.exists || jobSnap.data()?.status !== 'processing') {
+        tx.delete(docSnap.ref);
+        return { action: 'deleted_orphan' };
+      }
+
+      if (attempt < MAX_ATTEMPTS) {
+        const requeueNow = nowFn();
+        tx.update(docSnap.ref, {
+          status: 'pending',
+          attempt: attempt + 1,
+          createdAt: requeueNow,
+          updatedAt: requeueNow,
+          claimedAt: null,
+          leaseExpiresAt: null,
+          leaseToken: null,
+        });
+        return { action: 'requeued' };
+      }
+
+      const failedAt = nowFn();
+      tx.update(jobRef, {
+        status: 'failed',
+        extractedData: null,
+        coverImagePath: null,
         errorCode: 'fetch_failed',
         errorMessage: ERROR_MESSAGES.fetch_failed,
-        nowFn,
-        sendPush,
-        tempPaths: [
-          `users/${uid}/import-temp/${jobId}/cover.jpg`,
-          `users/${uid}/import-temp/${jobId}/video.mp4`,
+        updatedAt: failedAt,
+        completedAt: failedAt,
+      });
+      tx.delete(docSnap.ref);
+      return { action: 'failed_lease', uid, jobId };
+    });
+
+    if (outcome.action === 'requeued') {
+      summary.requeued += 1;
+    } else if (outcome.action === 'failed_lease') {
+      await cleanupTempImages(
+        outcome.uid,
+        outcome.jobId,
+        [
+          `users/${outcome.uid}/import-temp/${outcome.jobId}/cover.jpg`,
+          `users/${outcome.uid}/import-temp/${outcome.jobId}/video.mp4`,
         ],
-        bucket,
+        { bucket },
+      );
+      await notifyImportFailure({
+        uid: outcome.uid,
+        jobId: outcome.jobId,
+        errorMessage: ERROR_MESSAGES.fetch_failed,
+        sendPush,
       });
       summary.failedLease += 1;
     }

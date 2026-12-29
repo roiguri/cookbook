@@ -1,4 +1,9 @@
-const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
+const {
+  createClient,
+  DEFAULT_GEMINI_MODEL,
+  RECIPE_MAX_OUTPUT_TOKENS,
+  requireRecipeText,
+} = require('../client');
 const { RECIPE_SCHEMA, URL_EXTRACTION_PROMPT, validateRecipeData } = require('../recipe-schema');
 
 /**
@@ -41,6 +46,7 @@ IMPORTANT: Return ONLY the JSON object, no markdown formatting or additional tex
       contents: [extractionPrompt],
       config: {
         tools: [{ urlContext: {} }],
+        maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
       },
     });
 
@@ -81,6 +87,7 @@ ${responseText}`,
           config: {
             responseMimeType: 'application/json',
             responseSchema: RECIPE_SCHEMA,
+            maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
           },
         });
 

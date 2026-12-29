@@ -115,13 +115,20 @@ class SocialImportWorker:
         job_id = job["jobId"]
         uid = job["uid"]
         source_url = job["sourceUrl"]
+        lease_token = job.get("leaseToken")
         paths = job.get("paths") or {}
         upload_urls = job.get("uploadUrls") or {}
+
+        def _with_lease(payload: dict) -> dict:
+            if lease_token:
+                return {**payload, "leaseToken": lease_token}
+            return payload
 
         logger.info("Claimed job %s (%s)", job_id, source_url)
 
         with make_work_dir() as work:
             outcome = extract_in_dir(source_url, work, cookies_file=self.cookies_file)
+            self._touch_health()
             if not outcome.ok:
                 logger.warning(
                     "Extraction failed for %s: %s (%s)",
@@ -130,15 +137,18 @@ class SocialImportWorker:
                     outcome.error_detail,
                 )
                 self._submit(
-                    {
-                        "jobId": job_id,
-                        "uid": uid,
-                        "phase": "error",
-                        "canonicalUrl": source_url,
-                        "errorReason": outcome.error_reason or "extractor_error",
-                        "errorDetail": outcome.error_detail or "",
-                    }
+                    _with_lease(
+                        {
+                            "jobId": job_id,
+                            "uid": uid,
+                            "phase": "error",
+                            "canonicalUrl": source_url,
+                            "errorReason": outcome.error_reason or "extractor_error",
+                            "errorDetail": outcome.error_detail or "",
+                        }
+                    )
                 )
+                self._touch_health()
                 return "error"
 
             cover_path = None
@@ -152,48 +162,58 @@ class SocialImportWorker:
                     cover_path = paths["cover"]
                 except Exception as exc:
                     logger.warning("Cover upload failed for %s (continuing): %s", job_id, exc)
+                self._touch_health()
 
             has_video = bool(outcome.video_path and upload_urls.get("video") and paths.get("video"))
             caption_res = self._submit(
-                {
-                    "jobId": job_id,
-                    "uid": uid,
-                    "phase": "caption",
-                    "canonicalUrl": outcome.canonical_url,
-                    "poster": outcome.poster,
-                    "caption": outcome.caption,
-                    "coverPath": cover_path,
-                    "hasVideo": has_video,
-                }
+                _with_lease(
+                    {
+                        "jobId": job_id,
+                        "uid": uid,
+                        "phase": "caption",
+                        "canonicalUrl": outcome.canonical_url,
+                        "poster": outcome.poster,
+                        "caption": outcome.caption,
+                        "coverPath": cover_path,
+                        "hasVideo": has_video,
+                    }
+                )
             )
+            self._touch_health()
             status = caption_res.get("status")
             if status != "need_video":
                 logger.info("Job %s completed in caption phase (%s)", job_id, status)
                 return status or "done"
 
-            if not outcome.video_path or not upload_urls.get("video") or not paths.get("video"):
+            video_upload_url = caption_res.get("videoUploadUrl") or upload_urls.get("video")
+            if not outcome.video_path or not video_upload_url or not paths.get("video"):
                 logger.warning("Job %s requested video but no local video available", job_id)
                 return "failed"
 
             logger.info("Caption incomplete for %s; uploading MP4 for video pass", job_id)
+            self._touch_health()
             self._upload_file(
-                upload_urls["video"],
+                video_upload_url,
                 outcome.video_path,
                 outcome.video_mime or "video/mp4",
             )
+            self._touch_health()
             video_res = self._submit(
-                {
-                    "jobId": job_id,
-                    "uid": uid,
-                    "phase": "video",
-                    "canonicalUrl": outcome.canonical_url,
-                    "poster": outcome.poster,
-                    "caption": outcome.caption,
-                    "coverPath": cover_path,
-                    "videoPath": paths["video"],
-                    "videoMimeType": outcome.video_mime or "video/mp4",
-                }
+                _with_lease(
+                    {
+                        "jobId": job_id,
+                        "uid": uid,
+                        "phase": "video",
+                        "canonicalUrl": outcome.canonical_url,
+                        "poster": outcome.poster,
+                        "caption": outcome.caption,
+                        "coverPath": cover_path,
+                        "videoPath": paths["video"],
+                        "videoMimeType": outcome.video_mime or "video/mp4",
+                    }
+                )
             )
+            self._touch_health()
             final_status = video_res.get("status") or "done"
             logger.info("Job %s completed in video phase (%s)", job_id, final_status)
             return final_status

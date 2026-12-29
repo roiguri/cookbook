@@ -103,11 +103,13 @@ describe('social import emulator E2E (triggers + HTTP worker bridge)', () => {
       uid,
       sourceUrl,
       attempt: 1,
+      leaseToken: expect.any(String),
       paths: {
         cover: `users/${uid}/import-temp/${jobId}/cover.jpg`,
         video: `users/${uid}/import-temp/${jobId}/video.mp4`,
       },
     });
+    expect(claimed.leaseToken.length).toBeGreaterThan(10);
     expect(claimed.uploadUrls.cover).toContain('cover.jpg');
     expect(claimed.uploadUrls.video).toContain('video.mp4');
 
@@ -118,7 +120,32 @@ describe('social import emulator E2E (triggers + HTTP worker bridge)', () => {
     });
     expect(poll2.status).toBe(204);
 
-    // 3. Worker submits login_required error -> job marked failed, queue deleted
+    // 2b. Submitting with a mismatched leaseToken returns stale and leaves job/queue intact
+    const staleRes = await fetch(SUBMIT_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${WORKER_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        jobId,
+        uid,
+        phase: 'error',
+        leaseToken: 'wrong-lease-token',
+        canonicalUrl: sourceUrl,
+        errorReason: 'login_required',
+        errorDetail: 'Stale worker attempt',
+      }),
+    });
+    expect(staleRes.status).toBe(200);
+    expect(await staleRes.json()).toEqual({ status: 'stale' });
+    const stillClaimed = await ctx.asAdmin((db) =>
+      getDoc(doc(db, 'social_import_queue', jobId)).then((s) => s.data()),
+    );
+    expect(stillClaimed.status).toBe('claimed');
+    expect(stillClaimed.leaseToken).toBe(claimed.leaseToken);
+
+    // 3. Worker submits login_required error with matching leaseToken -> job marked failed, queue deleted
     const errRes = await fetch(SUBMIT_URL, {
       method: 'POST',
       headers: {
@@ -129,6 +156,7 @@ describe('social import emulator E2E (triggers + HTTP worker bridge)', () => {
         jobId,
         uid,
         phase: 'error',
+        leaseToken: claimed.leaseToken,
         canonicalUrl: sourceUrl,
         errorReason: 'login_required',
         errorDetail: 'Empty media response',
