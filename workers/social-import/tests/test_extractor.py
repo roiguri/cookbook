@@ -257,14 +257,12 @@ class WorkerFlowTests(unittest.TestCase):
 
             self.assertEqual(status, "done")
             self.assertTrue(os.path.exists(health_path))
-            # Touched after extract, cover upload, caption submit, before/after video upload, video submit
+            # Touched after extract, cover upload, caption submit, video upload, and video submit
             self.assertGreaterEqual(touch_spy.call_count, 5)
-            # Refreshed videoUploadUrl from need_video response is preferred over initial claim URL
             self.assertEqual(session.put.call_args_list[0].args[0], "https://upload.test/cover")
             self.assertEqual(
                 session.put.call_args_list[1].args[0], "https://upload.test/video-refreshed"
             )
-            # leaseToken forwarded on both caption and video submit calls
             self.assertEqual(session.post.call_args_list[0].kwargs["json"]["leaseToken"], "lease-abc-123")
             self.assertEqual(session.post.call_args_list[1].kwargs["json"]["leaseToken"], "lease-abc-123")
 

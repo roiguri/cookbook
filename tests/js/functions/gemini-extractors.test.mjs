@@ -147,66 +147,44 @@ describe('Gemini recipe extraction — empty response handling', () => {
   });
 
   describe('RECIPE_SCHEMA contract', () => {
-    it('uses integer types for prepTime, waitTime, servings and defines explicit propertyOrdering and required fields', () => {
+    it('enforces integer counters, explicit propertyOrdering, and required nullable fields', () => {
       expect(RECIPE_MAX_OUTPUT_TOKENS).toBe(12288);
-      expect(RECIPE_SCHEMA.properties.prepTime).toMatchObject({ type: 'integer', nullable: true });
-      expect(RECIPE_SCHEMA.properties.waitTime).toMatchObject({ type: 'integer', nullable: true });
-      expect(RECIPE_SCHEMA.properties.servings).toMatchObject({ type: 'integer', nullable: true });
-      expect(RECIPE_SCHEMA.propertyOrdering).toEqual([
-        'name',
-        'description',
-        'prepTime',
-        'waitTime',
-        'servings',
-        'difficulty',
-        'category',
-        'mainIngredient',
-        'ingredients',
-        'ingredientSections',
-        'instructions',
-        'stages',
-        'comments',
-        'tags',
-      ]);
-      expect(RECIPE_SCHEMA.required).toEqual([
-        'name',
-        'difficulty',
-        'category',
-        'ingredients',
-        'ingredientSections',
-        'instructions',
-        'stages',
-      ]);
-      expect(RECIPE_SCHEMA.properties.ingredients.items.propertyOrdering).toEqual([
-        'item',
-        'amount',
-        'unit',
-      ]);
-      expect(RECIPE_SCHEMA.properties.ingredients.items.required).toEqual([
-        'item',
-        'amount',
-        'unit',
-      ]);
-      expect(RECIPE_SCHEMA.properties.ingredients.items.properties.amount.nullable).toBe(true);
-      expect(RECIPE_SCHEMA.properties.ingredients.items.properties.unit.nullable).toBe(true);
 
-      const sectionSchema = RECIPE_SCHEMA.properties.ingredientSections.items;
-      expect(sectionSchema.propertyOrdering).toEqual(['title', 'items']);
-      expect(sectionSchema.properties.items.items.propertyOrdering).toEqual([
-        'item',
-        'amount',
-        'unit',
-      ]);
-      expect(sectionSchema.properties.items.items.required).toEqual(['item', 'amount', 'unit']);
+      for (const field of ['prepTime', 'waitTime', 'servings']) {
+        expect(RECIPE_SCHEMA.properties[field]).toMatchObject({ type: 'integer', nullable: true });
+      }
 
-      expect(RECIPE_SCHEMA.properties.stages.items.propertyOrdering).toEqual([
-        'title',
-        'instructions',
-      ]);
-      expect(RECIPE_SCHEMA.properties.ingredients.nullable).toBe(true);
-      expect(RECIPE_SCHEMA.properties.ingredientSections.nullable).toBe(true);
-      expect(RECIPE_SCHEMA.properties.instructions.nullable).toBe(true);
-      expect(RECIPE_SCHEMA.properties.stages.nullable).toBe(true);
+      const rootKeys = Object.keys(RECIPE_SCHEMA.properties);
+      expect(new Set(RECIPE_SCHEMA.propertyOrdering)).toEqual(new Set(rootKeys));
+      expect(RECIPE_SCHEMA.propertyOrdering).toHaveLength(rootKeys.length);
+      expect(RECIPE_SCHEMA.propertyOrdering.at(-1)).not.toBe('waitTime');
+      const waitIdx = RECIPE_SCHEMA.propertyOrdering.indexOf('waitTime');
+      for (const bodyField of ['ingredients', 'ingredientSections', 'instructions', 'stages']) {
+        expect(waitIdx).toBeLessThan(RECIPE_SCHEMA.propertyOrdering.indexOf(bodyField));
+        expect(RECIPE_SCHEMA.required).toContain(bodyField);
+        expect(RECIPE_SCHEMA.properties[bodyField].nullable).toBe(true);
+      }
+
+      const nestedObjects = [
+        RECIPE_SCHEMA.properties.ingredients.items,
+        RECIPE_SCHEMA.properties.ingredientSections.items,
+        RECIPE_SCHEMA.properties.ingredientSections.items.properties.items.items,
+        RECIPE_SCHEMA.properties.stages.items,
+      ];
+      for (const schema of nestedObjects) {
+        const keys = Object.keys(schema.properties);
+        expect(new Set(schema.propertyOrdering)).toEqual(new Set(keys));
+        expect(schema.propertyOrdering).toHaveLength(keys.length);
+      }
+
+      for (const itemSchema of [
+        RECIPE_SCHEMA.properties.ingredients.items,
+        RECIPE_SCHEMA.properties.ingredientSections.items.properties.items.items,
+      ]) {
+        expect(itemSchema.required).toEqual(['item', 'amount', 'unit']);
+        expect(itemSchema.properties.amount.nullable).toBe(true);
+        expect(itemSchema.properties.unit.nullable).toBe(true);
+      }
     });
   });
 

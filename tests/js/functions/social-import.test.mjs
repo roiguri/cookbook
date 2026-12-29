@@ -161,6 +161,41 @@ function makeMockBucket(files = {}) {
   };
 }
 
+function leasePaths(jobId, leaseToken = null) {
+  const prefix = leaseToken
+    ? `users/u1/import-temp/${jobId}/${leaseToken}`
+    : `users/u1/import-temp/${jobId}`;
+  return { coverPath: `${prefix}/cover.jpg`, videoPath: `${prefix}/video.mp4` };
+}
+
+function makeClaimedJobFixture({
+  jobId = 'j1',
+  sourceUrl = 'https://www.instagram.com/reel/XYZ/',
+  jobStatus = 'processing',
+  queueStatus = 'claimed',
+  attempt = 1,
+  leaseToken = 'tok-1',
+  leaseExpiresAt = FIXED_NOW,
+  createdAt,
+  files = {},
+} = {}) {
+  const store = makeMockStore({
+    jobs: jobStatus ? { [`u1/${jobId}`]: { status: jobStatus, sourceUrl } } : {},
+    queue: {
+      [jobId]: {
+        uid: 'u1',
+        jobId,
+        status: queueStatus,
+        attempt,
+        leaseToken,
+        leaseExpiresAt,
+        ...(createdAt ? { createdAt } : {}),
+      },
+    },
+  });
+  return { ...store, bucket: makeMockBucket(files), ...leasePaths(jobId, leaseToken) };
+}
+
 describe('functions/social-import', () => {
   describe('verifyWorkerToken', () => {
     it('accepts matching Bearer token and rejects missing/wrong tokens', () => {
@@ -317,21 +352,7 @@ describe('functions/social-import', () => {
     });
 
     it('requests video upload, extends lease, and returns fresh videoUploadUrl when caption lacks a full recipe', async () => {
-      const { db, queueStore } = makeMockStore({
-        jobs: {
-          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
-        },
-        queue: {
-          j1: {
-            uid: 'u1',
-            jobId: 'j1',
-            status: 'claimed',
-            attempt: 1,
-            leaseToken: 'tok-1',
-            leaseExpiresAt: FIXED_NOW,
-          },
-        },
-      });
+      const { db, queueStore, bucket } = makeClaimedJobFixture();
       const extractRecipeFromCaption = jest.fn(async () => null);
       const signUploadUrl = jest.fn(async (p) => `https://fresh.signed.test/${p}`);
 
@@ -341,16 +362,10 @@ describe('functions/social-import', () => {
           uid: 'u1',
           phase: 'caption',
           leaseToken: 'tok-1',
-          caption: 'Watch the reel!',
+          caption: 'Watch!',
           hasVideo: true,
         },
-        {
-          db,
-          bucket: makeMockBucket(),
-          now: () => makeTs(BASE_MS + 5000),
-          extractRecipeFromCaption,
-          signUploadUrl,
-        },
+        { db, bucket, now: () => makeTs(BASE_MS + 5000), extractRecipeFromCaption, signUploadUrl },
       );
 
       expect(res).toEqual({
@@ -362,21 +377,7 @@ describe('functions/social-import', () => {
     });
 
     it('restores claimed lease and returns fresh videoUploadUrl when caption extraction throws and hasVideo is true', async () => {
-      const { db, queueStore } = makeMockStore({
-        jobs: {
-          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
-        },
-        queue: {
-          j1: {
-            uid: 'u1',
-            jobId: 'j1',
-            status: 'claimed',
-            attempt: 1,
-            leaseToken: 'tok-1',
-            leaseExpiresAt: FIXED_NOW,
-          },
-        },
-      });
+      const { db, queueStore, bucket } = makeClaimedJobFixture();
       const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       const extractRecipeFromCaption = jest.fn(async () => {
         throw new Error('Could not extract recipe - Gemini stopped early (MAX_TOKENS)');
@@ -390,12 +391,12 @@ describe('functions/social-import', () => {
             uid: 'u1',
             phase: 'caption',
             leaseToken: 'tok-1',
-            caption: 'Long caption...',
+            caption: 'Long...',
             hasVideo: true,
           },
           {
             db,
-            bucket: makeMockBucket(),
+            bucket,
             now: () => makeTs(BASE_MS + 10_000),
             extractRecipeFromCaption,
             signUploadUrl,
@@ -529,28 +530,17 @@ describe('functions/social-import', () => {
     });
 
     it('rejects mismatched leaseToken on submit start without deleting queue doc or active attempt temp files', async () => {
-      const attempt1Cover = 'users/u1/import-temp/j1/tok-attempt-1/cover.jpg';
-      const attempt2Cover = 'users/u1/import-temp/j1/tok-attempt-2/cover.jpg';
-      const attempt2Video = 'users/u1/import-temp/j1/tok-attempt-2/video.mp4';
-      const { db, jobStore, queueStore, recipeStore } = makeMockStore({
-        jobs: {
-          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+      const a1 = leasePaths('j1', 'tok-attempt-1');
+      const a2 = leasePaths('j1', 'tok-attempt-2');
+      const { db, jobStore, queueStore, recipeStore, bucket } = makeClaimedJobFixture({
+        attempt: 2,
+        leaseToken: 'tok-attempt-2',
+        leaseExpiresAt: makeTs(BASE_MS + LEASE_MS),
+        files: {
+          [a1.coverPath]: 'stale-jpg',
+          [a2.coverPath]: 'active-jpg',
+          [a2.videoPath]: 'active-mp4',
         },
-        queue: {
-          j1: {
-            uid: 'u1',
-            jobId: 'j1',
-            status: 'claimed',
-            attempt: 2,
-            leaseToken: 'tok-attempt-2',
-            leaseExpiresAt: makeTs(BASE_MS + LEASE_MS),
-          },
-        },
-      });
-      const bucket = makeMockBucket({
-        [attempt1Cover]: 'stale-jpg',
-        [attempt2Cover]: 'active-jpg',
-        [attempt2Video]: 'active-mp4',
       });
       const extractRecipeFromCaption = jest.fn();
       const sendNotificationToUsers = jest.fn();
@@ -561,8 +551,8 @@ describe('functions/social-import', () => {
           uid: 'u1',
           phase: 'caption',
           leaseToken: 'tok-attempt-1',
-          caption: 'Full recipe...',
-          coverPath: attempt1Cover,
+          caption: 'Full...',
+          coverPath: a1.coverPath,
         },
         { db, bucket, now: () => FIXED_NOW, extractRecipeFromCaption, sendNotificationToUsers },
       );
@@ -573,30 +563,22 @@ describe('functions/social-import', () => {
       expect(recipeStore.size).toBe(0);
       expect(jobStore.get('u1/j1').status).toBe('processing');
       expect(queueStore.get('j1').leaseToken).toBe('tok-attempt-2');
-      expect(bucket.deleted).toEqual([attempt1Cover]);
-      expect(bucket.deleted).not.toContain(attempt2Cover);
-      expect(bucket.deleted).not.toContain(attempt2Video);
+      expect(bucket.deleted).toEqual([a1.coverPath]);
+      expect(bucket.deleted).not.toContain(a2.coverPath);
+      expect(bucket.deleted).not.toContain(a2.videoPath);
     });
 
     it('supports backward-compatible omitted leaseToken only when queue doc is claimed, and rejects when pending', async () => {
-      const { db, queueStore } = makeMockStore({
-        jobs: {
-          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
-        },
-        queue: {
-          j1: { uid: 'u1', jobId: 'j1', status: 'pending', attempt: 2, leaseToken: null },
-        },
+      const { db, queueStore, bucket } = makeClaimedJobFixture({
+        queueStatus: 'pending',
+        attempt: 2,
+        leaseToken: null,
       });
       const extractRecipeFromCaption = jest.fn();
 
       const res = await submitSocialImportResult(
-        {
-          jobId: 'j1',
-          uid: 'u1',
-          phase: 'caption',
-          caption: 'Full recipe...',
-        },
-        { db, bucket: makeMockBucket(), now: () => FIXED_NOW, extractRecipeFromCaption },
+        { jobId: 'j1', uid: 'u1', phase: 'caption', caption: 'Full recipe...' },
+        { db, bucket, now: () => FIXED_NOW, extractRecipeFromCaption },
       );
 
       expect(res).toEqual({ status: 'stale' });
@@ -605,38 +587,22 @@ describe('functions/social-import', () => {
     });
 
     it('refreshes lease on submit start and aborts without ghost draft or wiping attempt 2 files if lease is lost during Gemini execution', async () => {
-      const attempt1Cover = 'users/u1/import-temp/j1/tok-1/cover.jpg';
-      const attempt1Video = 'users/u1/import-temp/j1/tok-1/video.mp4';
-      const attempt2Cover = 'users/u1/import-temp/j1/tok-2/cover.jpg';
-      const attempt2Video = 'users/u1/import-temp/j1/tok-2/video.mp4';
-      const { db, jobStore, queueStore, recipeStore } = makeMockStore({
-        jobs: {
-          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+      const a1 = leasePaths('j1', 'tok-1');
+      const a2 = leasePaths('j1', 'tok-2');
+      const { db, jobStore, queueStore, recipeStore, bucket } = makeClaimedJobFixture({
+        leaseExpiresAt: makeTs(BASE_MS + 1000),
+        files: {
+          [a1.coverPath]: 'stale-jpg',
+          [a1.videoPath]: 'stale-mp4',
+          [a2.coverPath]: 'active-jpg',
+          [a2.videoPath]: 'active-mp4',
         },
-        queue: {
-          j1: {
-            uid: 'u1',
-            jobId: 'j1',
-            status: 'claimed',
-            attempt: 1,
-            leaseToken: 'tok-1',
-            leaseExpiresAt: makeTs(BASE_MS + 1000),
-          },
-        },
-      });
-      const bucket = makeMockBucket({
-        [attempt1Cover]: 'stale-jpg',
-        [attempt1Video]: 'stale-mp4',
-        [attempt2Cover]: 'active-jpg',
-        [attempt2Video]: 'active-mp4',
       });
       const sendNotificationToUsers = jest.fn();
 
       let leaseDuringGemini = null;
       const extractRecipeFromUploadedVideo = jest.fn(async () => {
-        // Verify lease was refreshed on submit start before Gemini ran
         leaseDuringGemini = queueStore.get('j1').leaseExpiresAt.toMillis();
-        // Simulate retry attempt 2 taking over while Gemini was running
         queueStore.set('j1', {
           uid: 'u1',
           jobId: 'j1',
@@ -654,8 +620,8 @@ describe('functions/social-import', () => {
           uid: 'u1',
           phase: 'video',
           leaseToken: 'tok-1',
-          coverPath: attempt1Cover,
-          videoPath: attempt1Video,
+          coverPath: a1.coverPath,
+          videoPath: a1.videoPath,
         },
         {
           db,
@@ -672,36 +638,22 @@ describe('functions/social-import', () => {
       expect(jobStore.get('u1/j1').status).toBe('processing');
       expect(queueStore.get('j1').leaseToken).toBe('tok-2');
       expect(sendNotificationToUsers).not.toHaveBeenCalled();
-      expect(bucket.deleted).toEqual(expect.arrayContaining([attempt1Cover, attempt1Video]));
-      expect(bucket.deleted).not.toContain(attempt2Cover);
-      expect(bucket.deleted).not.toContain(attempt2Video);
+      expect(bucket.deleted).toEqual(expect.arrayContaining([a1.coverPath, a1.videoPath]));
+      expect(bucket.deleted).not.toContain(a2.coverPath);
+      expect(bucket.deleted).not.toContain(a2.videoPath);
     });
 
     it('does not fail job, delete queue doc, or touch attempt 2 files when lease is lost during video error path', async () => {
-      const attempt1Cover = 'users/u1/import-temp/j1/tok-1/cover.jpg';
-      const attempt1Video = 'users/u1/import-temp/j1/tok-1/video.mp4';
-      const attempt2Cover = 'users/u1/import-temp/j1/tok-2/cover.jpg';
-      const attempt2Video = 'users/u1/import-temp/j1/tok-2/video.mp4';
-      const { db, jobStore, queueStore } = makeMockStore({
-        jobs: {
-          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
+      const a1 = leasePaths('j1', 'tok-1');
+      const a2 = leasePaths('j1', 'tok-2');
+      const { db, jobStore, queueStore, bucket } = makeClaimedJobFixture({
+        leaseExpiresAt: makeTs(BASE_MS + 1000),
+        files: {
+          [a1.videoPath]: 'stale-mp4',
+          [a1.coverPath]: 'stale-jpg',
+          [a2.videoPath]: 'active-mp4',
+          [a2.coverPath]: 'active-jpg',
         },
-        queue: {
-          j1: {
-            uid: 'u1',
-            jobId: 'j1',
-            status: 'claimed',
-            attempt: 1,
-            leaseToken: 'tok-1',
-            leaseExpiresAt: makeTs(BASE_MS + 1000),
-          },
-        },
-      });
-      const bucket = makeMockBucket({
-        [attempt1Video]: 'stale-mp4',
-        [attempt1Cover]: 'stale-jpg',
-        [attempt2Video]: 'active-mp4',
-        [attempt2Cover]: 'active-jpg',
       });
       const sendNotificationToUsers = jest.fn();
       const logFailedUrlExtraction = jest.fn();
@@ -726,8 +678,8 @@ describe('functions/social-import', () => {
             uid: 'u1',
             phase: 'video',
             leaseToken: 'tok-1',
-            coverPath: attempt1Cover,
-            videoPath: attempt1Video,
+            coverPath: a1.coverPath,
+            videoPath: a1.videoPath,
           },
           {
             db,
@@ -744,32 +696,19 @@ describe('functions/social-import', () => {
         expect(queueStore.get('j1').leaseToken).toBe('tok-2');
         expect(sendNotificationToUsers).not.toHaveBeenCalled();
         expect(logFailedUrlExtraction).not.toHaveBeenCalled();
-        expect(bucket.deleted).toEqual(expect.arrayContaining([attempt1Cover, attempt1Video]));
-        expect(bucket.deleted).not.toContain(attempt2Cover);
-        expect(bucket.deleted).not.toContain(attempt2Video);
+        expect(bucket.deleted).toEqual(expect.arrayContaining([a1.coverPath, a1.videoPath]));
+        expect(bucket.deleted).not.toContain(a2.coverPath);
+        expect(bucket.deleted).not.toContain(a2.videoPath);
       } finally {
         errSpy.mockRestore();
       }
     });
 
     it('returns stale instead of need_video if ownership was lost while caption ran', async () => {
-      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
-      const { db, queueStore } = makeMockStore({
-        jobs: {
-          'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
-        },
-        queue: {
-          j1: {
-            uid: 'u1',
-            jobId: 'j1',
-            status: 'claimed',
-            attempt: 1,
-            leaseToken: 'tok-1',
-            leaseExpiresAt: FIXED_NOW,
-          },
-        },
+      const a1 = leasePaths('j1', 'tok-1');
+      const { db, queueStore, bucket } = makeClaimedJobFixture({
+        files: { [a1.coverPath]: 'fake-jpg' },
       });
-      const bucket = makeMockBucket({ [coverPath]: 'fake-jpg' });
       const extractRecipeFromCaption = jest.fn(async () => {
         queueStore.set('j1', {
           uid: 'u1',
@@ -787,7 +726,7 @@ describe('functions/social-import', () => {
           uid: 'u1',
           phase: 'caption',
           leaseToken: 'tok-1',
-          coverPath,
+          coverPath: a1.coverPath,
           hasVideo: true,
         },
         { db, bucket, now: () => FIXED_NOW, extractRecipeFromCaption },
@@ -795,20 +734,19 @@ describe('functions/social-import', () => {
 
       expect(res).toEqual({ status: 'stale' });
       expect(queueStore.get('j1').status).toBe('pending');
-      expect(bucket.deleted).toEqual([coverPath]);
+      expect(bucket.deleted).toEqual([a1.coverPath]);
     });
 
     it('does not delete queue doc owned by a different leaseToken even when job is not processing', async () => {
-      const { db, queueStore } = makeMockStore({
-        jobs: { 'u1/j1': { status: 'failed' } },
-        queue: {
-          j1: { uid: 'u1', jobId: 'j1', status: 'claimed', attempt: 2, leaseToken: 'tok-other' },
-        },
+      const { db, queueStore, bucket } = makeClaimedJobFixture({
+        jobStatus: 'failed',
+        attempt: 2,
+        leaseToken: 'tok-other',
       });
 
       const res = await submitSocialImportResult(
         { jobId: 'j1', uid: 'u1', phase: 'caption', leaseToken: 'tok-old' },
-        { db, bucket: makeMockBucket(), now: () => FIXED_NOW },
+        { db, bucket, now: () => FIXED_NOW },
       );
 
       expect(res).toEqual({ status: 'cancelled' });
@@ -892,24 +830,12 @@ describe('functions/social-import', () => {
       expect(sendNotificationToUsers).toHaveBeenCalledTimes(2);
     });
 
-    it('gives requeued jobs a fresh 180s unclaimed window so next sweep does not kill them as worker_offline', async () => {
-      const veryOldCreated = makeTs(BASE_MS - OFFLINE_TIMEOUT_MS - 60_000);
-      const expiredLease = makeTs(BASE_MS - 5000);
-      const { db, jobStore, queueStore } = makeMockStore({
-        jobs: { 'u1/retry1': { status: 'processing' } },
-        queue: {
-          retry1: {
-            uid: 'u1',
-            jobId: 'retry1',
-            status: 'claimed',
-            attempt: 1,
-            createdAt: veryOldCreated,
-            leaseExpiresAt: expiredLease,
-            leaseToken: 'tok-1',
-          },
-        },
+    it('gives requeued jobs a fresh 180s unclaimed window and cleans up attempt 1 lease temp files', async () => {
+      const { db, jobStore, queueStore, bucket, coverPath, videoPath } = makeClaimedJobFixture({
+        jobId: 'retry1',
+        createdAt: makeTs(BASE_MS - OFFLINE_TIMEOUT_MS - 60_000),
+        leaseExpiresAt: makeTs(BASE_MS - 5000),
       });
-      const bucket = makeMockBucket();
       const sendNotificationToUsers = jest.fn(async () => ({ sent: 1 }));
 
       const firstSweep = await sweepSocialImportQueue({
@@ -921,6 +847,7 @@ describe('functions/social-import', () => {
       expect(firstSweep).toEqual({ timedOutOffline: 0, requeued: 1, failedLease: 0 });
       expect(queueStore.get('retry1').createdAt.toMillis()).toBe(BASE_MS);
       expect(queueStore.get('retry1').leaseToken).toBeNull();
+      expect(bucket.deleted).toEqual(expect.arrayContaining([coverPath, videoPath]));
 
       // 60s later (< OFFLINE_TIMEOUT_MS of 180s): must NOT be killed as worker_offline
       const secondSweep = await sweepSocialImportQueue({
@@ -936,23 +863,12 @@ describe('functions/social-import', () => {
     });
 
     it('transactionally skips expired-lease requeue if worker concurrently refreshed its lease', async () => {
-      const expiredLease = makeTs(BASE_MS - 5000);
-      const { db, queueStore } = makeMockStore({
-        jobs: { 'u1/raced': { status: 'processing' } },
-        queue: {
-          raced: {
-            uid: 'u1',
-            jobId: 'raced',
-            status: 'claimed',
-            attempt: 1,
-            leaseExpiresAt: expiredLease,
-            leaseToken: 'tok-1',
-          },
-        },
+      const { db, queueStore, bucket } = makeClaimedJobFixture({
+        jobId: 'raced',
+        leaseExpiresAt: makeTs(BASE_MS - 5000),
       });
       const origRunTx = db.runTransaction.bind(db);
       db.runTransaction = async (fn) => {
-        // Simulate worker refreshing its lease between query snapshot and transaction read
         const cur = queueStore.get('raced');
         queueStore.set('raced', { ...cur, leaseExpiresAt: makeTs(BASE_MS + LEASE_MS) });
         return origRunTx(fn);
@@ -960,7 +876,7 @@ describe('functions/social-import', () => {
 
       const summary = await sweepSocialImportQueue({
         db,
-        bucket: makeMockBucket(),
+        bucket,
         now: () => FIXED_NOW,
         sendNotificationToUsers: jest.fn(),
       });

@@ -101,11 +101,12 @@ class SocialImportWorker:
             )
         resp.raise_for_status()
 
-    def _submit(self, payload: dict) -> dict:
+    def _submit(self, payload: dict, *, lease_token: Optional[str] = None) -> dict:
+        body = {**payload, "leaseToken": lease_token} if lease_token else payload
         resp = self.session.post(
             f"{self.base_url}/socialImportSubmit",
             headers=self._headers(),
-            json=payload,
+            json=body,
             timeout=SUBMIT_TIMEOUT_S,
         )
         resp.raise_for_status()
@@ -118,11 +119,6 @@ class SocialImportWorker:
         lease_token = job.get("leaseToken")
         paths = job.get("paths") or {}
         upload_urls = job.get("uploadUrls") or {}
-
-        def _with_lease(payload: dict) -> dict:
-            if lease_token:
-                return {**payload, "leaseToken": lease_token}
-            return payload
 
         logger.info("Claimed job %s (%s)", job_id, source_url)
 
@@ -137,16 +133,15 @@ class SocialImportWorker:
                     outcome.error_detail,
                 )
                 self._submit(
-                    _with_lease(
-                        {
-                            "jobId": job_id,
-                            "uid": uid,
-                            "phase": "error",
-                            "canonicalUrl": source_url,
-                            "errorReason": outcome.error_reason or "extractor_error",
-                            "errorDetail": outcome.error_detail or "",
-                        }
-                    )
+                    {
+                        "jobId": job_id,
+                        "uid": uid,
+                        "phase": "error",
+                        "canonicalUrl": source_url,
+                        "errorReason": outcome.error_reason or "extractor_error",
+                        "errorDetail": outcome.error_detail or "",
+                    },
+                    lease_token=lease_token,
                 )
                 self._touch_health()
                 return "error"
@@ -166,18 +161,17 @@ class SocialImportWorker:
 
             has_video = bool(outcome.video_path and upload_urls.get("video") and paths.get("video"))
             caption_res = self._submit(
-                _with_lease(
-                    {
-                        "jobId": job_id,
-                        "uid": uid,
-                        "phase": "caption",
-                        "canonicalUrl": outcome.canonical_url,
-                        "poster": outcome.poster,
-                        "caption": outcome.caption,
-                        "coverPath": cover_path,
-                        "hasVideo": has_video,
-                    }
-                )
+                {
+                    "jobId": job_id,
+                    "uid": uid,
+                    "phase": "caption",
+                    "canonicalUrl": outcome.canonical_url,
+                    "poster": outcome.poster,
+                    "caption": outcome.caption,
+                    "coverPath": cover_path,
+                    "hasVideo": has_video,
+                },
+                lease_token=lease_token,
             )
             self._touch_health()
             status = caption_res.get("status")
@@ -191,7 +185,6 @@ class SocialImportWorker:
                 return "failed"
 
             logger.info("Caption incomplete for %s; uploading MP4 for video pass", job_id)
-            self._touch_health()
             self._upload_file(
                 video_upload_url,
                 outcome.video_path,
@@ -199,19 +192,18 @@ class SocialImportWorker:
             )
             self._touch_health()
             video_res = self._submit(
-                _with_lease(
-                    {
-                        "jobId": job_id,
-                        "uid": uid,
-                        "phase": "video",
-                        "canonicalUrl": outcome.canonical_url,
-                        "poster": outcome.poster,
-                        "caption": outcome.caption,
-                        "coverPath": cover_path,
-                        "videoPath": paths["video"],
-                        "videoMimeType": outcome.video_mime or "video/mp4",
-                    }
-                )
+                {
+                    "jobId": job_id,
+                    "uid": uid,
+                    "phase": "video",
+                    "canonicalUrl": outcome.canonical_url,
+                    "poster": outcome.poster,
+                    "caption": outcome.caption,
+                    "coverPath": cover_path,
+                    "videoPath": paths["video"],
+                    "videoMimeType": outcome.video_mime or "video/mp4",
+                },
+                lease_token=lease_token,
             )
             self._touch_health()
             final_status = video_res.get("status") or "done"

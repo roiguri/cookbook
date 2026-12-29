@@ -236,6 +236,31 @@ async function notifyImportFailure({ uid, jobId, errorMessage, sendPush }) {
   }
 }
 
+function isOwnedByDifferentLease(queueSnap, providedLeaseToken) {
+  if (!queueSnap.exists || providedLeaseToken === null) return false;
+  const queueData = queueSnap.data() || {};
+  return (
+    queueData.status === 'claimed' &&
+    Boolean(queueData.leaseToken) &&
+    queueData.leaseToken !== providedLeaseToken
+  );
+}
+
+function markJobFailedInTx(tx, jobRef, queueRef, errorCode, errorMessage, failedAt) {
+  tx.update(jobRef, {
+    status: 'failed',
+    extractedData: null,
+    coverImagePath: null,
+    errorCode,
+    errorMessage,
+    updatedAt: failedAt,
+    completedAt: failedAt,
+  });
+  if (queueRef) {
+    tx.delete(queueRef);
+  }
+}
+
 async function failImportJob({
   db,
   jobRef,
@@ -245,42 +270,40 @@ async function failImportJob({
   errorCode,
   errorMessage,
   providedLeaseToken = null,
+  allowCancel = false,
+  onJobData = null,
   nowFn,
   sendPush,
   tempPaths,
   bucket,
 }) {
-  const committed = await db.runTransaction(async (tx) => {
+  const status = await db.runTransaction(async (tx) => {
     const [freshJob, freshQueue] = await Promise.all([tx.get(jobRef), tx.get(queueRef)]);
-    if (
-      !freshJob.exists ||
-      freshJob.data()?.status !== 'processing' ||
-      !hasQueueOwnership(freshQueue, providedLeaseToken)
-    ) {
-      return false;
+    const jobData = freshJob.exists ? freshJob.data() || {} : null;
+    if (!jobData || jobData.status !== 'processing') {
+      if (
+        allowCancel &&
+        freshQueue.exists &&
+        !isOwnedByDifferentLease(freshQueue, providedLeaseToken)
+      ) {
+        tx.delete(queueRef);
+      }
+      return allowCancel ? 'cancelled' : 'stale';
     }
-    const failedAt = nowFn();
-    tx.update(jobRef, {
-      status: 'failed',
-      extractedData: null,
-      coverImagePath: null,
-      errorCode,
-      errorMessage,
-      updatedAt: failedAt,
-      completedAt: failedAt,
-    });
-    if (queueRef) {
-      tx.delete(queueRef);
+    if (!hasQueueOwnership(freshQueue, providedLeaseToken)) {
+      return 'stale';
     }
-    return true;
+    if (typeof onJobData === 'function') {
+      onJobData(jobData);
+    }
+    markJobFailedInTx(tx, jobRef, queueRef, errorCode, errorMessage, nowFn());
+    return 'failed';
   });
 
-  if (Array.isArray(tempPaths) && tempPaths.length > 0) {
-    await cleanupTempImages(uid, jobId, tempPaths, { bucket });
-  }
+  await cleanupTempImages(uid, jobId, tempPaths, { bucket });
 
-  if (!committed) {
-    return { status: 'stale' };
+  if (status !== 'failed') {
+    return { status };
   }
 
   await notifyImportFailure({ uid, jobId, errorMessage, sendPush });
@@ -303,19 +326,6 @@ async function completeImportJob({
   nowFn,
   sendPush,
 }) {
-  const [preJobSnap, preQueueSnap] = await Promise.all([jobRef.get(), queueRef.get()]);
-  if (
-    !preJobSnap.exists ||
-    preJobSnap.data()?.status !== 'processing' ||
-    !hasQueueOwnership(preQueueSnap, providedLeaseToken)
-  ) {
-    const toDelete = [...new Set([coverImagePath, ...tempPaths].filter(Boolean))];
-    if (toDelete.length > 0) {
-      await cleanupTempImages(uid, jobId, toDelete, { bucket });
-    }
-    return { status: 'stale' };
-  }
-
   const verifyOwnership = async (tx) => {
     const [txJobSnap, txQueueSnap] = await Promise.all([tx.get(jobRef), tx.get(queueRef)]);
     return (
@@ -341,16 +351,16 @@ async function completeImportJob({
   });
 
   if (result.status === 'stale') {
-    const toDelete = [...new Set([coverImagePath, ...tempPaths].filter(Boolean))];
-    if (toDelete.length > 0) {
-      await cleanupTempImages(uid, jobId, toDelete, { bucket });
-    }
+    await cleanupTempImages(
+      uid,
+      jobId,
+      [...new Set([coverImagePath, ...tempPaths].filter(Boolean))],
+      { bucket },
+    );
     return { status: 'stale' };
   }
 
-  if (tempPaths.length > 0) {
-    await cleanupTempImages(uid, jobId, tempPaths, { bucket });
-  }
+  await cleanupTempImages(uid, jobId, tempPaths, { bucket });
 
   return { status: 'done', recipeId: result.recipeId, recipeName: result.recipeName };
 }
@@ -403,20 +413,44 @@ async function submitSocialImportResult(payload, deps = {}) {
   const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
   const queueRef = db.collection(SOCIAL_QUEUE_COLLECTION).doc(jobId);
 
+  if (phase === 'error') {
+    const { errorCode, errorMessage } = mapWorkerErrorReason(errorReason);
+    let effectiveUrl = typeof canonicalUrl === 'string' ? canonicalUrl.trim() : '';
+    const failRes = await failImportJob({
+      db,
+      jobRef,
+      queueRef,
+      uid,
+      jobId,
+      errorCode,
+      errorMessage,
+      providedLeaseToken,
+      allowCancel: true,
+      onJobData: (data) => {
+        if (!effectiveUrl && data?.sourceUrl) effectiveUrl = data.sourceUrl;
+      },
+      nowFn,
+      sendPush,
+      tempPaths: [validCoverPath, validVideoPath].filter(Boolean),
+      bucket,
+    });
+    if (failRes.status === 'failed' && effectiveUrl && typeof logFailedUrl === 'function') {
+      await logFailedUrl(
+        effectiveUrl,
+        new Error(errorDetail || errorReason || 'social worker error'),
+        uid,
+        'social',
+      );
+    }
+    return failRes;
+  }
+
   const startCheck = await db.runTransaction(async (tx) => {
     const [jobSnap, queueSnap] = await Promise.all([tx.get(jobRef), tx.get(queueRef)]);
     const jobData = jobSnap.exists ? jobSnap.data() || {} : null;
-    const jobIsProcessing = Boolean(jobData && jobData.status === 'processing');
-    const queueData = queueSnap.exists ? queueSnap.data() || {} : null;
 
-    if (!jobIsProcessing) {
-      const ownedByDifferentLease =
-        queueSnap.exists &&
-        queueData.status === 'claimed' &&
-        Boolean(queueData.leaseToken) &&
-        providedLeaseToken !== null &&
-        queueData.leaseToken !== providedLeaseToken;
-      if (queueSnap.exists && !ownedByDifferentLease) {
+    if (!jobData || jobData.status !== 'processing') {
+      if (queueSnap.exists && !isOwnedByDifferentLease(queueSnap, providedLeaseToken)) {
         tx.delete(queueRef);
       }
       return { state: 'cancelled' };
@@ -436,10 +470,9 @@ async function submitSocialImportResult(payload, deps = {}) {
   });
 
   if (startCheck.state !== 'owned') {
-    const toDelete = [validCoverPath, validVideoPath].filter(Boolean);
-    if (toDelete.length > 0) {
-      await cleanupTempImages(uid, jobId, toDelete, { bucket });
-    }
+    await cleanupTempImages(uid, jobId, [validCoverPath, validVideoPath].filter(Boolean), {
+      bucket,
+    });
     return { status: startCheck.state };
   }
 
@@ -468,10 +501,9 @@ async function submitSocialImportResult(payload, deps = {}) {
     });
 
     if (refreshed.status !== 'need_video') {
-      const toDelete = [validCoverPath, validVideoPath].filter(Boolean);
-      if (toDelete.length > 0) {
-        await cleanupTempImages(uid, jobId, toDelete, { bucket });
-      }
+      await cleanupTempImages(uid, jobId, [validCoverPath, validVideoPath].filter(Boolean), {
+        bucket,
+      });
       return refreshed;
     }
 
@@ -482,33 +514,6 @@ async function submitSocialImportResult(payload, deps = {}) {
     );
     const videoUploadUrl = await signUpload(videoPathForUpload);
     return { status: 'need_video', videoUploadUrl };
-  }
-
-  if (phase === 'error') {
-    const { errorCode, errorMessage } = mapWorkerErrorReason(errorReason);
-    const failRes = await failImportJob({
-      db,
-      jobRef,
-      queueRef,
-      uid,
-      jobId,
-      errorCode,
-      errorMessage,
-      providedLeaseToken,
-      nowFn,
-      sendPush,
-      tempPaths: [validCoverPath, validVideoPath].filter(Boolean),
-      bucket,
-    });
-    if (failRes.status === 'failed' && effectiveUrl && typeof logFailedUrl === 'function') {
-      await logFailedUrl(
-        effectiveUrl,
-        new Error(errorDetail || errorReason || 'social worker error'),
-        uid,
-        'social',
-      );
-    }
-    return failRes;
   }
 
   if (phase === 'caption') {
@@ -700,17 +705,14 @@ async function sweepSocialImportQueue(deps = {}) {
       const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
       const jobSnap = await tx.get(jobRef);
       if (jobSnap.exists && jobSnap.data()?.status === 'processing') {
-        const failedAt = nowFn();
-        tx.update(jobRef, {
-          status: 'failed',
-          extractedData: null,
-          coverImagePath: null,
-          errorCode: 'worker_offline',
-          errorMessage: ERROR_MESSAGES.worker_offline,
-          updatedAt: failedAt,
-          completedAt: failedAt,
-        });
-        tx.delete(docSnap.ref);
+        markJobFailedInTx(
+          tx,
+          jobRef,
+          docSnap.ref,
+          'worker_offline',
+          ERROR_MESSAGES.worker_offline,
+          nowFn(),
+        );
         return { action: 'timed_out_offline', uid, jobId };
       }
 
@@ -753,11 +755,12 @@ async function sweepSocialImportQueue(deps = {}) {
         return { action: 'deleted_invalid' };
       }
 
+      const leaseToken = data.leaseToken || null;
       const jobRef = db.collection('users').doc(uid).collection('import_jobs').doc(jobId);
       const jobSnap = await tx.get(jobRef);
       if (!jobSnap.exists || jobSnap.data()?.status !== 'processing') {
         tx.delete(docSnap.ref);
-        return { action: 'deleted_orphan' };
+        return { action: 'deleted_orphan', uid, jobId, leaseToken };
       }
 
       if (attempt < MAX_ATTEMPTS) {
@@ -771,40 +774,37 @@ async function sweepSocialImportQueue(deps = {}) {
           leaseExpiresAt: null,
           leaseToken: null,
         });
-        return { action: 'requeued' };
+        return { action: 'requeued', uid, jobId, leaseToken };
       }
 
-      const failedAt = nowFn();
-      tx.update(jobRef, {
-        status: 'failed',
-        extractedData: null,
-        coverImagePath: null,
-        errorCode: 'fetch_failed',
-        errorMessage: ERROR_MESSAGES.fetch_failed,
-        updatedAt: failedAt,
-        completedAt: failedAt,
-      });
-      tx.delete(docSnap.ref);
-      return { action: 'failed_lease', uid, jobId, leaseToken: data.leaseToken || null };
+      markJobFailedInTx(
+        tx,
+        jobRef,
+        docSnap.ref,
+        'fetch_failed',
+        ERROR_MESSAGES.fetch_failed,
+        nowFn(),
+      );
+      return { action: 'failed_lease', uid, jobId, leaseToken };
     });
+
+    if (
+      outcome.action === 'requeued' ||
+      outcome.action === 'deleted_orphan' ||
+      outcome.action === 'failed_lease'
+    ) {
+      const scoped = buildSocialTempPaths(outcome.uid, outcome.jobId, outcome.leaseToken);
+      const pathsToClean = [scoped.coverPath, scoped.videoPath];
+      if (outcome.action === 'failed_lease' && outcome.leaseToken) {
+        const legacy = buildSocialTempPaths(outcome.uid, outcome.jobId, null);
+        pathsToClean.push(legacy.coverPath, legacy.videoPath);
+      }
+      await cleanupTempImages(outcome.uid, outcome.jobId, pathsToClean, { bucket });
+    }
 
     if (outcome.action === 'requeued') {
       summary.requeued += 1;
     } else if (outcome.action === 'failed_lease') {
-      const scopedPaths = buildSocialTempPaths(outcome.uid, outcome.jobId, outcome.leaseToken);
-      const legacyPaths = outcome.leaseToken
-        ? buildSocialTempPaths(outcome.uid, outcome.jobId, null)
-        : null;
-      await cleanupTempImages(
-        outcome.uid,
-        outcome.jobId,
-        [
-          scopedPaths.coverPath,
-          scopedPaths.videoPath,
-          ...(legacyPaths ? [legacyPaths.coverPath, legacyPaths.videoPath] : []),
-        ],
-        { bucket },
-      );
       await notifyImportFailure({
         uid: outcome.uid,
         jobId: outcome.jobId,
