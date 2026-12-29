@@ -98,20 +98,21 @@ describe('social import emulator E2E (triggers + HTTP worker bridge)', () => {
     });
     expect(poll1.status).toBe(200);
     const claimed = await poll1.json();
+    expect(claimed.leaseToken).toEqual(expect.any(String));
+    expect(claimed.leaseToken.length).toBeGreaterThan(10);
     expect(claimed).toMatchObject({
       jobId,
       uid,
       sourceUrl,
       attempt: 1,
-      leaseToken: expect.any(String),
+      leaseToken: claimed.leaseToken,
       paths: {
-        cover: `users/${uid}/import-temp/${jobId}/cover.jpg`,
-        video: `users/${uid}/import-temp/${jobId}/video.mp4`,
+        cover: `users/${uid}/import-temp/${jobId}/${claimed.leaseToken}/cover.jpg`,
+        video: `users/${uid}/import-temp/${jobId}/${claimed.leaseToken}/video.mp4`,
       },
     });
-    expect(claimed.leaseToken.length).toBeGreaterThan(10);
-    expect(claimed.uploadUrls.cover).toContain('cover.jpg');
-    expect(claimed.uploadUrls.video).toContain('video.mp4');
+    expect(claimed.uploadUrls.cover).toContain(encodeURIComponent(claimed.paths.cover));
+    expect(claimed.uploadUrls.video).toContain(encodeURIComponent(claimed.paths.video));
 
     // Second poll while claimed -> 204
     const poll2 = await fetch(POLL_URL, {

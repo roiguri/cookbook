@@ -237,22 +237,23 @@ describe('functions/social-import', () => {
       expect(queueStore.get('j1').leaseToken).toBeNull();
 
       const claimed = await claimNextSocialJob({ db, bucket, now: () => FIXED_NOW });
+      expect(claimed.leaseToken).toEqual(expect.any(String));
+      expect(claimed.leaseToken.length).toBeGreaterThan(10);
       expect(claimed).toEqual({
         jobId: 'j1',
         uid: 'u1',
         sourceUrl: 'https://www.instagram.com/reel/XYZ/',
         attempt: 1,
-        leaseToken: expect.any(String),
+        leaseToken: claimed.leaseToken,
         paths: {
-          cover: 'users/u1/import-temp/j1/cover.jpg',
-          video: 'users/u1/import-temp/j1/video.mp4',
+          cover: `users/u1/import-temp/j1/${claimed.leaseToken}/cover.jpg`,
+          video: `users/u1/import-temp/j1/${claimed.leaseToken}/video.mp4`,
         },
         uploadUrls: {
-          cover: 'https://storage.signed.test/users/u1/import-temp/j1/cover.jpg',
-          video: 'https://storage.signed.test/users/u1/import-temp/j1/video.mp4',
+          cover: `https://storage.signed.test/users/u1/import-temp/j1/${claimed.leaseToken}/cover.jpg`,
+          video: `https://storage.signed.test/users/u1/import-temp/j1/${claimed.leaseToken}/video.mp4`,
         },
       });
-      expect(claimed.leaseToken.length).toBeGreaterThan(10);
       expect(queueStore.get('j1').status).toBe('claimed');
       expect(queueStore.get('j1').leaseToken).toBe(claimed.leaseToken);
       expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + LEASE_MS);
@@ -354,7 +355,7 @@ describe('functions/social-import', () => {
 
       expect(res).toEqual({
         status: 'need_video',
-        videoUploadUrl: 'https://fresh.signed.test/users/u1/import-temp/j1/video.mp4',
+        videoUploadUrl: 'https://fresh.signed.test/users/u1/import-temp/j1/tok-1/video.mp4',
       });
       expect(queueStore.get('j1').status).toBe('claimed');
       expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + 5000 + LEASE_MS);
@@ -403,7 +404,7 @@ describe('functions/social-import', () => {
 
         expect(res).toEqual({
           status: 'need_video',
-          videoUploadUrl: 'https://fresh-err.signed.test/users/u1/import-temp/j1/video.mp4',
+          videoUploadUrl: 'https://fresh-err.signed.test/users/u1/import-temp/j1/tok-1/video.mp4',
         });
         expect(queueStore.get('j1').status).toBe('claimed');
         expect(queueStore.get('j1').leaseExpiresAt.toMillis()).toBe(BASE_MS + 10_000 + LEASE_MS);
@@ -527,8 +528,10 @@ describe('functions/social-import', () => {
       expect(queueStore.has('j1')).toBe(false);
     });
 
-    it('rejects mismatched leaseToken on submit start without deleting queue doc owned by another worker', async () => {
-      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
+    it('rejects mismatched leaseToken on submit start without deleting queue doc or active attempt temp files', async () => {
+      const attempt1Cover = 'users/u1/import-temp/j1/tok-attempt-1/cover.jpg';
+      const attempt2Cover = 'users/u1/import-temp/j1/tok-attempt-2/cover.jpg';
+      const attempt2Video = 'users/u1/import-temp/j1/tok-attempt-2/video.mp4';
       const { db, jobStore, queueStore, recipeStore } = makeMockStore({
         jobs: {
           'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
@@ -544,7 +547,11 @@ describe('functions/social-import', () => {
           },
         },
       });
-      const bucket = makeMockBucket({ [coverPath]: 'fake-jpg' });
+      const bucket = makeMockBucket({
+        [attempt1Cover]: 'stale-jpg',
+        [attempt2Cover]: 'active-jpg',
+        [attempt2Video]: 'active-mp4',
+      });
       const extractRecipeFromCaption = jest.fn();
       const sendNotificationToUsers = jest.fn();
 
@@ -555,7 +562,7 @@ describe('functions/social-import', () => {
           phase: 'caption',
           leaseToken: 'tok-attempt-1',
           caption: 'Full recipe...',
-          coverPath,
+          coverPath: attempt1Cover,
         },
         { db, bucket, now: () => FIXED_NOW, extractRecipeFromCaption, sendNotificationToUsers },
       );
@@ -566,7 +573,9 @@ describe('functions/social-import', () => {
       expect(recipeStore.size).toBe(0);
       expect(jobStore.get('u1/j1').status).toBe('processing');
       expect(queueStore.get('j1').leaseToken).toBe('tok-attempt-2');
-      expect(bucket.deleted).toEqual([coverPath]);
+      expect(bucket.deleted).toEqual([attempt1Cover]);
+      expect(bucket.deleted).not.toContain(attempt2Cover);
+      expect(bucket.deleted).not.toContain(attempt2Video);
     });
 
     it('supports backward-compatible omitted leaseToken only when queue doc is claimed, and rejects when pending', async () => {
@@ -595,9 +604,11 @@ describe('functions/social-import', () => {
       expect(queueStore.get('j1').status).toBe('pending');
     });
 
-    it('refreshes lease on submit start and aborts without ghost draft if lease is lost during Gemini execution', async () => {
-      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
-      const videoPath = 'users/u1/import-temp/j1/video.mp4';
+    it('refreshes lease on submit start and aborts without ghost draft or wiping attempt 2 files if lease is lost during Gemini execution', async () => {
+      const attempt1Cover = 'users/u1/import-temp/j1/tok-1/cover.jpg';
+      const attempt1Video = 'users/u1/import-temp/j1/tok-1/video.mp4';
+      const attempt2Cover = 'users/u1/import-temp/j1/tok-2/cover.jpg';
+      const attempt2Video = 'users/u1/import-temp/j1/tok-2/video.mp4';
       const { db, jobStore, queueStore, recipeStore } = makeMockStore({
         jobs: {
           'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
@@ -614,8 +625,10 @@ describe('functions/social-import', () => {
         },
       });
       const bucket = makeMockBucket({
-        [coverPath]: 'fake-jpg',
-        [videoPath]: 'fake-mp4',
+        [attempt1Cover]: 'stale-jpg',
+        [attempt1Video]: 'stale-mp4',
+        [attempt2Cover]: 'active-jpg',
+        [attempt2Video]: 'active-mp4',
       });
       const sendNotificationToUsers = jest.fn();
 
@@ -641,8 +654,8 @@ describe('functions/social-import', () => {
           uid: 'u1',
           phase: 'video',
           leaseToken: 'tok-1',
-          coverPath,
-          videoPath,
+          coverPath: attempt1Cover,
+          videoPath: attempt1Video,
         },
         {
           db,
@@ -659,12 +672,16 @@ describe('functions/social-import', () => {
       expect(jobStore.get('u1/j1').status).toBe('processing');
       expect(queueStore.get('j1').leaseToken).toBe('tok-2');
       expect(sendNotificationToUsers).not.toHaveBeenCalled();
-      expect(bucket.deleted).toEqual(expect.arrayContaining([coverPath, videoPath]));
+      expect(bucket.deleted).toEqual(expect.arrayContaining([attempt1Cover, attempt1Video]));
+      expect(bucket.deleted).not.toContain(attempt2Cover);
+      expect(bucket.deleted).not.toContain(attempt2Video);
     });
 
-    it('does not fail job or delete queue doc when lease is lost during video error path', async () => {
-      const coverPath = 'users/u1/import-temp/j1/cover.jpg';
-      const videoPath = 'users/u1/import-temp/j1/video.mp4';
+    it('does not fail job, delete queue doc, or touch attempt 2 files when lease is lost during video error path', async () => {
+      const attempt1Cover = 'users/u1/import-temp/j1/tok-1/cover.jpg';
+      const attempt1Video = 'users/u1/import-temp/j1/tok-1/video.mp4';
+      const attempt2Cover = 'users/u1/import-temp/j1/tok-2/cover.jpg';
+      const attempt2Video = 'users/u1/import-temp/j1/tok-2/video.mp4';
       const { db, jobStore, queueStore } = makeMockStore({
         jobs: {
           'u1/j1': { status: 'processing', sourceUrl: 'https://www.instagram.com/reel/XYZ/' },
@@ -680,7 +697,12 @@ describe('functions/social-import', () => {
           },
         },
       });
-      const bucket = makeMockBucket({ [videoPath]: 'fake-mp4', [coverPath]: 'fake-jpg' });
+      const bucket = makeMockBucket({
+        [attempt1Video]: 'stale-mp4',
+        [attempt1Cover]: 'stale-jpg',
+        [attempt2Video]: 'active-mp4',
+        [attempt2Cover]: 'active-jpg',
+      });
       const sendNotificationToUsers = jest.fn();
       const logFailedUrlExtraction = jest.fn();
       const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -704,8 +726,8 @@ describe('functions/social-import', () => {
             uid: 'u1',
             phase: 'video',
             leaseToken: 'tok-1',
-            coverPath,
-            videoPath,
+            coverPath: attempt1Cover,
+            videoPath: attempt1Video,
           },
           {
             db,
@@ -722,7 +744,9 @@ describe('functions/social-import', () => {
         expect(queueStore.get('j1').leaseToken).toBe('tok-2');
         expect(sendNotificationToUsers).not.toHaveBeenCalled();
         expect(logFailedUrlExtraction).not.toHaveBeenCalled();
-        expect(bucket.deleted).toEqual(expect.arrayContaining([coverPath, videoPath]));
+        expect(bucket.deleted).toEqual(expect.arrayContaining([attempt1Cover, attempt1Video]));
+        expect(bucket.deleted).not.toContain(attempt2Cover);
+        expect(bucket.deleted).not.toContain(attempt2Video);
       } finally {
         errSpy.mockRestore();
       }
@@ -824,6 +848,7 @@ describe('functions/social-import', () => {
             jobId: 'crash2',
             status: 'claimed',
             attempt: 2,
+            leaseToken: 'tok-crash2',
             leaseExpiresAt: expiredLease,
           },
         },
@@ -858,6 +883,12 @@ describe('functions/social-import', () => {
         errorCode: 'fetch_failed',
       });
       expect(queueStore.has('crash2')).toBe(false);
+      expect(bucket.deleted).toEqual(
+        expect.arrayContaining([
+          'users/u1/import-temp/crash2/tok-crash2/cover.jpg',
+          'users/u1/import-temp/crash2/tok-crash2/video.mp4',
+        ]),
+      );
       expect(sendNotificationToUsers).toHaveBeenCalledTimes(2);
     });
 

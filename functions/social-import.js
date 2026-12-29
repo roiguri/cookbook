@@ -26,6 +26,16 @@ function toMillis(ts) {
   return null;
 }
 
+function buildSocialTempPaths(uid, jobId, leaseToken = null) {
+  const prefix = leaseToken
+    ? `users/${uid}/import-temp/${jobId}/${leaseToken}`
+    : `users/${uid}/import-temp/${jobId}`;
+  return {
+    coverPath: `${prefix}/cover.jpg`,
+    videoPath: `${prefix}/video.mp4`,
+  };
+}
+
 function createUploadSigner({ bucket, nowFn, signUploadUrl }) {
   if (signUploadUrl) return signUploadUrl;
   return async (filePath) => {
@@ -159,8 +169,7 @@ async function claimNextSocialJob(deps = {}) {
   if (!claimed) return null;
 
   const { uid, jobId, sourceUrl, attempt = 1, leaseToken } = claimed;
-  const coverPath = `users/${uid}/import-temp/${jobId}/cover.jpg`;
-  const videoPath = `users/${uid}/import-temp/${jobId}/video.mp4`;
+  const { coverPath, videoPath } = buildSocialTempPaths(uid, jobId, leaseToken);
   const signUpload = createUploadSigner({
     bucket,
     nowFn,
@@ -455,7 +464,7 @@ async function submitSocialImportResult(payload, deps = {}) {
         updatedAt: now,
         leaseExpiresAt: Timestamp.fromMillis(nowMs + LEASE_MS),
       });
-      return { status: 'need_video' };
+      return { status: 'need_video', leaseToken: freshQueue.data()?.leaseToken || null };
     });
 
     if (refreshed.status !== 'need_video') {
@@ -466,7 +475,12 @@ async function submitSocialImportResult(payload, deps = {}) {
       return refreshed;
     }
 
-    const videoUploadUrl = await signUpload(`users/${uid}/import-temp/${jobId}/video.mp4`);
+    const { videoPath: videoPathForUpload } = buildSocialTempPaths(
+      uid,
+      jobId,
+      refreshed.leaseToken,
+    );
+    const videoUploadUrl = await signUpload(videoPathForUpload);
     return { status: 'need_video', videoUploadUrl };
   }
 
@@ -771,18 +785,23 @@ async function sweepSocialImportQueue(deps = {}) {
         completedAt: failedAt,
       });
       tx.delete(docSnap.ref);
-      return { action: 'failed_lease', uid, jobId };
+      return { action: 'failed_lease', uid, jobId, leaseToken: data.leaseToken || null };
     });
 
     if (outcome.action === 'requeued') {
       summary.requeued += 1;
     } else if (outcome.action === 'failed_lease') {
+      const scopedPaths = buildSocialTempPaths(outcome.uid, outcome.jobId, outcome.leaseToken);
+      const legacyPaths = outcome.leaseToken
+        ? buildSocialTempPaths(outcome.uid, outcome.jobId, null)
+        : null;
       await cleanupTempImages(
         outcome.uid,
         outcome.jobId,
         [
-          `users/${outcome.uid}/import-temp/${outcome.jobId}/cover.jpg`,
-          `users/${outcome.uid}/import-temp/${outcome.jobId}/video.mp4`,
+          scopedPaths.coverPath,
+          scopedPaths.videoPath,
+          ...(legacyPaths ? [legacyPaths.coverPath, legacyPaths.videoPath] : []),
         ],
         { bucket },
       );
