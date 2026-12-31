@@ -1,4 +1,9 @@
-const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
+const {
+  createClient,
+  DEFAULT_GEMINI_MODEL,
+  RECIPE_MAX_OUTPUT_TOKENS,
+  requireRecipeText,
+} = require('../client');
 const { RECIPE_SCHEMA, DATA_FORMATTING_RULES, validateRecipeData } = require('../recipe-schema');
 
 const INLINE_VIDEO_MAX_BYTES = 18 * 1024 * 1024;
@@ -88,6 +93,7 @@ ${cleanCaption}`;
     config: {
       responseMimeType: 'application/json',
       responseSchema: RECIPE_SCHEMA,
+      maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
     },
   });
 
@@ -181,6 +187,7 @@ ${cleanCaption || '(none)'}`;
       config: {
         responseMimeType: 'application/json',
         responseSchema: RECIPE_SCHEMA,
+        maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
       },
     });
 

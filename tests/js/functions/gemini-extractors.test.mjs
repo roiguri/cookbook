@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const client = require('../../../functions/utils/gemini/client.js');
-const { requireRecipeText } = client;
+const { RECIPE_MAX_OUTPUT_TOKENS, requireRecipeText } = client;
+const { RECIPE_SCHEMA } = require('../../../functions/utils/gemini/recipe-schema.js');
 
 let generateContentMock = jest.fn();
 
@@ -99,6 +100,92 @@ describe('Gemini recipe extraction — empty response handling', () => {
         'Could not extract valid recipe data - Gemini returned no text (unknown)',
       );
     });
+
+    it('returns response.text when finishReason is STOP', () => {
+      const response = {
+        text: '{"name":"פנקייק"}',
+        candidates: [{ finishReason: 'STOP' }],
+      };
+      expect(requireRecipeText(response, 'social caption')).toBe('{"name":"פנקייק"}');
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-empty text truncated by MAX_TOKENS and logs structured metadata', () => {
+      const response = {
+        text: '{"name":"שקשוקה","prepTime":10.0000000',
+        candidates: [{ finishReason: 'MAX_TOKENS', finishMessage: 'Output truncated' }],
+        usageMetadata: { promptTokenCount: 512, candidatesTokenCount: 12288 },
+      };
+
+      expect(() => requireRecipeText(response, 'social caption')).toThrow(
+        'Could not extract recipe - Gemini stopped early (MAX_TOKENS)',
+      );
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[gemini] social caption: incomplete response',
+        JSON.stringify({
+          finishReason: 'MAX_TOKENS',
+          finishMessage: 'Output truncated',
+          usageMetadata: { promptTokenCount: 512, candidatesTokenCount: 12288 },
+        }),
+      );
+    });
+
+    it('rejects non-empty text with non-STOP failure reasons like SAFETY or RECITATION', () => {
+      expect(() =>
+        requireRecipeText(
+          { text: '{"name":"partial"}', candidates: [{ finishReason: 'SAFETY' }] },
+          'social video',
+        ),
+      ).toThrow('Could not extract recipe - Gemini stopped early (SAFETY)');
+      expect(() =>
+        requireRecipeText(
+          { text: '{"name":"partial"}', candidates: [{ finishReason: 'RECITATION' }] },
+          'url',
+        ),
+      ).toThrow('Could not extract recipe - Gemini stopped early (RECITATION)');
+    });
+  });
+
+  describe('RECIPE_SCHEMA contract', () => {
+    it('enforces integer counters, explicit propertyOrdering, and required nullable fields', () => {
+      expect(RECIPE_MAX_OUTPUT_TOKENS).toBe(12288);
+
+      for (const field of ['prepTime', 'waitTime', 'servings']) {
+        expect(RECIPE_SCHEMA.properties[field]).toMatchObject({ type: 'integer', nullable: true });
+      }
+
+      const rootKeys = Object.keys(RECIPE_SCHEMA.properties);
+      expect(new Set(RECIPE_SCHEMA.propertyOrdering)).toEqual(new Set(rootKeys));
+      expect(RECIPE_SCHEMA.propertyOrdering).toHaveLength(rootKeys.length);
+      expect(RECIPE_SCHEMA.propertyOrdering.at(-1)).not.toBe('waitTime');
+      const waitIdx = RECIPE_SCHEMA.propertyOrdering.indexOf('waitTime');
+      for (const bodyField of ['ingredients', 'ingredientSections', 'instructions', 'stages']) {
+        expect(waitIdx).toBeLessThan(RECIPE_SCHEMA.propertyOrdering.indexOf(bodyField));
+        expect(RECIPE_SCHEMA.required).toContain(bodyField);
+        expect(RECIPE_SCHEMA.properties[bodyField].nullable).toBe(true);
+      }
+
+      const nestedObjects = [
+        RECIPE_SCHEMA.properties.ingredients.items,
+        RECIPE_SCHEMA.properties.ingredientSections.items,
+        RECIPE_SCHEMA.properties.ingredientSections.items.properties.items.items,
+        RECIPE_SCHEMA.properties.stages.items,
+      ];
+      for (const schema of nestedObjects) {
+        const keys = Object.keys(schema.properties);
+        expect(new Set(schema.propertyOrdering)).toEqual(new Set(keys));
+        expect(schema.propertyOrdering).toHaveLength(keys.length);
+      }
+
+      for (const itemSchema of [
+        RECIPE_SCHEMA.properties.ingredients.items,
+        RECIPE_SCHEMA.properties.ingredientSections.items.properties.items.items,
+      ]) {
+        expect(itemSchema.required).toEqual(['item', 'amount', 'unit']);
+        expect(itemSchema.properties.amount.nullable).toBe(true);
+        expect(itemSchema.properties.unit.nullable).toBe(true);
+      }
+    });
   });
 
   describe('extractRecipeFromUrl', () => {
@@ -109,6 +196,26 @@ describe('Gemini recipe extraction — empty response handling', () => {
 
       await expect(extractRecipeFromUrl('https://example.com/shakshuka')).resolves.toEqual(
         VALID_RECIPE,
+      );
+      expect(generateContentMock.mock.calls[0][0].config.maxOutputTokens).toBe(
+        RECIPE_MAX_OUTPUT_TOKENS,
+      );
+    });
+
+    it('passes maxOutputTokens on both initial and cleanup URL extraction calls', async () => {
+      generateContentMock
+        .mockResolvedValueOnce({ text: 'Recipe text needing JSON cleanup' })
+        .mockResolvedValueOnce({ text: JSON.stringify(VALID_RECIPE) });
+
+      await expect(extractRecipeFromUrl('https://example.com/cleanup')).resolves.toEqual(
+        VALID_RECIPE,
+      );
+      expect(generateContentMock).toHaveBeenCalledTimes(2);
+      expect(generateContentMock.mock.calls[0][0].config.maxOutputTokens).toBe(
+        RECIPE_MAX_OUTPUT_TOKENS,
+      );
+      expect(generateContentMock.mock.calls[1][0].config.maxOutputTokens).toBe(
+        RECIPE_MAX_OUTPUT_TOKENS,
       );
     });
 
@@ -159,6 +266,9 @@ describe('Gemini recipe extraction — empty response handling', () => {
       await expect(
         extractRecipeFromImage([{ base64: 'AAAA', mimeType: 'image/png' }]),
       ).resolves.toEqual(VALID_RECIPE);
+      expect(generateContentMock.mock.calls[0][0].config.maxOutputTokens).toBe(
+        RECIPE_MAX_OUTPUT_TOKENS,
+      );
     });
 
     it('throws with the stop reason when Gemini returns no text', async () => {
@@ -196,6 +306,7 @@ describe('Gemini recipe extraction — empty response handling', () => {
         },
         videoMetadata: { endOffset: '600s', fps: 0.5 },
       });
+      expect(callArg.config.maxOutputTokens).toBe(RECIPE_MAX_OUTPUT_TOKENS);
     });
 
     it('enriches prompt and sets deterministic attribution from YouTube oEmbed', async () => {
@@ -258,6 +369,9 @@ describe('Gemini recipe extraction — empty response handling', () => {
         ...VALID_RECIPE,
         attribution: '@chef_dan (Dan) · https://www.instagram.com/reel/ABC/',
       });
+      expect(generateContentMock.mock.calls[0][0].config.maxOutputTokens).toBe(
+        RECIPE_MAX_OUTPUT_TOKENS,
+      );
     });
 
     it('extracts recipe from an uploaded MP4 buffer via inlineData and sets attribution', async () => {
@@ -279,6 +393,9 @@ describe('Gemini recipe extraction — empty response handling', () => {
           data: Buffer.from('fake-mp4-video').toString('base64'),
         },
       });
+      expect(generateContentMock.mock.calls[0][0].config.maxOutputTokens).toBe(
+        RECIPE_MAX_OUTPUT_TOKENS,
+      );
     });
   });
 });

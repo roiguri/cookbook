@@ -207,6 +207,7 @@ async function saveImportedDraftAndNotify({
   coverImagePath = null,
   nowFn = () => Timestamp.now(),
   sendPush = sendNotificationToUsers,
+  verifyOwnership = null,
 }) {
   const db = dbArg || getFirestore();
   const bucket = bucketArg || (coverImagePath ? getStorage().bucket() : null);
@@ -217,6 +218,7 @@ async function saveImportedDraftAndNotify({
 
   const draft = buildImportedDraftRecipe(extractedData, { uid, sourceUrl, now });
 
+  let promotedImagePath = null;
   if (coverImagePath && bucket) {
     const imageEntry = await promoteCoverImage({
       bucket,
@@ -227,21 +229,42 @@ async function saveImportedDraftAndNotify({
     });
     if (imageEntry) {
       draft.images = [imageEntry];
+      promotedImagePath = imageEntry.full;
     }
   }
 
-  await recipeRef.set(draft);
-
-  if (jobRef) {
-    await jobRef.delete().catch((err) => {
-      console.warn(
-        `[import-draft] failed to delete completed import job ${uid}/${jobId}:`,
-        err?.message,
-      );
+  if (typeof verifyOwnership === 'function') {
+    const committed = await db.runTransaction(async (tx) => {
+      const stillOwned = await verifyOwnership(tx);
+      if (!stillOwned) return false;
+      tx.set(recipeRef, draft);
+      if (jobRef) tx.delete(jobRef);
+      if (queueRef) tx.delete(queueRef);
+      return true;
     });
-  }
-  if (queueRef) {
-    await queueRef.delete().catch(() => {});
+    if (!committed) {
+      if (promotedImagePath && bucket) {
+        await bucket
+          .file(promotedImagePath)
+          .delete({ ignoreNotFound: true })
+          .catch(() => {});
+      }
+      return { status: 'stale' };
+    }
+  } else {
+    await recipeRef.set(draft);
+
+    if (jobRef) {
+      await jobRef.delete().catch((err) => {
+        console.warn(
+          `[import-draft] failed to delete completed import job ${uid}/${jobId}:`,
+          err?.message,
+        );
+      });
+    }
+    if (queueRef) {
+      await queueRef.delete().catch(() => {});
+    }
   }
 
   const recipeName = draft.name;
