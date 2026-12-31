@@ -1,5 +1,4 @@
-/* eslint-env serviceworker */
-/* global importScripts, firebase */
+/* global self, clients, importScripts, firebase */
 
 // Firebase Cloud Messaging service worker.
 //

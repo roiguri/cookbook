@@ -1,4 +1,9 @@
-const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
+const {
+  createClient,
+  DEFAULT_GEMINI_MODEL,
+  RECIPE_MAX_OUTPUT_TOKENS,
+  requireRecipeText,
+} = require('../client');
 const { RECIPE_SCHEMA, DATA_FORMATTING_RULES, validateRecipeData } = require('../recipe-schema');
 
 /**
@@ -142,6 +147,7 @@ async function extractRecipeFromVideo(url, options = {}) {
       config: {
         responseMimeType: 'application/json',
         responseSchema: RECIPE_SCHEMA,
+        maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
       },
     });
 
@@ -163,7 +169,7 @@ async function extractRecipeFromVideo(url, options = {}) {
     if (error.message && error.message.includes('Could not extract')) {
       throw error;
     }
-    throw new Error('Failed to extract recipe from video');
+    throw new Error('Failed to extract recipe from video', { cause: error });
   }
 }
 

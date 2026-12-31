@@ -1,4 +1,9 @@
-const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
+const {
+  createClient,
+  DEFAULT_GEMINI_MODEL,
+  RECIPE_MAX_OUTPUT_TOKENS,
+  requireRecipeText,
+} = require('../client');
 const { RECIPE_SCHEMA, URL_EXTRACTION_PROMPT, validateRecipeData } = require('../recipe-schema');
 
 /**
@@ -41,6 +46,7 @@ IMPORTANT: Return ONLY the JSON object, no markdown formatting or additional tex
       contents: [extractionPrompt],
       config: {
         tools: [{ urlContext: {} }],
+        maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
       },
     });
 
@@ -65,7 +71,7 @@ IMPORTANT: Return ONLY the JSON object, no markdown formatting or additional tex
     let data;
     try {
       data = JSON.parse(responseText);
-    } catch (parseError) {
+    } catch {
       console.log('Initial JSON parsing failed, attempting cleanup with structured output...');
 
       try {
@@ -81,6 +87,7 @@ ${responseText}`,
           config: {
             responseMimeType: 'application/json',
             responseSchema: RECIPE_SCHEMA,
+            maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
           },
         });
 
@@ -89,7 +96,9 @@ ${responseText}`,
       } catch (cleanupError) {
         console.error('Failed to parse Gemini response as JSON:', responseText.substring(0, 500));
         console.error('Cleanup call also failed:', cleanupError.message);
-        throw new Error('Could not extract valid recipe data - response was not valid JSON');
+        throw new Error('Could not extract valid recipe data - response was not valid JSON', {
+          cause: cleanupError,
+        });
       }
     }
 
@@ -105,7 +114,7 @@ ${responseText}`,
     if (error.message.includes('Could not extract')) {
       throw error;
     }
-    throw new Error('Failed to extract recipe from URL');
+    throw new Error('Failed to extract recipe from URL', { cause: error });
   }
 }
 
