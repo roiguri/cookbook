@@ -1,4 +1,9 @@
-const { createClient, DEFAULT_GEMINI_MODEL, requireRecipeText } = require('../client');
+const {
+  createClient,
+  DEFAULT_GEMINI_MODEL,
+  RECIPE_MAX_OUTPUT_TOKENS,
+  requireRecipeText,
+} = require('../client');
 const { RECIPE_SCHEMA, IMAGE_EXTRACTION_PROMPT, validateRecipeData } = require('../recipe-schema');
 
 /**
@@ -24,6 +29,7 @@ async function extractRecipeFromImage(images) {
       config: {
         responseMimeType: 'application/json',
         responseSchema: RECIPE_SCHEMA,
+        maxOutputTokens: RECIPE_MAX_OUTPUT_TOKENS,
       },
     });
 

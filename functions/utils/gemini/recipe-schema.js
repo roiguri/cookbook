@@ -39,6 +39,29 @@ const UNIT_DESCRIPTION =
   'Unit of measurement in Hebrew (e.g. כוס, כף, כפית, גרם, מ"ל). null for ' +
   'countable items with no unit ("3 ביצים") and when there is no amount.';
 
+const INGREDIENT_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    item: {
+      type: 'string',
+      description: ITEM_DESCRIPTION,
+      nullable: false,
+    },
+    amount: {
+      type: 'number',
+      description: AMOUNT_DESCRIPTION,
+      nullable: true,
+    },
+    unit: {
+      type: 'string',
+      description: UNIT_DESCRIPTION,
+      nullable: true,
+    },
+  },
+  propertyOrdering: ['item', 'amount', 'unit'],
+  required: ['item', 'amount', 'unit'],
+};
+
 const RECIPE_SCHEMA = {
   description: 'Recipe data extraction schema',
   type: 'object',
@@ -54,14 +77,14 @@ const RECIPE_SCHEMA = {
       nullable: true,
     },
     prepTime: {
-      type: 'number',
+      type: 'integer',
       description:
         'Active hands-on preparation time in minutes. Infer it from the steps when they ' +
         'give indicators; null when nothing in the source supports a number.',
       nullable: true,
     },
     waitTime: {
-      type: 'number',
+      type: 'integer',
       description:
         'Passive time in minutes (baking, cooking, rising, chilling, marinating), summed ' +
         'across the durations the steps mention. 0 when the recipe clearly has no passive ' +
@@ -69,7 +92,7 @@ const RECIPE_SCHEMA = {
       nullable: true,
     },
     servings: {
-      type: 'number',
+      type: 'integer',
       description:
         'Number of servings. Infer it when the source gives indicators (e.g. "for a 24cm ' +
         'pan", "makes 20 cookies"); null otherwise.',
@@ -109,27 +132,7 @@ const RECIPE_SCHEMA = {
     ingredients: {
       type: 'array',
       description: 'List of ingredients (Flat list). Use ONLY if there are no sections.',
-      items: {
-        type: 'object',
-        properties: {
-          item: {
-            type: 'string',
-            description: ITEM_DESCRIPTION,
-            nullable: false,
-          },
-          amount: {
-            type: 'number',
-            description: AMOUNT_DESCRIPTION,
-            nullable: true,
-          },
-          unit: {
-            type: 'string',
-            description: UNIT_DESCRIPTION,
-            nullable: true,
-          },
-        },
-        required: ['item'],
-      },
+      items: INGREDIENT_ITEM_SCHEMA,
       nullable: true,
     },
     ingredientSections: {
@@ -147,17 +150,10 @@ const RECIPE_SCHEMA = {
           items: {
             type: 'array',
             description: 'Ingredients in this section',
-            items: {
-              type: 'object',
-              properties: {
-                item: { type: 'string', description: ITEM_DESCRIPTION, nullable: false },
-                amount: { type: 'number', description: AMOUNT_DESCRIPTION, nullable: true },
-                unit: { type: 'string', description: UNIT_DESCRIPTION, nullable: true },
-              },
-              required: ['item'],
-            },
+            items: INGREDIENT_ITEM_SCHEMA,
           },
         },
+        propertyOrdering: ['title', 'items'],
         required: ['title', 'items'],
       },
       nullable: true,
@@ -189,6 +185,7 @@ const RECIPE_SCHEMA = {
             items: { type: 'string' },
           },
         },
+        propertyOrdering: ['title', 'instructions'],
         required: ['title', 'instructions'],
       },
       nullable: true,
@@ -210,7 +207,31 @@ const RECIPE_SCHEMA = {
       nullable: true,
     },
   },
-  required: ['name'],
+  propertyOrdering: [
+    'name',
+    'description',
+    'prepTime',
+    'waitTime',
+    'servings',
+    'difficulty',
+    'category',
+    'mainIngredient',
+    'ingredients',
+    'ingredientSections',
+    'instructions',
+    'stages',
+    'comments',
+    'tags',
+  ],
+  required: [
+    'name',
+    'difficulty',
+    'category',
+    'ingredients',
+    'ingredientSections',
+    'instructions',
+    'stages',
+  ],
 };
 
 const DATA_FORMATTING_RULES = `Data Formatting:
