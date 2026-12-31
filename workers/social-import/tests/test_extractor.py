@@ -199,6 +199,102 @@ class WorkerFlowTests(unittest.TestCase):
             self.assertEqual(session.put.call_count, 2)
             self.assertEqual(session.post.call_count, 2)
 
+    def _run_job(self, tmp, *, outcome, job, post_responses):
+        session = mock.MagicMock()
+        resps = [mock.MagicMock(**{"json.return_value": r}) for r in post_responses]
+        if len(resps) > 1:
+            session.post.side_effect = resps
+        else:
+            session.post.return_value = resps[0]
+        session.put.return_value = mock.MagicMock()
+        health_path = os.path.join(tmp, "healthy")
+        w = worker.SocialImportWorker(
+            base_url="https://cf.example.test",
+            token="tok",
+            health_file=health_path,
+            session=session,
+        )
+        with (
+            mock.patch.object(worker, "extract_in_dir", return_value=outcome),
+            mock.patch.object(w, "_touch_health", wraps=w._touch_health) as touch_spy,
+        ):
+            status = w.process_job(job)
+        return status, session, touch_spy, health_path
+
+    def test_forwards_lease_token_prefers_refreshed_video_url_and_touches_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            video_file = os.path.join(tmp, "abc.mp4")
+            Path(video_file).write_bytes(b"fake-mp4")
+            outcome = extractor.ExtractionOutcome(
+                ok=True,
+                platform="Instagram",
+                canonical_url="https://www.instagram.com/reel/XYZ/",
+                poster="@chef",
+                caption="Watch video!",
+                cover_bytes=b"fake-jpg",
+                cover_mime="image/jpeg",
+                video_path=video_file,
+                video_mime="video/mp4",
+            )
+            status, session, touch_spy, health_path = self._run_job(
+                tmp,
+                outcome=outcome,
+                job={
+                    "jobId": "j3",
+                    "uid": "u1",
+                    "sourceUrl": "https://www.instagram.com/reel/XYZ/",
+                    "leaseToken": "lease-abc-123",
+                    "paths": {
+                        "cover": "users/u1/import-temp/j3/cover.jpg",
+                        "video": "users/u1/import-temp/j3/video.mp4",
+                    },
+                    "uploadUrls": {
+                        "cover": "https://upload.test/cover",
+                        "video": "https://upload.test/video-initial",
+                    },
+                },
+                post_responses=[
+                    {"status": "need_video", "videoUploadUrl": "https://upload.test/video-refreshed"},
+                    {"status": "done", "recipeName": "פסטה"},
+                ],
+            )
+
+            self.assertEqual(status, "done")
+            self.assertTrue(os.path.exists(health_path))
+            # Touched after extract, cover upload, caption submit, video upload, and video submit
+            self.assertGreaterEqual(touch_spy.call_count, 5)
+            self.assertEqual(session.put.call_args_list[0].args[0], "https://upload.test/cover")
+            self.assertEqual(
+                session.put.call_args_list[1].args[0], "https://upload.test/video-refreshed"
+            )
+            self.assertEqual(session.post.call_args_list[0].kwargs["json"]["leaseToken"], "lease-abc-123")
+            self.assertEqual(session.post.call_args_list[1].kwargs["json"]["leaseToken"], "lease-abc-123")
+
+    def test_forwards_lease_token_on_error_phase_and_touches_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            status, session, touch_spy, _ = self._run_job(
+                tmp,
+                outcome=extractor.ExtractionOutcome(
+                    ok=False,
+                    platform="Instagram",
+                    error_reason="login_required",
+                    error_detail="Empty media response",
+                ),
+                job={
+                    "jobId": "j4",
+                    "uid": "u1",
+                    "sourceUrl": "https://www.instagram.com/reel/PRIV/",
+                    "leaseToken": "lease-err-456",
+                },
+                post_responses=[{"status": "failed"}],
+            )
+
+            self.assertEqual(status, "error")
+            self.assertGreaterEqual(touch_spy.call_count, 2)
+            payload = session.post.call_args.kwargs["json"]
+            self.assertEqual(payload["phase"], "error")
+            self.assertEqual(payload["leaseToken"], "lease-err-456")
+
 
 if __name__ == "__main__":
     unittest.main()
