@@ -34,6 +34,8 @@
     "@grpc/grpc-js": "^1.14.6",
     "cross-spawn": "^7.1.1",
     "fast-xml-parser": "^5.12.1",
+    "glob": "^15.0.21",
+    "minimatch": "^11.0.33",
     "protobufjs": "^7.6.6",
     "websocket-driver": "^0.8.3",
     "ws": "^8.23.0"
