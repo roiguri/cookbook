@@ -73,6 +73,9 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.6",
-    "cross-spawn": "^7.1.1"
+    "cross-spawn": "^7.1.1",
+    "glob": "^15.0.21",
+    "minimatch": "^11.0.33",
+    "parse5": "^8.1.1"
   }
 }
